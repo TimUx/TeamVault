@@ -1,6 +1,6 @@
 module github.com/teamvault/teamvault/clients/desktop
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/getlantern/systray v1.2.2
