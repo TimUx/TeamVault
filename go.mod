@@ -1,6 +1,6 @@
 module github.com/teamvault/teamvault
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/go-ldap/ldap/v3 v3.4.14
