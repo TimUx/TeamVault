@@ -3,6 +3,6 @@
   "type": "module",
   "description": "Development tooling for documentation screenshots and browser integration tests",
   "dependencies": {
-    "playwright": "^1.65.2"
+    "playwright": "^1.66.0"
   }
 }
