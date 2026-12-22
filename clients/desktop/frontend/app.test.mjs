@@ -120,3 +120,37 @@ test("backend errors keep text and code after passing the Wails runtime", () => 
   assert.equal(context.errText(new Error("{kaputt")), "{kaputt");
   assert.equal(context.errText(null), "Unbekannter Fehler");
 });
+
+test("the software key is only asked for when an offline action needs it", async () => {
+  const from = source.indexOf("  async function withOfflineKey(");
+  const to = source.indexOf("\n  // --- Resizable panels", from);
+  assert.ok(from >= 0 && to > from, "withOfflineKey source not found");
+  const html = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const unlock = html.slice(html.indexOf('id="screenUnlock"'), html.indexOf("</section>", html.indexOf('id="screenUnlock"')));
+  assert.ok(!unlock.includes("Software-Key"));
+
+  const answers = [];
+  const asked = [];
+  const remembered = [];
+  const context = {
+    state: { offlineSoftwareKeyB64: "", rememberOfflineKey: false, lockCount: 0 },
+    errCode: (e) => e.code,
+    errText: (e) => e.message,
+    toast() {},
+    askOfflineKey: async (reason) => { asked.push(reason); return answers.shift() ?? null; },
+    App: () => ({ RememberOfflineKey: async (key) => { remembered.push(key); } }),
+  };
+  vm.createContext(context);
+  vm.runInContext(`${source.slice(from, to)}\nglobalThis.run = withOfflineKey;`, context);
+  const fail = (code) => { throw Object.assign(new Error(code), { code }); };
+  const needs = (right) => async (key) => (key === right ? "ok" : fail(key ? "key_invalid" : "key_required"));
+
+  assert.equal(await context.run(false, async () => "online"), "online");
+  assert.deepEqual(asked, []);
+  answers.push({ key: "falsch", remember: true }, { key: "gut", remember: true });
+  assert.equal(await context.run(false, needs("gut")), "ok");
+  assert.deepEqual(asked, ["key_required", "key_invalid"]);
+  assert.deepEqual(remembered, ["gut"]);
+  assert.equal(await context.run(false, needs("neu")), null); // cancelled
+  await assert.rejects(context.run(false, async () => fail("unauthorized")), /unauthorized/);
+});

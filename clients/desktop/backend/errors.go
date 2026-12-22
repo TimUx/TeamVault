@@ -63,7 +63,12 @@ func IsOutdated(err error) bool {
 
 // ErrorCode is the machine-readable category shown to the frontend.
 func ErrorCode(err error) string {
+	var key *KeyError
 	switch {
+	case errors.As(err, &key) && key.Missing: // also if the server was tried first
+		return "key_required"
+	case errors.As(err, &key):
+		return "key_invalid"
 	case errors.Is(err, ErrLocked):
 		return "locked"
 	case IsUnreachable(err):

@@ -87,14 +87,6 @@
       <label>Master-Passwort
         <input id="uPass" type="password" autocomplete="current-password" />
       </label>
-      <p class="hint">Offline-Profil STANDARD erfordert zusätzlich den unabhängigen Software-Key. Beim Online-Login ist er optional, aber zum Erstellen oder Öffnen einer Offline-Kopie nötig.</p>
-      <label>Software-Key-Datei
-        <input id="uKeyFile" type="file" accept=".json,application/json" />
-      </label>
-      <label>Oder Software-Key (Base64)
-        <input id="uKeyText" type="password" autocomplete="off" />
-      </label>
-      <button id="uKeyGenerate" class="btn-secondary" type="button">Software-Key erzeugen und herunterladen</button>
       <button id="uUnlock" class="btn-primary">Entsperren</button>
       <button id="uBack" class="btn-link" type="button">Zurück zur Server-Auswahl</button>
       <a id="uRecoveryWeb" class="btn-link" href="#" target="_blank" rel="noopener noreferrer" aria-describedby="uRecoveryHint" hidden>Recovery im Web öffnen</a>
@@ -196,6 +188,7 @@
       <p id="sPolicy" class="hint"></p>
       <p id="sOffline" class="hint"></p>
       <button id="sForgetOffline" class="btn-secondary">Offline-Kopie auf diesem Gerät löschen</button>
+      <button id="sForgetKey" class="btn-secondary" type="button" hidden>Gemerkten Software-Key löschen</button>
       <div class="form-actions">
         <button id="sSave" class="btn-primary">Speichern</button>
         <button id="sBack" class="btn-link">Zurück</button>
@@ -241,6 +234,28 @@
       </div>
     </div>
   </section>
+
+  <!-- Software key for the offline copy; opened only when one is needed -->
+  <dialog id="keyDialog" class="card" aria-labelledby="kTitle">
+    <form id="kForm" method="dialog">
+      <h1 id="kTitle">Software-Key für die Offline-Kopie</h1>
+      <p id="kReason" class="notice" role="status"></p>
+      <label>Software-Key-Datei
+        <input id="kFile" type="file" accept=".json,application/json" />
+      </label>
+      <label>Oder Software-Key (Base64)
+        <input id="kText" type="password" autocomplete="off" />
+      </label>
+      <button id="kGenerate" class="btn-secondary" type="button">Neuen Software-Key erzeugen und herunterladen</button>
+      <label id="kRememberRow" class="checkbox"><input id="kRemember" type="checkbox" /> Auf diesem Gerät merken</label>
+      <p id="kRememberHint" class="hint">Der Key wird an dein Windows-Konto gebunden gespeichert. Die Offline-Kopie lässt sich in diesem Konto dann allein mit dem Master-Passwort öffnen. Bewahre die Key-Datei trotzdem getrennt auf.</p>
+      <p id="kError" class="error" role="alert" hidden></p>
+      <div class="form-actions">
+        <button id="kOk" class="btn-primary" type="submit">Weiter</button>
+        <button id="kCancel" class="btn-link" type="button">Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
 

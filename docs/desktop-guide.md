@@ -61,16 +61,17 @@ Ist der Server nicht erreichbar und keine Offline-Kopie vorhanden, meldet die Ap
 
 ![Desktop-App – Server nicht erreichbar](images/desktop-no-connection.png)
 
-Offline-Snapshots werden nur nach explizitem Klick auf **Offline-Sync** aktualisiert. Dafür muss im Entsperrbildschirm ein vorhandener Software-Key geladen oder ein neuer erzeugt und heruntergeladen werden.
+Offline-Snapshots werden nur nach explizitem Klick auf **Offline-Sync** aktualisiert. Beim ersten Mal fragt die App nach dem Software-Key: vorhandene Key-Datei laden oder einen neuen Key erzeugen und herunterladen. Zum Online-Entsperren wird kein Software-Key benötigt.
 
 ## Offline nutzen
 
-- Ohne Netzwerkverbindung: „Offline öffnen“ auf dem Verbinden-Bildschirm, Software-Key-Datei oder Base64-Key bereitstellen und Master-Passwort eingeben. Beide Faktoren sind erforderlich.
+- Ohne Netzwerkverbindung: „Offline öffnen“ auf dem Verbinden-Bildschirm und Master-Passwort eingeben. Nach dem Software-Key fragt die App nur, wenn auf diesem Gerät keiner gemerkt ist oder der gemerkte nicht passt.
 - Es wird ein gelber **Offline-Modus**-Hinweis angezeigt; Anlegen/Ändern/Löschen/Freigabe-Verwaltung ist deaktiviert, bis wieder online entsperrt wurde.
 - Löschfrist: Ohne erneuten Sync wird die Kopie nach der vom Administrator vorgegebenen Zeit gelöscht (Standard 30 Tage, siehe [`offline-vault.md`](planning/offline-vault.md)). Das Datum steht in den Einstellungen.
 - **Windows:** Die Offline-Datei ist zusätzlich an das Windows-Konto gebunden (DPAPI). Auf einem anderen Konto oder Gerät lässt sie sich auch mit Master-Passwort und Software-Key nicht öffnen. Unter Linux gibt es keine Entsprechung; dort schützen Dateirechte (`0600`), Software-Key und Master-Passwort.
 - Ist weder der Server erreichbar noch eine Offline-Kopie vorhanden, zeigt die App beides mit Grund an und bietet **Erneut versuchen**.
-- Der Software-Key wird nur clientseitig erzeugt und nicht in TeamVault-Einstellungen gespeichert. Eine Key-Datei auf demselben Gerät wie der Cache ist nicht unabhängig geschützt: vollständiger Dateisystemzugriff kann beide Dateien offenlegen.
+- **Software-Key merken (nur Windows, freiwillig):** Mit **Auf diesem Gerät merken** speichert die App den Key an das Windows-Konto gebunden (DPAPI). Die Offline-Kopie lässt sich in diesem Konto dann allein mit dem Master-Passwort öffnen. Löschen: **Einstellungen → Gemerkten Software-Key löschen**; auch das Löschen der Offline-Kopie entfernt ihn. Unter Linux wird der Key nie gespeichert.
+- Der Software-Key wird nur clientseitig erzeugt und ohne diese Auswahl nicht gespeichert. Eine Key-Datei auf demselben Gerät wie der Cache ist nicht unabhängig geschützt: vollständiger Dateisystemzugriff kann beide Dateien offenlegen.
 - Die FIDO2-Profile HARDWARE und COMBINED sind bislang nur in der WebUI/PWA verfügbar; der Desktop-Client unterstützt noch keine FIDO2- oder TPM-Offline-Keys.
 - Schreibt die Plattform oder der Tenant FIDO2 vor, wird ein neuer Desktop-Offline-Sync verweigert. Auch eine fehlende oder unbekannte Schlüsselrichtlinie blockiert den Sync; aktualisieren Sie in diesem Fall Server und Client. Bereits vorhandene oder kopierte Caches werden nicht aus der Ferne widerrufen.
 - In den Einstellungen kann die lokale Offline-Kopie jederzeit gelöscht werden.

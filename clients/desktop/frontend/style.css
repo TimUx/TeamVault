@@ -141,6 +141,8 @@ body {
   max-width: 100%;
 }
 .card-wide { width: 520px; }
+dialog.card { color: var(--text); }
+dialog.card::backdrop { background: rgb(0 0 0 / 45%); }
 
 .card h1 { margin: 0 0 4px; font-size: 20px; }
 .hint { color: var(--text-dim); font-size: 13px; margin: 0 0 16px; }

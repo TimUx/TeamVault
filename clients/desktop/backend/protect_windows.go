@@ -10,6 +10,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+const canProtectForAccount = true
+
 var dpapiHeader = []byte("TVDPAPI1\n")
 
 // protectForAccount binds a local file to the signed-in Windows account.

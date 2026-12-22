@@ -21,7 +21,8 @@
     tenant: "",
     username: "",
     offline: false,
-    offlineSoftwareKeyB64: "",
+    offlineSoftwareKeyB64: "", // entered in this session; "" = use the remembered one
+    rememberOfflineKey: false,
     secrets: [],
     filter: "all",
     tagFilters: [],
@@ -53,16 +54,16 @@
     try {
       binary = atob(text);
     } catch (_) {
-      throw new Error("Software-Key ist kein gültiges Base64.");
+      throw new Error("Das ist kein gültiger Software-Key.");
     }
     if (binary.length !== 32 || btoa(binary) !== text) {
-      throw new Error("Software-Key muss ein kanonischer 256-Bit-Key sein.");
+      throw new Error("Das ist kein gültiger Software-Key.");
     }
     return text;
   }
 
   async function readOfflineKey() {
-    const file = $("uKeyFile").files?.[0];
+    const file = $("kFile").files?.[0];
     if (file) {
       let data;
       try {
@@ -75,8 +76,7 @@
       }
       return validateOfflineKey(data.key_b64);
     }
-    if ($("uKeyText").value.trim()) return validateOfflineKey($("uKeyText").value);
-    return state.offlineSoftwareKeyB64;
+    return $("kText").value.trim() ? validateOfflineKey($("kText").value) : "";
   }
 
   function downloadOfflineKey(keyB64) {
@@ -93,22 +93,90 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  $("uKeyGenerate").addEventListener("click", () => {
+  $("kGenerate").addEventListener("click", () => {
+    setError("kError", "");
     try {
       if (!window.crypto?.getRandomValues) throw new Error("Sichere Zufallsquelle nicht verfügbar.");
       const bytes = window.crypto.getRandomValues(new Uint8Array(32));
       let binary = "";
       for (const byte of bytes) binary += String.fromCharCode(byte);
       bytes.fill(0);
-      state.offlineSoftwareKeyB64 = btoa(binary);
-      downloadOfflineKey(state.offlineSoftwareKeyB64);
-      $("uKeyFile").value = "";
-      $("uKeyText").value = "";
-      alert("Software-Key heruntergeladen. Bewahre ihn getrennt vom Offline-Cache auf. Er wird nicht in TeamVault gespeichert.");
+      $("kFile").value = "";
+      $("kText").value = btoa(binary);
+      downloadOfflineKey($("kText").value);
+      $("kReason").textContent = "Neuer Software-Key heruntergeladen und eingetragen. Bewahre die Datei getrennt von diesem Gerät auf.";
     } catch (err) {
-      setError("uError", errMsg(err));
+      setError("kError", errMsg(err));
     }
   });
+
+  let resolveKeyDialog = null;
+
+  function closeKeyDialog(result) {
+    const done = resolveKeyDialog;
+    resolveKeyDialog = null;
+    $("kFile").value = "";
+    $("kText").value = "";
+    if ($("keyDialog").open) $("keyDialog").close();
+    if (done) done(result);
+  }
+
+  // Asks for the software key; null means cancelled.
+  async function askOfflineKey(reason, canGenerate) {
+    const canRemember = await App().CanRememberOfflineKey();
+    $("toast").hidden = true;
+    $("kReason").textContent = reason;
+    $("kGenerate").hidden = !canGenerate;
+    $("kRememberRow").hidden = $("kRememberHint").hidden = !canRemember;
+    $("kRemember").checked = false;
+    setError("kError", "");
+    return new Promise((resolve) => {
+      resolveKeyDialog = resolve;
+      $("keyDialog").showModal();
+    });
+  }
+
+  $("kForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    setError("kError", "");
+    try {
+      const key = await readOfflineKey();
+      if (!key) throw new Error("Bitte eine Key-Datei wählen oder den Key eingeben.");
+      closeKeyDialog({ key, remember: $("kRemember").checked });
+    } catch (err) {
+      setError("kError", errMsg(err));
+    }
+  });
+  $("kCancel").addEventListener("click", () => closeKeyDialog(null));
+  $("keyDialog").addEventListener("cancel", (ev) => {
+    ev.preventDefault();
+    closeKeyDialog(null);
+  });
+
+  // Runs an offline action and asks for the software key only if none is
+  // remembered or the one used does not fit. Returns null if cancelled.
+  async function withOfflineKey(canGenerate, run) {
+    let asked = false;
+    for (;;) {
+      const key = state.offlineSoftwareKeyB64;
+      try {
+        const res = await run(key, asked);
+        if (key && state.rememberOfflineKey) {
+          state.rememberOfflineKey = false;
+          await App().RememberOfflineKey(key).catch((err) => toast("Software-Key nicht gemerkt: " + errText(err)));
+        }
+        return res;
+      } catch (err) {
+        if (!["key_required", "key_invalid"].includes(errCode(err))) throw err;
+        const lockCount = state.lockCount;
+        const entered = await askOfflineKey(errText(err), canGenerate);
+        if (!entered || lockCount !== state.lockCount) return null;
+        asked = true;
+        state.offlineSoftwareKeyB64 = entered.key;
+        state.rememberOfflineKey = entered.remember;
+      }
+    }
+  }
 
   // --- Resizable panels -----------------------------------------------------
   // The three vault areas (sidebar / list / detail) are freely resizable via
@@ -311,6 +379,8 @@
     state.refreshSSH = null;
     stopTotpTimer();
     state.offlineSoftwareKeyB64 = "";
+    state.rememberOfflineKey = false;
+    closeKeyDialog(null);
     state.secrets = [];
     state.selectedId = null;
     state.editingId = null;
@@ -323,7 +393,7 @@
     $("vDetail").innerHTML = "";
     $("vDetail").hidden = true;
     $("vListError").hidden = true;
-    for (const id of ["fTitle", "fUsername", "fPassword", "fUrls", "fTotp", "fTags", "fNotes", "uPass", "uKeyText", "uKeyFile", "lPass", "lTotp"]) $(id).value = "";
+    for (const id of ["fTitle", "fUsername", "fPassword", "fUrls", "fTotp", "fTags", "fNotes", "uPass", "lPass", "lTotp"]) $(id).value = "";
     $("shTitle").textContent = "";
     $("fStrength").textContent = "";
   }
@@ -672,13 +742,14 @@
     }
     btn.disabled = true;
     try {
-      const softwareKeyB64 = await readOfflineKey();
-      const unlock = state.unlockOffline ? App().UnlockOffline : App().Unlock;
-      const res = await unlock(pass, state.tenant, state.username, softwareKeyB64);
+      // Online the key is not needed; once it was asked for, the server had
+      // already failed to answer.
+      const res = await withOfflineKey(false, (key, asked) => {
+        const unlock = state.unlockOffline || asked ? App().UnlockOffline : App().Unlock;
+        return unlock(pass, state.tenant, state.username, key);
+      });
+      if (!res) return;
       $("uPass").value = "";
-      $("uKeyFile").value = "";
-      $("uKeyText").value = "";
-      state.offlineSoftwareKeyB64 = softwareKeyB64;
       state.offline = !!(res && res.offline);
       $("offlineBadge").hidden = !state.offline;
       $("offlineBadge").title = (res && res.warning) || "";
@@ -687,9 +758,6 @@
       await enterVault();
       if (res && res.warning) toast(res.warning);
     } catch (err) {
-      state.offlineSoftwareKeyB64 = "";
-      $("uKeyFile").value = "";
-      $("uKeyText").value = "";
       if (errCode(err) === "unauthorized") {
         $("uPass").value = "";
         showLogin(errMsg(err));
@@ -920,12 +988,11 @@
   $("vNew").addEventListener("click", () => openForm(null));
   $("vSync").addEventListener("click", async () => {
     try {
-      if (!state.offlineSoftwareKeyB64) {
-        throw new Error("Zum Offline-Sync erneut entsperren und Software-Key-Datei laden.");
-      }
-      toast("Offline-Kopie wird synchronisiert …");
-      const info = await App().SyncOfflineCache(state.offlineSoftwareKeyB64);
-      toast(info.message);
+      const info = await withOfflineKey(true, (key) => {
+        toast("Offline-Kopie wird synchronisiert …");
+        return App().SyncOfflineCache(key);
+      });
+      if (info) toast(info.message);
     } catch (err) {
       alert(errMsg(err));
     }
@@ -1311,6 +1378,12 @@
 
   // --- Settings --------------------------------------------------------------
 
+  async function showOfflineState() {
+    const info = await offlineInfo();
+    $("sOffline").textContent = info.message;
+    $("sForgetKey").hidden = !info.key_saved;
+  }
+
   async function openSettings() {
     setError("sError", "");
     const s = (await App().GetSettings()) || {};
@@ -1319,7 +1392,7 @@
     $("sServer").textContent = s.server_url || "";
     $("sTenant").textContent = s.tenant_slug || "";
     $("sPolicy").textContent = policyText();
-    $("sOffline").textContent = (await offlineInfo()).message;
+    await showOfflineState();
     $("sCloseTray").checked = !!s.close_to_tray;
     $("sScreenPrivacy").checked = !!s.prevent_screen_capture;
     $("sScreenPrivacy").disabled = !canProtectFromCapture;
@@ -1363,8 +1436,18 @@
   $("sForgetOffline").addEventListener("click", async () => {
     try {
       await App().ForgetOfflineCache(state.tenant, state.username);
-      $("sOffline").textContent = (await offlineInfo()).message;
+      state.offlineSoftwareKeyB64 = "";
+      await showOfflineState();
       toast("Offline-Kopie gelöscht.");
+    } catch (err) {
+      alert(errMsg(err));
+    }
+  });
+  $("sForgetKey").addEventListener("click", async () => {
+    try {
+      await App().ForgetOfflineKey(state.tenant, state.username);
+      await showOfflineState();
+      toast("Gemerkter Software-Key gelöscht.");
     } catch (err) {
       alert(errMsg(err));
     }

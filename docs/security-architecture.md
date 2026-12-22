@@ -92,7 +92,7 @@ Diese beiden Pfade sind unabhängig: Der Server kann eine Sitzung ausstellen, oh
 | Escrow-Schlüsselpaar | Clientseitig erzeugtes X25519-Schlüsselpaar | Public Key auf dem Server; privater Schlüssel als getrennt verwahrte Shamir-Shares |
 | Server-Unlock-Key | Extern bereitgestelltes hochentropisches Keyfile, mindestens 32 Byte nach Einlesen | Secret-Mount/Keyfile; im laufenden Server zur Config-Verarbeitung verfügbar |
 | API-Schlüssel | 32 Zufallsbytes, als `tvk_` plus Hex ausgegeben | Klartext einmal an den Ersteller; SHA-256-Hash in der verschlüsselten Config |
-| Software-Key für Offline | Unabhängig erzeugte 32 Zufallsbytes | Externe Key-Datei/manuelle Bereitstellung; nicht automatisch neben dem Cache speichern |
+| Software-Key für Offline | Unabhängig erzeugte 32 Zufallsbytes | Externe Key-Datei/manuelle Bereitstellung; nicht automatisch neben dem Cache speichern. Desktop unter Windows: auf Wunsch des Benutzers DPAPI-gebunden gespeichert |
 | FIDO2-PRF-Ergebnis | 32 Byte aus dem registrierten Authentikator und Slot-PRF-Salt | Nur temporär im Web-Client, nicht im Cache oder auf dem Server |
 | Offline-Root-Key | Zufällige 32 Byte bei HARDWARE/COMBINED | Je Hardware-Keyslot verschlüsselt; geöffnet im Client-RAM |
 | Offline-Snapshot-DEK | Zufällige 32 Byte | Verschlüsselt unter Software-Key-KEK oder Offline-Root-Key; verschlüsselt den gesamten Snapshot |
@@ -545,6 +545,8 @@ Nach dem Öffnen der äußeren Hülle ist weiterhin das Master-Passwort nötig, 
 6. Beim Offline-Öffnen wird zuerst der DEK mit dem Software-Key freigegeben, dann der Snapshot geöffnet und anschließend der Benutzer-SK mit dem Master-Passwort entsperrt.
 
 Der Software-Key wird als `teamvault-offline-key.json` oder Base64-Wert bereitgestellt. **Die Key-Datei ist selbst nicht passwortverschlüsselt.** Wer diese Datei besitzt, besitzt den Faktor. Die Anwendung speichert ihn nicht automatisch in IndexedDB, Desktop-Einstellungen oder zusammen mit der Cache-Datei; ein Benutzer kann ihn durch die Wahl seines Downloadorts dennoch auf demselben Gerät ablegen.
+
+**Ausnahme Desktop unter Windows:** Wählt der Benutzer **Auf diesem Gerät merken** (ab Werk aus), speichert die App den Key per DPAPI an das Windows-Konto gebunden neben der ebenso gebundenen Offline-Kopie. Kopierte Dateien bleiben auf anderen Konten und Geräten unlesbar. Gegenüber jemandem mit Zugriff auf dieses Windows-Konto schützt dann nur noch das Master-Passwort. Unter Linux fehlt eine solche Bindung, dort bietet die App das Merken nicht an.
 
 ### 11.4 HARDWARE und COMBINED im Detail
 

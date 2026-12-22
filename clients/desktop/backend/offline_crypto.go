@@ -50,7 +50,7 @@ func DecodeOfflineSoftwareKey(encoded string) ([]byte, error) {
 	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
 	if err != nil || len(key) != 32 || base64.StdEncoding.EncodeToString(key) != strings.TrimSpace(encoded) {
 		zeroBytes(key)
-		return nil, errors.New("Der Software-Key ist ungültig. Bitte die beim Erzeugen heruntergeladene Datei verwenden.")
+		return nil, &KeyError{Msg: "Der Software-Key ist ungültig. Bitte die beim Erzeugen heruntergeladene Datei verwenden."}
 	}
 	return key, nil
 }
@@ -217,11 +217,11 @@ func OpenOfflineSnapshot(cache OfflineCacheEnvelope, softwareKey []byte, origin,
 	}
 	dek, err := decryptOfflineData(kek, wrapNonce, wrappedDEK, aad)
 	if err != nil {
-		return OfflineSnapshot{}, errors.New("Der Software-Key passt nicht zu dieser Offline-Kopie, oder die Kopie wurde verändert.")
+		return OfflineSnapshot{}, &KeyError{Msg: "Der Software-Key passt nicht zu dieser Offline-Kopie, oder die Kopie wurde verändert."}
 	}
 	if len(dek) != 32 {
 		zeroBytes(dek)
-		return OfflineSnapshot{}, errors.New("Der Software-Key passt nicht zu dieser Offline-Kopie, oder die Kopie wurde verändert.")
+		return OfflineSnapshot{}, &KeyError{Msg: "Der Software-Key passt nicht zu dieser Offline-Kopie, oder die Kopie wurde verändert."}
 	}
 	defer zeroBytes(dek)
 	encrypted, err := base64.StdEncoding.DecodeString(cache.CiphertextB64)

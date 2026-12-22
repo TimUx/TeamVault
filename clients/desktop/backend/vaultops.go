@@ -706,6 +706,12 @@ func (s *Session) checkOfflinePolicy(profile string) (string, error) {
 	return requirement, nil
 }
 
+// CheckOfflineAllowed fails if this app may not keep an offline copy.
+func (s *Session) CheckOfflineAllowed() error {
+	_, err := s.checkOfflinePolicy(offlineCacheProfile)
+	return err
+}
+
 // SyncOfflineSnapshot fetches every accessible ciphertext and persists a
 // software-key-protected snapshot. Plaintext key material is never written.
 func (s *Session) SyncOfflineSnapshot(softwareKey []byte) error {

@@ -309,10 +309,7 @@ func (a *App) unlockOffline(c *backend.Client, pw []byte, tenant, username, soft
 	if cache.TenantSlug != tenant || cache.Username != username {
 		return fail(errors.New("Die Offline-Kopie gehört zu einem anderen Konto."))
 	}
-	if softwareKeyB64 == "" {
-		return fail(errors.New("Zum Öffnen der Offline-Kopie bitte zusätzlich den Software-Key laden (Datei oder Base64)."))
-	}
-	softwareKey, err := backend.DecodeOfflineSoftwareKey(softwareKeyB64)
+	softwareKey, err := backend.ResolveOfflineKey(tenant, username, softwareKeyB64)
 	if err != nil {
 		return fail(err)
 	}
@@ -452,12 +449,17 @@ func (a *App) DeleteSecret(id string) error {
 	return nil
 }
 
+// SyncOfflineCache renews the offline copy. An empty key means the remembered
+// one; the key is only asked for if the server allows a copy at all.
 func (a *App) SyncOfflineCache(softwareKeyB64 string) (OfflineInfo, error) {
 	sess, err := a.online("Offline-Sync")
 	if err != nil {
 		return OfflineInfo{}, err
 	}
-	softwareKey, err := backend.DecodeOfflineSoftwareKey(softwareKeyB64)
+	if err := sess.CheckOfflineAllowed(); err != nil {
+		return OfflineInfo{}, err
+	}
+	softwareKey, err := backend.ResolveOfflineKey(sess.TenantSlug, sess.Username, softwareKeyB64)
 	if err != nil {
 		return OfflineInfo{}, err
 	}
@@ -551,6 +553,7 @@ func (a *App) FixGroupShareGap(gap backend.GroupShareGap) error {
 type OfflineInfo struct {
 	Available bool   `json:"available"`
 	Message   string `json:"message"`
+	KeySaved  bool   `json:"key_saved"`
 }
 
 const offlineDateFormat = "02.01.2006 15:04"
@@ -582,13 +585,30 @@ func loadOfflineCopy(tenant, username string) (backend.OfflineCacheEnvelope, Off
 func (a *App) OfflineInfo(tenant, username string) OfflineInfo {
 	_, info, err := loadOfflineCopy(tenant, username)
 	if err != nil {
-		return OfflineInfo{Message: err.Error()}
+		info = OfflineInfo{Message: err.Error()}
 	}
+	info.KeySaved = backend.HasOfflineKey(tenant, username)
 	return info
 }
 
+// ForgetOfflineCache removes the offline copy and its remembered key.
 func (a *App) ForgetOfflineCache(tenant, username string) error {
-	return backend.DeleteOfflineSnapshot(tenant, username)
+	return errors.Join(backend.DeleteOfflineSnapshot(tenant, username), backend.DeleteOfflineKey(tenant, username))
+}
+
+func (a *App) CanRememberOfflineKey() bool { return backend.CanRememberOfflineKey }
+
+// RememberOfflineKey stores the key of the open vault for this OS account.
+func (a *App) RememberOfflineKey(softwareKeyB64 string) error {
+	sess, _, err := a.current()
+	if err != nil {
+		return err
+	}
+	return backend.SaveOfflineKey(sess.TenantSlug, sess.Username, softwareKeyB64)
+}
+
+func (a *App) ForgetOfflineKey(tenant, username string) error {
+	return backend.DeleteOfflineKey(tenant, username)
 }
 
 // --- Window / tray --------------------------------------------------------
