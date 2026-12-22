@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vault – TeamVault Hilfe</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/help/help.css" />
+</head>
+<body class="help-body">
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+  <div class="help-backdrop" id="helpBackdrop"></div>
+  <div class="help-frame">
+    <aside class="help-sidebar" id="helpSidebar"></aside>
+    <div class="help-content">
+      <header class="help-top">
+        <button type="button" class="btn-ghost help-menu-toggle" id="helpMenuToggle" aria-expanded="false" aria-controls="helpSidebar">Menü</button>
+        <div class="brand">Vault</div>
+        <div class="help-top-actions">
+          <a class="btn-ghost" href="/app" style="text-decoration:none;padding:.4rem .75rem">Zur App</a>
+        </div>
+      </header>
+      <main id="main" class="help-main">
+        <h1>Vault – Kurzanleitungen</h1>
+        <p class="lead">Secrets anlegen, teilen und importieren — Ver-/Entschlüsselung nur im Browser (Zero-Knowledge).</p>
+        <nav class="help-toc" aria-label="Auf dieser Seite">
+          <a href="#anlegen">Anlegen</a>
+          <a href="#liste">Liste &amp; Favoriten</a>
+          <a href="#versionen">Frühere Versionen</a>
+          <a href="#papierkorb">Papierkorb</a>
+          <a href="#check">Passwort-Check</a>
+          <a href="#teilen">Teilen</a>
+          <a href="#import">Import</a>
+        </nav>
+
+        <figure class="help-figure">
+          <img src="/help/img/nav-sidebar.png" alt="Sidebar Navigation" width="1100" height="720" loading="lazy" />
+          <figcaption>Sidebar: Meine Secrets, Geteilte Secrets, Favoriten, Neu anlegen, Import, Sicherung</figcaption>
+        </figure>
+
+        <h2 id="anlegen">Secret anlegen</h2>
+        <div class="help-step">
+          <h3>Schritte</h3>
+          <ol>
+            <li>Anmelden und Vault mit dem <strong>Master-Passwort</strong> entsperren.</li>
+            <li>Sidebar <strong>Neu anlegen</strong> öffnen.</li>
+            <li><strong>Privat</strong> oder <strong>Geteilt</strong> wählen. Privat erscheint nur unter Meine Secrets; Geteilt nur unter Geteilte Secrets.</li>
+            <li><strong>Titel</strong>, optional <strong>Tags</strong>, <strong>Benutzername</strong> und <strong>Passwort</strong> eintragen.</li>
+            <li>Passwort per <strong>Generator</strong> erzeugen oder manuell setzen.</li>
+            <li>Weitere Felder über <strong>Feld hinzufügen</strong>: Website, TOTP-Seed, Notizen, SSH-Keys, …</li>
+            <li>Bei <strong>Geteilt</strong>: mindestens einen User oder eine Gruppe wählen (nur onboardete Ziele).</li>
+            <li>Speichern — der Server speichert nur Ciphertext.</li>
+          </ol>
+        </div>
+        <figure class="help-figure">
+          <img src="/help/img/vault-create.png" alt="Formular Neu anlegen" width="1100" height="720" loading="lazy" />
+          <figcaption>Beispiel: privates Secret „GitHub“ anlegen</figcaption>
+        </figure>
+        <div class="help-step">
+          <h3>Beispiel (VPN-Zugang)</h3>
+          <table class="help-kv">
+            <tr><th>Titel</th><td><code>VPN Firmenzugang</code></td></tr>
+            <tr><th>Tags</th><td><code>vpn, remote, prod</code></td></tr>
+            <tr><th>Benutzername</th><td><code>max.mustermann@firma.de</code></td></tr>
+            <tr><th>Passwort</th><td>per Generator (z.&nbsp;B. 20 Zeichen)</td></tr>
+            <tr><th>Website</th><td><code>https://vpn.firma.de</code></td></tr>
+            <tr><th>Notizen</th><td><code>Portal-2FA über Authenticator-App</code></td></tr>
+          </table>
+        </div>
+
+        <h2 id="liste">Liste, Sortierung &amp; Favoriten</h2>
+        <div class="help-step">
+          <ul>
+            <li><strong>Ansicht:</strong> Tabelle (Standard), Liste oder Kacheln — Umschalter oben in der rechten Steuerleiste (immer sichtbar).</li>
+            <li><strong>Sortierung:</strong> A–Z, Z–A oder zuletzt bearbeitet — als eigene Icon-Gruppe direkt neben der Ansicht.</li>
+            <li><strong>Favoriten:</strong> Stern in der Zeile markiert Einträge; Sidebar <strong>Favoriten</strong> zeigt nur diese. Der Favoriten-Status wird im verschlüsselten Secret-Payload gespeichert.</li>
+            <li><strong>Suche:</strong> direkt über der Liste, auch auf dem Smartphone.</li>
+            <li><strong>Tags:</strong> immer sichtbar als abgerundete, klickbare Filter-Chips (mehrere Tags = UND).</li>
+            <li><strong>Export:</strong> beschriftete Schaltflächen je Format. Nur <code>.tvbak</code> ist verschlüsselt.</li>
+          </ul>
+        </div>
+
+        <h2 id="bearbeiten">Secret bearbeiten</h2>
+        <p>Im Detail-Modal <strong>Bearbeiten</strong>: dieselben Felder wie beim Anlegen (Titel, Tags, Benutzer/Passwort inkl. Generator) sowie <strong>Feld hinzufügen</strong> für URL, TOTP, Notizen, Keys usw. Vorhandene Zusatzfelder werden vorausgefüllt und können geändert oder entfernt werden.</p>
+        <figure class="help-figure">
+          <img src="/help/img/vault-secret-edit.png" alt="Secret bearbeiten mit Zusatzfeldern" width="1100" height="720" loading="lazy" />
+          <figcaption>Bearbeiten: Kernfelder und vorausgefüllte Zusatzfelder (URL, Notizen)</figcaption>
+        </figure>
+
+        <h2 id="versionen">Frühere Versionen</h2>
+        <p>Beim Bearbeiten hebt TeamVault den bisherigen Stand verschlüsselt auf. Unter <strong>Frühere Versionen</strong> im geöffneten Secret lässt er sich ansehen und wiederherstellen. Das geht nur mit dem Recht zum Bearbeiten.</p>
+
+        <h2 id="papierkorb">Löschen &amp; Papierkorb</h2>
+        <p>Gelöschte Secrets landen im <strong>Papierkorb</strong> in der Sidebar. Dort lassen sie sich samt Freigaben wiederherstellen oder endgültig löschen. Nach der Frist, die dort angezeigt wird, löscht der Server sie selbst.</p>
+
+        <h2 id="check">Passwort-Check &amp; Ablaufdatum</h2>
+        <p>Der <strong>Passwort-Check</strong> findet schwache, mehrfach verwendete, alte und ablaufende Passwörter. Er läuft nur in Ihrem Browser. Hat der Administrator es eingerichtet, zeigt <strong>Mit Datenlecks abgleichen</strong> auch Passwörter aus bekannten Datenlecks; übertragen wird dabei nur ein kurzer Teil des Hash-Werts. Ein Ablaufdatum tragen Sie über <strong>Feld hinzufügen → Ablaufdatum</strong> ein; ab 14 Tage vorher erinnert TeamVault nach dem Entsperren daran.</p>
+
+        <h2 id="teilen">Secrets teilen</h2>
+        <p>Geteilte Secrets liegen unter <strong>Geteilte Secrets</strong> (auch für den Anleger). Teilen erfolgt <strong>explizit</strong> pro Person oder Gruppe mit eigenem Umschlag — kein gemeinsames Gruppenpasswort. Alle Berechtigten können bearbeiten, außer bei Freigaben mit dem Recht <strong>Nur lesen</strong> (sofern vom Administrator erlaubt). Wird der Anleger gesperrt oder gelöscht, bleibt das Secret für sie nutzbar.</p>
+        <figure class="help-figure">
+          <img src="/help/img/vault-secret-detail.png" alt="Secret-Detail mit Zugriffspanel" width="1100" height="720" loading="lazy" />
+          <figcaption>Secret-Detail: Zugriffspanel (verfügbar / aktuell)</figcaption>
+        </figure>
+        <div class="help-step">
+          <h3>Zugriff vergeben</h3>
+          <ol>
+            <li>Secret <strong>Öffnen</strong> → Bereich <strong>Zugriff</strong> (oder Teilen-Symbol in der Liste).</li>
+            <li>User oder Gruppe links anklicken oder nach rechts ziehen.</li>
+            <li>Meldet TeamVault <strong>„Schlüssel hat sich geändert“</strong>, den neuen Fingerabdruck persönlich oder am Telefon vergleichen und nur bei Übereinstimmung bestätigen.</li>
+            <li>Ein privates Secret wird dadurch zum geteilten Eintrag und erscheint unter <strong>Geteilte Secrets</strong>.</li>
+          </ol>
+        </div>
+        <div class="help-step">
+          <h3>Zugriff entziehen</h3>
+          <ol>
+            <li>Bei einem Eintrag rechts <strong>Entfernen</strong> (oder zurück nach links ziehen).</li>
+            <li>Der Datenschlüssel wird rotiert; der alte Umschlag wird ungültig.</li>
+            <li>Ohne verbleibende Freigaben wird das Secret wieder <strong>privat</strong>.</li>
+          </ol>
+          <p class="help-note"><strong>Import</strong> legt Secrets immer als privat an. Für neu hinzugefügte Gruppenmitglieder ergänzt TeamVault nach dem Entsperren fehlende Zugriffsumschläge (Zero-Knowledge).</p>
+        </div>
+        <figure class="help-figure">
+          <img src="/help/img/vault-shared.png" alt="Geteilte Secrets" width="1100" height="720" loading="lazy" />
+          <figcaption>Ansicht „Geteilte Secrets“</figcaption>
+        </figure>
+
+        <h2 id="import">Import aus Fremdtools</h2>
+        <figure class="help-figure">
+          <img src="/help/img/vault-import.png" alt="Import-Seite" width="1100" height="720" loading="lazy" />
+          <figcaption>Import: Datei wählen, Vorschau, Auswahl importieren</figcaption>
+        </figure>
+        <div class="help-step">
+          <h3>Unterstützte Formate</h3>
+          <ul>
+            <li>Bitwarden JSON · KeePass XML · KeePassXC/Chrome/Firefox/LastPass/1Password-CSV</li>
+            <li>1Password 1PUX · Proton Pass JSON · TeamVault JSON/.tvbak · generisches CSV</li>
+          </ul>
+        </div>
+        <div class="help-step">
+          <h3>Beispiel: Bitwarden JSON (Auszug)</h3>
+          <code class="onedliner">{
+  "items": [
+    {
+      "type": 1,
+      "name": "Beispiel Weblogin",
+      "login": {
+        "username": "user@example.com",
+        "password": "AltesPasswort123!",
+        "uris": [{ "uri": "https://app.example.com/login" }]
+      }
+    }
+  ]
+}</code>
+        </div>
+        <div class="help-step">
+          <h3>Beispiel: Chrome / Edge CSV</h3>
+          <code class="onedliner">name,url,username,password
+Beispiel Portal,https://portal.firma.de/,max.mustermann,Geheim123</code>
+        </div>
+        <div class="help-step">
+          <h3>Beispiel: Generisches CSV</h3>
+          <code class="onedliner">title,username,password,url,notes,tags
+Staging DB,dbadmin,Db-Secret-2024,,nur intern,db,staging</code>
+        </div>
+
+        <p class="help-note">Details: <code>docs/user-guide.md</code>. TOTP/Passkeys: <a href="/help/account">Konto-Hilfe</a>.</p>
+        <footer class="help-foot" id="aboutFoot"></footer>
+      </main>
+    </div>
+  </div>
+  <script src="/help/tv-base.js"></script>
+  <script src="/help/nav.js"></script>
+  <script src="/help/vault.js"></script>
+</body>
+</html>

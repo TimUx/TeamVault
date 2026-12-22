@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CLI – TeamVault Hilfe</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/help/help.css" />
+</head>
+<body class="help-body">
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+  <div class="help-backdrop" id="helpBackdrop"></div>
+  <div class="help-frame">
+    <aside class="help-sidebar" id="helpSidebar"></aside>
+    <div class="help-content">
+      <header class="help-top">
+        <button type="button" class="btn-ghost help-menu-toggle" id="helpMenuToggle" aria-expanded="false" aria-controls="helpSidebar">Menü</button>
+        <div class="brand">CLI (tvcli)</div>
+        <div class="help-top-actions">
+          <a class="btn-ghost" href="/app" style="text-decoration:none;padding:.4rem .75rem">Zur App</a>
+        </div>
+      </header>
+      <main id="main" class="help-main">
+        <h1>CLI installieren &amp; nutzen</h1>
+        <p class="lead"><code>tvcli</code> spricht Ihre TeamVault-Instanz an. Secrets werden nur lokal entschlüsselt (Zero-Knowledge).</p>
+        <nav class="help-toc">
+          <a href="#download">Download</a>
+          <a href="#install">Installation</a>
+          <a href="#nutzen">Nutzen</a>
+        </nav>
+
+        <h2 id="install">Installation</h2>
+        <div class="help-step" id="download">
+          <h3>Aus der App / von dieser Instanz</h3>
+          <p>Die CLI-Binaries liegen auf dem Server bereit — oben Direktdownload, darunter Einzeiler-Installation:</p>
+          <div id="clientDlCli"></div>
+        </div>
+        <div class="help-step">
+          <h3>Windows (PowerShell)</h3>
+          <code class="onedliner" id="cmdWin"></code>
+          <div class="help-actions">
+            <button type="button" class="btn-icon" data-copy="cmdWin" data-copy-icon-only="1" aria-label="Windows-Einzeiler kopieren" title="Windows-Einzeiler kopieren"></button>
+            <span class="hint help-copy-feedback" aria-live="polite"></span>
+          </div>
+        </div>
+        <div class="help-step">
+          <h3>Linux / macOS (Bash)</h3>
+          <code class="onedliner" id="cmdUnix"></code>
+          <div class="help-actions">
+            <button type="button" class="btn-icon" data-copy="cmdUnix" data-copy-icon-only="1" aria-label="Linux/macOS-Einzeiler kopieren" title="Linux/macOS-Einzeiler kopieren"></button>
+            <span class="hint help-copy-feedback" aria-live="polite"></span>
+          </div>
+          <p class="help-note">Das Skript wählt amd64 oder arm64 und legt <code>tvcli</code> nach <code>~/.local/bin</code>.</p>
+        </div>
+        <div class="help-step">
+          <h3>Manuell</h3>
+          <ol>
+            <li>Passende Datei von <a id="dlLink" href="/downloads/">/downloads/</a> holen.</li>
+            <li>Ausführbar machen bzw. in den PATH legen.</li>
+          </ol>
+        </div>
+
+        <h2 id="nutzen">Einrichten &amp; nutzen</h2>
+        <div class="help-step">
+          <h3>Woher kommen die Angaben?</h3>
+          <p>Nach der Anmeldung finden Sie unter <strong>Konto &amp; Sicherheit → Clients</strong> oben die Downloads und darunter die Server-URL, den Tenant-Slug und Ihren Username inklusive fertigem Login-Befehl.</p>
+          <ul>
+            <li><strong>URL:</strong> die URL Ihrer geöffneten TeamVault-Instanz</li>
+            <li><strong>Tenant-Slug:</strong> wird für Ihre aktuelle Organisation angezeigt</li>
+            <li><strong>Username:</strong> Ihr TeamVault-Username</li>
+            <li><strong>API-Key:</strong> optional unter <strong>Administration → API-Keys</strong> durch einen Plattform-Administrator erstellen; der Token wird nur einmal angezeigt. Für Vault-Zugriff den Scope <code>vault</code> verwenden.</li>
+          </ul>
+        </div>
+        <div class="help-step">
+          <h3>Schritt 1 · Server-URL</h3>
+          <p>Ihre Instanz: <strong id="baseUrl"></strong></p>
+        </div>
+        <div class="help-step">
+          <h3>Schritt 2 · Anmelden</h3>
+          <p><strong>Option A – Login:</strong></p>
+          <code class="onedliner" id="cmdLogin"></code>
+          <p class="help-note">Bei aktivem TOTP fragt <code>tvcli login</code> den Code interaktiv ab (optional leer lassen). Die Web-App nutzt dagegen einen separaten zweiten Schritt.</p>
+          <p><strong>Option B – API-Key</strong> (Admin → API-Keys):</p>
+          <code class="onedliner" id="cmdKey"></code>
+        </div>
+        <div class="help-step">
+          <h3>Schritt 3 · Alltagsbefehle</h3>
+          <code class="onedliner">tvcli whoami
+tvcli secrets list
+tvcli secrets get -id sec_…
+tvcli secrets create -title "VPN" -username alice
+tvcli secrets update -id sec_… -title "VPN neu"</code>
+          <p class="help-note">Master-Passwort wird nur lokal abgefragt — nicht an den Server gesendet.</p>
+        </div>
+        <p class="help-note"><strong>Version veraltet:</strong> Lehnt der Server <code>tvcli</code> als veraltet ab, das Programm wie oben durch die aktuelle Version ersetzen.</p>
+        <p class="help-note"><strong>Image/Docker:</strong> CLI, Extension (.crx) und Policy-Vorlagen sind im Server-Image enthalten und werden beim Start nach <code>/downloads/</code> bereitgestellt. Manuell: <code>scripts/pack-clients.ps1</code>.</p>
+        <footer class="help-foot" id="aboutFoot"></footer>
+      </main>
+    </div>
+  </div>
+  <script src="/help/tv-base.js"></script>
+  <script src="/help/nav.js"></script>
+  <script src="/help/client-downloads.js"></script>
+  <script src="/help/cli.js"></script>
+</body>
+</html>

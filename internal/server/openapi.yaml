@@ -1,0 +1,777 @@
+openapi: 3.0.3
+info:
+  title: TeamVault API
+  version: 0.9.1
+  description: |
+    Zero-Knowledge Passwortmanager REST-API.
+    Der Server speichert nur Ciphertext + Envelopes; Ver-/Entschlüsselung
+    erfolgt ausschließlich in WebUI, Extension oder CLI (cryptocore).
+
+    API-Key-Scopes (mind. einer): `read` (GET-Allowlist), `vault` (Secret-/Vault-Mutationen),
+    `admin` (`/api/admin/*`, plus User-Rollen). Cookie-Sessions ohne Scope-Limit.
+
+    Instanz-Backup: `GET /api/admin/backup`, `POST /api/admin/backup/restore` (platform_admin, Ciphertext only).
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local default
+tags:
+  - name: health
+  - name: auth
+  - name: vault
+  - name: secrets
+  - name: admin
+security:
+  - sessionCookie: []
+  - bearerAPIKey: []
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: tv_session
+    bearerAPIKey:
+      type: http
+      scheme: bearer
+      bearerFormat: tvk_
+      description: |
+        API-Key aus Admin-UI (einmalig angezeigt). Gebunden an User+Tenant.
+        Scopes: read | vault | admin (mind. einer).
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    Argon2Params:
+      type: object
+      properties:
+        Time: { type: integer }
+        Memory: { type: integer, description: KiB }
+        Threads: { type: integer }
+        KeyLen: { type: integer }
+    EnvelopeIn:
+      type: object
+      required: [user_id, key_version, wrapped_dk_b64, ephemeral_pub_b64, nonce_b64]
+      properties:
+        user_id: { type: string }
+        key_version: { type: integer }
+        wrapped_dk_b64: { type: string, format: byte }
+        ephemeral_pub_b64: { type: string, format: byte }
+        nonce_b64: { type: string, format: byte }
+    SecretCreate:
+      type: object
+      required: [title_ciphertext_b64, title_nonce_b64, ciphertext_b64, nonce_b64, key_version, envelopes]
+      properties:
+        title_ciphertext_b64: { type: string }
+        title_nonce_b64: { type: string }
+        ciphertext_b64: { type: string }
+        nonce_b64: { type: string }
+        key_version: { type: integer }
+        share_user_ids:
+          type: array
+          items: { type: string }
+        share_group_ids:
+          type: array
+          items: { type: string }
+        share_capability:
+          type: string
+          enum: [read, write, share, admin]
+          description: Capability for share_user_ids / share_group_ids; default write. Shared secrets grant at least write, so read is treated as write
+        visibility:
+          type: string
+          enum: [private, shared]
+        base_revision:
+          type: string
+          description: Rotation only; same meaning as for PUT /api/secrets/{id}
+        envelopes:
+          type: array
+          items: { $ref: '#/components/schemas/EnvelopeIn' }
+paths:
+  /api/health:
+    get:
+      tags: [health]
+      security: []
+      summary: Health check
+      responses:
+        '200':
+          description: OK
+  /api/version:
+    get:
+      tags: [health]
+      security: []
+      summary: Product version and developer
+      responses:
+        '200':
+          description: version metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  product: { type: string }
+                  version: { type: string }
+                  commit: { type: string }
+                  developer: { type: string }
+                  min_client_version: { type: string, description: 'Oldest client version admitted, empty if there is no limit' }
+  /api/setup/status:
+    get:
+      tags: [health]
+      security: []
+      summary: Setup status
+      responses:
+        '200':
+          description: initialized flag and storage info
+  /api/auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: Login (local or LDAP bind)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                tenant_slug: { type: string }
+                username: { type: string }
+                password: { type: string }
+                totp_code: { type: string }
+                login_token: { type: string, description: Token from a previous tenant or TOTP step }
+      responses:
+        '200':
+          description: Sets tv_session cookie, or returns needs_tenant with login_token and the user's tenant choices, or needs_totp with login_token
+        '401':
+          description: Invalid credentials
+  /api/auth/tenants:
+    get:
+      tags: [auth]
+      security: []
+      summary: List active tenants (for WebApp tenant selection)
+      responses:
+        '200':
+          description: Tenant slug/name pairs
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: Logout
+      responses:
+        '200':
+          description: Cookie cleared
+  /api/me:
+    get:
+      tags: [auth]
+      summary: Current session user
+      responses:
+        '200':
+          description: user_id, roles, needs_vault_onboard, …
+  /api/vault/status:
+    get:
+      tags: [vault]
+      summary: Onboarding / recovery status
+      responses:
+        '200':
+          description: onboarded, recovery_mode, has_escrow_pubkey
+  /api/vault/crypto-params:
+    get:
+      tags: [vault]
+      summary: Argon2id params for client KDF
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Argon2Params' }
+  /api/vault/keys:
+    get:
+      tags: [vault]
+      summary: Sealed private key material (ciphertext only)
+      responses:
+        '200':
+          description: public_key_b64, salt, nonce, sealed SK; for user_kit optionally recovery_salt_b64, recovery_nonce_b64, encrypted_private_key_recovery_b64
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [public_key_b64, salt_b64, encrypted_private_key_nonce_b64, encrypted_private_key_b64, kdf_params_stored]
+                properties:
+                  public_key_b64: { type: string }
+                  salt_b64: { type: string }
+                  encrypted_private_key_nonce_b64: { type: string }
+                  encrypted_private_key_b64: { type: string }
+                  argon2: { $ref: '#/components/schemas/Argon2Params' }
+                  kdf_params_stored: { type: boolean }
+                  recovery_salt_b64: { type: string }
+                  recovery_nonce_b64: { type: string }
+                  encrypted_private_key_recovery_b64: { type: string }
+  /api/vault/onboard:
+    post:
+      tags: [vault]
+      summary: Complete vault onboarding (ciphertext blobs only)
+      responses:
+        '200':
+          description: ok
+  /api/vault/escrow-pubkey:
+    get:
+      tags: [vault]
+      summary: Tenant escrow X25519 public key
+      responses:
+        '200':
+          description: public_key_b64
+  /api/secrets:
+    get:
+      tags: [secrets]
+      summary: List secret metas (title ciphertext)
+      responses:
+        '200':
+          description: Array of secrets with has_access
+    post:
+      tags: [secrets]
+      summary: Create secret (client-encrypted)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecretCreate' }
+      responses:
+        '200':
+          description: id + key_version
+  /api/secrets/{id}:
+    get:
+      tags: [secrets]
+      summary: Get ciphertext + caller envelope
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Ciphertext blobs + envelope; `revision` names the current content
+        '403':
+          description: No access envelope
+    put:
+      tags: [secrets]
+      summary: Update title and body (same key_version, write capability)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title_ciphertext_b64, title_nonce_b64, ciphertext_b64, nonce_b64]
+              properties:
+                title_ciphertext_b64: { type: string }
+                title_nonce_b64: { type: string }
+                ciphertext_b64: { type: string }
+                nonce_b64: { type: string }
+                key_version: { type: integer }
+                base_revision:
+                  type: string
+                  description: "`revision` the edit is based on. Omitted = overwrite without check"
+                skip_history:
+                  type: boolean
+                  description: Do not keep the replaced state as a version (for changes such as the favourite mark)
+      responses:
+        '200':
+          description: updated
+        '409':
+          description: "Content changed since base_revision (`code: edit_conflict`); nothing was saved"
+    delete:
+      tags: [secrets]
+      summary: Delete secret
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: deleted
+  /api/secrets/{id}/share:
+    post:
+      tags: [secrets]
+      summary: Add per-user envelopes (same DK)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                capability:
+                  type: string
+                  enum: [read, write, share, admin]
+                  description: Recipient capability; omitted defaults to write; read is treated as write unless the policy read_only_shares_allowed is on
+                envelopes:
+                  type: array
+                  items: { $ref: '#/components/schemas/EnvelopeIn' }
+      responses:
+        '200':
+          description: ok
+  /api/secrets/{id}/versions:
+    get:
+      tags: [secrets]
+      summary: Earlier encrypted states, newest first (write capability)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: "`items` with ciphertext and, if the caller had that key, an envelope; `kept` is the configured limit"
+        '403':
+          description: No access or read-only
+  /api/trash:
+    get:
+      tags: [secrets]
+      summary: Deleted secrets the caller may restore
+      responses:
+        '200':
+          description: "`items` with encrypted title and envelope; `retention_days`"
+  /api/trash/{id}:
+    delete:
+      tags: [secrets]
+      summary: Delete a secret from the trash for good (not with API keys)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: purged
+        '404':
+          description: Not in the trash or not manageable by the caller
+  /api/trash/{id}/restore:
+    post:
+      tags: [secrets]
+      summary: Restore a secret with its shares (not with API keys)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: restored
+        '404':
+          description: Not in the trash or not manageable by the caller
+  /api/secrets/{id}/access:
+    get:
+      tags: [secrets]
+      summary: Owner, explicit shares, and available share targets
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: access panel payload
+  /api/secrets/group-share-gaps:
+    get:
+      tags: [secrets]
+      summary: Group-shared secrets missing envelopes for members (caller must have access)
+      description: |
+        Used to auto-reseal after new group membership. Optional filters group_id, user_id.
+        Response includes the caller's envelope so the client can open the data key (ZK).
+      parameters:
+        - name: group_id
+          in: query
+          schema: { type: string }
+        - name: user_id
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: items to reseal
+  /api/secrets/{id}/rotate:
+    post:
+      tags: [secrets]
+      summary: Mandatory key rotation (revoke = rotate without removed users)
+      description: |
+        Atomically invalidates the previous key_version, updates title/ciphertext,
+        and writes new envelopes. Request must include at least one valid envelope;
+        optional drop_user_ids / drop_group_ids clear explicit share metadata after rotation.
+        Invalid envelopes are rejected before mutation. An envelope for the owner is
+        required while the owner is active.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecretCreate' }
+      responses:
+        '200':
+          description: new key_version
+        '400':
+          description: envelopes missing/invalid or key_version not increased
+        '409':
+          description: "Content changed since base_revision (`code: edit_conflict`)"
+  /api/groups:
+    get:
+      tags: [secrets]
+      summary: Groups the caller belongs to (id + name)
+      description: For group-share UI; members only, no full membership roster.
+      responses:
+        '200':
+          description: Array of { id, name }
+  /api/users/public-keys:
+    get:
+      tags: [secrets]
+      summary: Onboarded users' public keys for sharing
+      responses:
+        '200':
+          description: Array of user_id + public_key_b64
+  /api/admin/overview:
+    get:
+      tags: [admin]
+      summary: Instance health overview
+      responses:
+        '200':
+          description: storage, ldap, tenants, …
+  /api/admin/trust:
+    get:
+      tags: [admin]
+      summary: Instance company-root CA (PEM)
+      responses:
+        '200':
+          description: ca_cert_pem, present, cert_count
+    put:
+      tags: [admin]
+      summary: Replace instance company-root CA bundle
+      responses:
+        '200':
+          description: Saved PEM (empty clears)
+  /api/auth/oidc/start:
+    get:
+      tags: [auth]
+      summary: Start single sign-on in the browser (redirects to the provider)
+      parameters:
+        - { name: tenant, in: query, required: true, schema: { type: string }, description: Tenant slug }
+        - { name: remember, in: query, schema: { type: string, enum: ["1"] } }
+        - { name: recover, in: query, schema: { type: string, enum: ["1"] } }
+      responses:
+        "302":
+          description: Provider, or /login?sso_error=<code>
+  /api/auth/oidc/callback:
+    get:
+      tags: [auth]
+      summary: Return from the provider; works once and only in the browser that started it
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        "302":
+          description: App, onboarding, or /login with the second factor or an error
+  /api/oidc/link:
+    post:
+      tags: [auth]
+      summary: Link the own account to single sign-on (needs reauth_code or reauth_password)
+      responses:
+        "200":
+          description: url of the provider, to be opened in the same browser
+        "403":
+          description: Confirmation missing (code reauth_required)
+    delete:
+      tags: [auth]
+      summary: Remove the own link (not for accounts without another login)
+      responses:
+        "200":
+          description: Removed
+  /api/oidc/reauth:
+    post:
+      tags: [auth]
+      summary: Confirm the own identity at the provider; valid once for five minutes
+      responses:
+        "200":
+          description: url of the provider, to be opened in the same browser
+  /api/admin/oidc:
+    get:
+      tags: [admin]
+      summary: Single sign-on settings of the own tenant (secret redacted) and redirect_uri
+      responses:
+        "200":
+          description: enabled, label, issuer, client_id, username_claim, auto_provision, allowed_domains, redirect_uri
+    put:
+      tags: [admin]
+      summary: Save the settings; client_secret "***" keeps the stored one for the same issuer and client_id
+      responses:
+        "200":
+          description: Saved settings
+        "400":
+          description: Invalid settings
+    delete:
+      tags: [admin]
+      summary: Remove the settings
+      responses:
+        "200":
+          description: Removed
+  /api/admin/oidc/test:
+    post:
+      tags: [admin]
+      summary: Read the published settings of the provider
+      responses:
+        "200":
+          description: Reachable
+        "400":
+          description: Not reachable or issuer mismatch
+  /api/admin/ldap:
+    get:
+      tags: [admin]
+      summary: LDAP config (password redacted)
+      responses:
+        '200':
+          description: LDAP config including use_tls, insecure_skip_verify
+    put:
+      tags: [admin]
+      summary: Update LDAP config
+      responses:
+        '200':
+          description: Saved (password redacted)
+  /api/admin/mail:
+    get:
+      tags: [admin]
+      responses:
+        '200':
+          description: SMTP config redacted
+    put:
+      tags: [admin]
+      responses:
+        '200':
+          description: Saved
+  /api/admin/policy:
+    get:
+      tags: [admin]
+      summary: Platform policy for all tenants (TOTP, session, client policies, escrow Shamir, LDAP sync, admin list mode)
+      responses:
+        '200':
+          description: Policy object including admin_secrets_envelope_only
+    put:
+      tags: [admin]
+      summary: Update platform policy; omitted client policies keep their stored value
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                totp_required: { type: boolean }
+                session_hours: { type: integer }
+                unlock_idle_minutes: { type: integer, minimum: 1, maximum: 1440, default: 5 }
+                clipboard_clear_seconds: { type: integer, minimum: 5, maximum: 300, default: 12 }
+                offline_retention_days: { type: integer, minimum: 1, maximum: 365, default: 30, description: Local offline copies are deleted this long after their last sync }
+                lock_on_minimize: { type: boolean, default: true }
+                lock_on_screen_lock: { type: boolean, default: true }
+                block_printing: { type: boolean, default: true }
+                ssh_agent_minutes: { type: integer, minimum: 0, maximum: 480, default: 0, description: How long the desktop client keeps released SSH keys usable after an idle or minimize lock; 0 = SSH agent off }
+                read_only_shares_allowed: { type: boolean, default: false }
+                trash_retention_days: { type: integer, minimum: 1, maximum: 365, default: 30 }
+                secret_versions_kept: { type: integer, minimum: 0, maximum: 50, default: 10 }
+                auto_backup_hours: { type: integer, minimum: 0, maximum: 720, default: 0, description: 0 = off }
+                auto_backup_keep: { type: integer, minimum: 1, maximum: 365, default: 7 }
+                min_client_version: { type: string, default: "", description: 'Oldest client version admitted: empty = no limit, "server" = the server version, or a version such as 1.5.42 (not above the server version)' }
+                client_version_api_keys: { type: boolean, default: false, description: Also reject API keys used without X-TeamVault-Client }
+                escrow_shamir_k: { type: integer }
+                escrow_shamir_n: { type: integer }
+                ldap_sync_hours: { type: integer }
+                admin_secrets_envelope_only:
+                  type: boolean
+                  description: When true, tenant admins only see secrets they have an envelope for in list views
+      responses:
+        '200':
+          description: Updated policy
+        '400':
+          description: Value out of range
+  /api/admin/api-keys:
+    get:
+      tags: [admin]
+      summary: List API keys (no secrets)
+      responses:
+        '200':
+          description: |
+            Array of { id, name, scopes, legacy_no_scopes, created_at, expires_at?, revoked }.
+            legacy_no_scopes=true → key has no scopes (read-only GET allowlist only).
+    post:
+      tags: [admin]
+      summary: Create API key (token shown once)
+      description: |
+        Body: `{ "name": string, "scopes": ["read"|"vault"|"admin", ...] }` — scopes required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scopes]
+              properties:
+                name: { type: string }
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                    enum: [read, vault, admin]
+                  minItems: 1
+                expires_in_days:
+                  type: integer
+                  minimum: 0
+                  maximum: 3650
+                  default: 365
+                  description: 0 = never expires
+      responses:
+        '200':
+          description: id + token
+        '400':
+          description: missing/invalid scopes
+  /api/admin/storage/migrate:
+    post:
+      tags: [admin]
+      summary: Migrate vault store (ciphertext only); confirm=MIGRATE
+      responses:
+        '200':
+          description: New storage config
+  /api/admin/backup:
+    get:
+      tags: [admin]
+      summary: Download ciphertext vault snapshot (platform_admin)
+      responses:
+        '200':
+          description: StoreSnapshot JSON (no plaintext secrets)
+  /api/admin/backup/restore:
+    post:
+      tags: [admin]
+      summary: Replace vault store from snapshot; confirm=RESTORE
+      responses:
+        '200':
+          description: Restore applied
+        '400':
+          description: confirm missing or snapshot invalid
+  /api/admin/backups:
+    get:
+      tags: [admin]
+      summary: Snapshots stored on the server (platform_admin)
+      responses:
+        '200':
+          description: "`items` (name, size, created_at), `directory`, `last_error`"
+    post:
+      tags: [admin]
+      summary: Write a snapshot on the server now (platform_admin)
+      responses:
+        '200':
+          description: created
+  /api/admin/backups/{name}:
+    get:
+      tags: [admin]
+      summary: Download a stored snapshot (platform_admin)
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: StoreSnapshot JSON
+        '404':
+          description: Unknown backup
+  /api/admin/backups/{name}/restore:
+    post:
+      tags: [admin]
+      summary: Replace vault store from a stored snapshot; confirm=RESTORE (platform_admin)
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Restore applied
+        '400':
+          description: confirm missing or snapshot invalid
+  /api/admin/users/{id}/totp/reset:
+    post:
+      tags: [admin]
+      summary: Remove the 2FA of another user and end their sessions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Proof of the administrator; one of both is required
+              properties:
+                reauth_code: { type: string }
+                reauth_password: { type: string }
+      responses:
+        '200':
+          description: 2FA removed
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`) or target not allowed"
+  /api/webauthn/register/begin:
+    post:
+      tags: [auth]
+      summary: Begin Passkey registration (login-only; vault still needs master password)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: One of both is required
+              properties:
+                reauth_code: { type: string, description: Current 2FA code }
+                reauth_password: { type: string, description: Login password }
+      responses:
+        '200':
+          description: publicKey options + challenge_key
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`)"
+  /api/webauthn/register/finish:
+    post:
+      tags: [auth]
+      summary: Finish Passkey registration
+      responses:
+        '200':
+          description: credential id
+  /api/webauthn/login/begin:
+    post:
+      tags: [auth]
+      security: []
+      summary: Begin Passkey login
+      responses:
+        '200':
+          description: publicKey assertion options
+  /api/webauthn/login/finish:
+    post:
+      tags: [auth]
+      security: []
+      summary: Finish Passkey login (optional TOTP if enabled)
+      responses:
+        '200':
+          description: Sets tv_session cookie
+  /openapi.yaml:
+    get:
+      tags: [health]
+      security: []
+      summary: This OpenAPI document
+      responses:
+        '200':
+          description: YAML
+          content:
+            application/yaml:
+              schema:
+                type: string

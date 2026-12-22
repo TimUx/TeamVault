@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hilfe – TeamVault</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/help/help.css" />
+</head>
+<body class="help-body">
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+  <div class="help-backdrop" id="helpBackdrop"></div>
+  <div class="help-frame">
+    <aside class="help-sidebar" id="helpSidebar"></aside>
+    <div class="help-content">
+      <header class="help-top">
+        <button type="button" class="btn-ghost help-menu-toggle" id="helpMenuToggle" aria-expanded="false" aria-controls="helpSidebar">Menü</button>
+        <div class="brand">Übersicht</div>
+        <div class="help-top-actions">
+          <a class="btn-ghost" href="/app" style="text-decoration:none;padding:.4rem .75rem">Zur App</a>
+        </div>
+      </header>
+      <main id="main" class="help-main">
+        <h1>Hilfe &amp; Anleitungen</h1>
+        <p class="lead">TeamVault ist Zero-Knowledge: Secrets und Master-Passwort bleiben im Browser. Hier finden Sie Kurzanleitungen mit Beispielen und Screenshots.</p>
+
+        <div class="help-step">
+          <h3>Vault</h3>
+          <p>Secrets <strong>anlegen</strong>, mit Usern/Gruppen <strong>teilen</strong> und aus Bitwarden, KeePass, Chrome u.&nbsp;a. <strong>importieren</strong>.</p>
+          <p><a href="/help/vault">Zur Vault-Anleitung →</a></p>
+          <figure class="help-figure help-figure-focus">
+            <img src="/help/img/vault-secrets-table.png" alt="Vault: Meine Secrets in Tabellenansicht" width="1100" height="720" loading="lazy" />
+            <figcaption>Meine Secrets (Tabelle) nach dem Entsperren</figcaption>
+          </figure>
+        </div>
+
+        <div class="help-step">
+          <h3>Konto &amp; Sicherheit · Sicherheits-Tabs</h3>
+          <p>Login absichern mit Authenticator-App (TOTP inkl. QR) oder Passkey. Zusätzlich stehen Login- und Master-Passwort in eigenen Tabs bereit. Der Vault braucht weiterhin das Master-Passwort.</p>
+          <p><a href="/help/account">Zur Konto-Anleitung →</a></p>
+          <figure class="help-figure help-figure-focus">
+            <img src="/help/img/account.png" alt="Konto-Seite mit Sicherheits-Tabs" width="1100" height="720" loading="lazy" />
+            <figcaption>Konto &amp; Sicherheit: Sicherheits-Tabs</figcaption>
+          </figure>
+        </div>
+
+        <div class="help-step">
+          <h3>Offline-Vault</h3>
+          <p>Verschlüsselte lokale Kopie für Lesen ohne Netz (nur Ciphertext, Löschfrist legt der Administrator fest). Einrichtung unter <strong>Konto &amp; Sicherheit → Offline-Vault</strong>.</p>
+          <p><a href="/help/account#offline">Offline-Anleitung →</a></p>
+        </div>
+
+        <div class="help-step help-step-clients">
+          <h3>CLI, Browser-Extension &amp; Desktop-App</h3>
+          <p>Automation, Autofill und native Desktop-Nutzung — CLI, Extension und Desktop-App direkt von dieser Instanz installieren (ohne Entwicklermodus für die Extension, ohne Adminrechte für die Desktop-App). Sichtbarkeit in App und Hilfe steuert der Plattform-Administrator (Standard: aus); Downloads unter <code>/downloads/</code> bleiben für IT verfügbar.</p>
+          <p><a href="/help/cli">CLI (tvcli)</a> · <a href="/help/extension">Browser-Extension</a> · <a href="/help/desktop">Desktop-App</a> · in der App unter <strong>Konto &amp; Sicherheit → Clients</strong></p>
+          <div id="clientDlCli" class="help-client-embed"></div>
+          <div id="clientDlExt" class="help-client-embed"></div>
+          <div id="clientDlDesktop" class="help-client-embed"></div>
+        </div>
+
+        <p class="help-note">Diese Seiten laufen auf Ihrer Instanz (<span id="originHint"></span>). Ausführliche Markdown-Guides: <code>docs/user-guide.md</code>, <code>docs/cli-guide.md</code>, <code>docs/extension-guide.md</code>, <code>docs/install-guide.md</code>.</p>
+        <footer class="help-foot" id="aboutFoot"></footer>
+      </main>
+    </div>
+  </div>
+  <script src="/help/tv-base.js"></script>
+  <script src="/help/nav.js"></script>
+  <script src="/help/client-downloads.js"></script>
+  <script src="/help/index.js"></script>
+</body>
+</html>

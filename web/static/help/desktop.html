@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Desktop-App – TeamVault Hilfe</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/help/help.css" />
+</head>
+<body class="help-body">
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+  <div class="help-backdrop" id="helpBackdrop"></div>
+  <div class="help-frame">
+    <aside class="help-sidebar" id="helpSidebar"></aside>
+    <div class="help-content">
+      <header class="help-top">
+        <button type="button" class="btn-ghost help-menu-toggle" id="helpMenuToggle" aria-expanded="false" aria-controls="helpSidebar">Menü</button>
+        <div class="brand">Desktop-App</div>
+        <div class="help-top-actions">
+          <a class="btn-ghost" href="/app" style="text-decoration:none;padding:.4rem .75rem">Zur App</a>
+        </div>
+      </header>
+      <main id="main" class="help-main">
+        <h1>Desktop-App für Linux &amp; Windows</h1>
+        <p class="lead">Native Vault-App — eigenständige, schlanke Oberfläche, reine Vault-Funktionen (kein Konto-/Backup-/Admin-Bereich). Installier- und ausführbar <strong>ohne Adminrechte</strong>. Entschlüsselung findet ausschließlich lokal im Desktop-Prozess statt (Zero-Knowledge).</p>
+        <nav class="help-toc">
+          <a href="#download">Download</a>
+          <a href="#install">Installation</a>
+          <a href="#nutzen">Nutzen</a>
+          <a href="#sharing">Sharing</a>
+          <a href="#offline">Offline-Modus</a>
+          <a href="#ssh">SSH-Agent</a>
+          <a href="#tray">Tray, Autostart &amp; Design</a>
+        </nav>
+
+        <figure class="help-figure help-figure-focus">
+          <img src="/help/img/help-desktop.png" alt="TeamVault Desktop-App: Vault-Ansicht mit Sidebar, Secret-Liste und Detailbereich" width="1100" height="720" loading="lazy" />
+          <figcaption>TeamVault Desktop: Vault-Ansicht</figcaption>
+        </figure>
+
+        <h2 id="install">Installation (ohne Adminrechte)</h2>
+        <div class="help-step" id="download">
+          <h3>Aus der App / von dieser Instanz</h3>
+          <p>Die Desktop-Binaries liegen auf dem Server bereit — direkter Download, kein Installer nötig:</p>
+          <div id="clientDlDesktop"></div>
+          <p>Der Download-Dateiname enthält die Build-/Release-Version, z. B. <code>teamvault-desktop-windows-amd64-v1.5.34.exe</code>. Bestehende Download-Links bleiben gültig; ältere Builds ohne Versionsmetadaten behalten den bisherigen Namen.</p>
+        </div>
+        <div class="help-step">
+          <h3>Windows</h3>
+          <p><code>teamvault-desktop-windows-amd64.exe</code> herunterladen und ausführen — portabel, kein UAC-Prompt. Optional zusätzlich ein Pro-Benutzer-Installer (<code>…-setup.exe</code>), der nur ins Benutzerprofil schreibt.</p>
+        </div>
+        <div class="help-step">
+          <h3>Linux</h3>
+          <p>Entweder das portable Binary (<code>teamvault-desktop-linux-amd64</code>, <code>chmod +x</code>) oder das <strong>AppImage</strong> (<code>teamvault-desktop-linux-amd64.AppImage</code>, <code>chmod +x</code>) — beides ohne Installation/root ausführbar. WebKitGTK muss auf dem System vorhanden sein (bei den meisten Desktop-Distributionen bereits installiert).</p>
+        </div>
+        <div class="help-step">
+          <h3>Manuell</h3>
+          <ol>
+            <li>Passende Datei von <a id="dlLink" href="/downloads/">/downloads/</a> holen.</li>
+            <li>Ausführbar machen (Linux: <code>chmod +x</code>) bzw. direkt starten (Windows).</li>
+          </ol>
+        </div>
+
+        <h2 id="nutzen">Einrichten &amp; nutzen</h2>
+        <div class="help-step">
+          <h3>Schritt 1 · Server-URL</h3>
+          <p>Beim ersten Start: Ihre Instanz <strong id="baseUrl"></strong> und Mandant eingeben.</p>
+        </div>
+        <div class="help-step">
+          <h3>Schritt 2 · Login &amp; Entsperren</h3>
+          <p>Benutzername/Passwort (ggf. TOTP-Code), danach Master-Passwort zum Entsperren — verlässt nie das Gerät.</p>
+          <p class="help-note">Master-Passwort-Recovery läuft über die Web-App: im Unlock-Schritt auf <strong>Recovery im Web öffnen</strong> klicken und dort den Recovery-Ablauf nutzen.</p>
+        </div>
+        <div class="help-step">
+          <h3>Schritt 3 · Vault</h3>
+          <p>Suche, Tag-Filter als klickbare Chips (Mehrfachauswahl, UND-verknüpft), Favoriten, Filter „Eigene“/„Geteilt“, Secret öffnen zum Ansehen/Kopieren/TOTP-Code. Kompakte Utility-Aktionen wie Sync, Sperren, Logout und Einstellungen sitzen als Icons in der Seitenleiste. Anlegen/Bearbeiten/Löschen wie gewohnt.</p>
+        </div>
+
+        <h2 id="sharing">Sharing-Verwaltung</h2>
+        <div class="help-step">
+          <p>Wie in der Web-App zeigt „Eigene“ private und „Geteilt“ freigegebene Secrets; „Alle“ kombiniert beide. Alle Ansichten enthalten nur Einträge mit eigenem Entschlüsselungszugriff. Administrative Inventar-Einträge ohne Zugriff werden ausgeblendet.</p>
+          <p>Eigene und mit mir geteilte Secrets werden unterschieden (Badge/Filter „Eigene“ vs. „Geteilt“, Ersteller sichtbar). In der Secret-Detailansicht öffnet <strong>Freigabe verwalten</strong> die Liste aktueller Nutzer-/Gruppen-Freigaben inkl. Rechtestufe (Bearbeiten/Freigeben/Admin; bearbeiten darf jeder Empfänger), ein Formular für neue Freigaben sowie die Möglichkeit, bestehende zu entziehen. Fehlende Gruppen-Schlüssel neu beigetretener Mitglieder werden angezeigt und lassen sich direkt nachschlüsseln. Diese Funktionen benötigen eine Online-Verbindung.</p>
+        </div>
+
+        <h2 id="offline">Offline-Modus</h2>
+        <div class="help-step">
+          <p>Offline-Snapshots werden nur nach explizitem Klick auf <strong>Offline-Sync</strong> aktualisiert. Dafür muss ein unabhängiger Software-Key geladen sein. Ohne Netzwerk: „Offline öffnen“ auf dem Verbinden-Bildschirm, Software-Key-Datei oder Base64-Key bereitstellen und Master-Passwort eingeben. Beide Faktoren sind erforderlich; der Key wird nicht in den Desktop-Einstellungen gespeichert. FIDO2- und TPM-Offline-Keys sind im Desktop-Client noch nicht verfügbar; bei FIDO2-Pflicht oder fehlender Server-Richtlinie wird der Sync verweigert. Bereits vorhandene Kopien bleiben nutzbar. Anlegen/Ändern/Löschen/Freigabe-Verwaltung ist offline deaktiviert, bis wieder online entsperrt wurde.</p>
+        </div>
+
+        <h2 id="policies">Sperren und Firmen-Policies</h2>
+        <div class="help-step">
+          <p>Der Administrator legt fest, wann der Vault sperrt (Inaktivität, Minimieren, Standby, Sperren des Arbeitsplatzes), nach wie vielen Sekunden kopierte Werte aus der Zwischenablage entfernt werden, wann Offline-Daten ohne neuen Sync gelöscht werden und ob gedruckt werden darf. Die geltenden Werte stehen in den Einstellungen und sind dort nicht änderbar.</p>
+          <figure class="help-figure">
+            <img src="/help/img/desktop-settings.png" alt="Desktop-Einstellungen mit den vom Administrator vorgegebenen Werten" width="1100" height="720" loading="lazy" />
+            <figcaption>Vorgegebene Werte in den Einstellungen</figcaption>
+          </figure>
+        </div>
+
+        <h2 id="ssh">SSH-Agent für PuTTY (Windows)</h2>
+        <div class="help-step">
+          <p>Die App kann SSH-Schlüssel aus Secrets für PuTTY bereitstellen, wenn der Administrator es erlaubt. Der private Schlüssel verlässt TeamVault dabei nicht.</p>
+          <ol>
+            <li>Den Schlüssel in der Web-UI im Feld <strong>SSH Private Key</strong> speichern: OpenSSH- oder PEM-Format, ohne Passphrase. <code>.ppk</code>-Dateien vorher in PuTTYgen über <strong>Conversions → Export OpenSSH key</strong> umwandeln.</li>
+            <li>Pageant beenden, das Secret in der Desktop-App öffnen und <strong>Für SSH freigeben</strong> klicken.</li>
+            <li>In PuTTY verbinden und die Rückfrage von TeamVault bestätigen.</li>
+          </ol>
+          <p>Nach einer Sperre durch Inaktivität oder Minimieren bleibt der Schlüssel für die vom Administrator festgelegte Frist nutzbar. Bei Arbeitsplatzsperre, Standby, manuellem Sperren und Abmelden wird er sofort entfernt.</p>
+        </div>
+
+        <h2 id="outdated">Update erforderlich</h2>
+        <div class="help-step">
+          <p>Der Administrator kann alte Versionen sperren. Die App zeigt dann statt des Vaults den Download der neuen Version; auch die Offline-Kopie öffnet erst wieder nach dem Update. Neue Version installieren und TeamVault neu starten.</p>
+          <figure class="help-figure">
+            <img src="/help/img/desktop-outdated.png" alt="Desktop-App mit dem Hinweis Update erforderlich und Download-Link" width="1100" height="720" loading="lazy" />
+            <figcaption>Diese Version ist nicht mehr zugelassen</figcaption>
+          </figure>
+        </div>
+
+        <h2 id="tray">Tray-Icon, Autostart &amp; Design</h2>
+        <div class="help-step">
+          <p><strong>Tray-Icon:</strong> Öffnen / Sperren / Beenden per Klick. „Schließen minimiert in den Tray“ ist in den Einstellungen umschaltbar.</p>
+          <p><strong>Autostart:</strong> In den Einstellungen aktivierbar — reiner Pro-Benutzer-Eintrag (Windows: <code>HKCU\…\Run</code>; Linux: <code>~/.config/autostart/*.desktop</code>), kein root/Admin nötig.</p>
+          <p><strong>Design:</strong> In den Einstellungen zwischen <strong>Systemeinstellung</strong>, <strong>Hell</strong> und <strong>Dunkel</strong> wählen — Farben/Radius/Schrift analog zur Web-UI. Bei „Systemeinstellung“ reagiert die App live auf Änderungen der Betriebssystem-Theme-Einstellung. Zusätzlich ist das Farbdesign <strong>Blau</strong> (Standard), <strong>Indigo</strong>, <strong>Teal</strong>, <strong>Graphit</strong>, <strong>Rose</strong>, <strong>Amber</strong> oder <strong>Emerald</strong> wählbar — identisch zu Web-UI und Browser-Extension.</p>
+        </div>
+        <p class="help-note">In der Web-App: <strong>Konto &amp; Sicherheit → Clients</strong> — oben dieselben Downloads (wenn Desktop-Integration aktiviert). Ausführliche Markdown-Anleitung: <code>docs/desktop-guide.md</code>.</p>
+        <footer class="help-foot" id="aboutFoot"></footer>
+      </main>
+    </div>
+  </div>
+  <script src="/help/tv-base.js"></script>
+  <script src="/help/nav.js"></script>
+  <script src="/help/client-downloads.js"></script>
+  <script src="/help/desktop.js"></script>
+</body>
+</html>

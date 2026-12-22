@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:" />
+<title>TeamVault</title>
+<link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="offlineBadge" class="badge badge-offline" hidden>Offline-Modus</div>
+
+  <!-- Connect -->
+  <section id="screenConnect" class="screen">
+    <div class="card">
+      <h1>TeamVault</h1>
+      <p class="hint">Server-Adresse deiner TeamVault-Instanz.</p>
+      <p id="cUpdate" class="update-note" hidden></p>
+      <label>Server-URL
+        <input id="cServer" type="text" placeholder="https://vault.firma.local" autocomplete="url" />
+      </label>
+      <button id="cConnect" class="btn-primary">Weiter</button>
+      <button id="cOfflineOpen" class="btn-secondary" hidden>Offline öffnen</button>
+      <p id="cError" class="error" role="alert" hidden></p>
+      <p id="cOfflineInfo" class="hint" hidden></p>
+    </div>
+  </section>
+
+  <!-- Version no longer accepted by the server -->
+  <section id="screenOutdated" class="screen" hidden>
+    <div class="card" role="alert">
+      <h1>Update erforderlich</h1>
+      <p id="oText"></p>
+      <p id="oDownload" class="update-note" hidden></p>
+      <p class="hint">Nach der Installation TeamVault neu starten. Ohne Download-Link bitte an die IT wenden.</p>
+      <button id="oRetry" class="btn-primary">Erneut prüfen</button>
+      <button id="oServer" class="btn-link">Anderer Server</button>
+    </div>
+  </section>
+
+  <!-- Login -->
+  <section id="screenLogin" class="screen" hidden>
+    <div class="card">
+      <h1>Anmelden</h1>
+      <label>Benutzername
+        <input id="lUser" type="text" autocomplete="username" />
+      </label>
+      <label>Passwort
+        <input id="lPass" type="password" autocomplete="current-password" />
+      </label>
+      <label class="inline">
+        <input id="lRemember" type="checkbox" />
+        Login merken (max. 90 Tage, Master-Passwort bleibt erforderlich)
+      </label>
+      <button id="lLogin" class="btn-primary">Anmelden</button>
+      <button id="lBack" class="btn-link">Zurück</button>
+      <p id="lError" class="error" hidden></p>
+    </div>
+  </section>
+
+  <section id="screenTenant" class="screen" hidden>
+   <div class="card">
+     <h1>Organisation wählen</h1>
+     <select id="lTenant"></select>
+     <button id="lTenantSelect" class="btn-primary">Weiter</button>
+     <p id="ltError" class="error" hidden></p>
+   </div>
+  </section>
+
+  <section id="screenTotp" class="screen" hidden>
+   <div class="card">
+     <h1>Zwei-Faktor-Authentifizierung</h1>
+     <label>TOTP-Code
+       <input id="lTotp" type="text" inputmode="numeric" maxlength="6" />
+     </label>
+     <button id="lTotpSubmit" class="btn-primary">Bestätigen</button>
+     <p id="lpError" class="error" hidden></p>
+   </div>
+  </section>
+
+  <!-- Unlock -->
+  <section id="screenUnlock" class="screen" hidden>
+    <div class="card">
+      <h1>Vault entsperren</h1>
+      <p id="uInfo" class="notice" role="status" hidden></p>
+      <p class="hint">Master-Passwort — wird nie an den Server gesendet.</p>
+      <label>Master-Passwort
+        <input id="uPass" type="password" autocomplete="current-password" />
+      </label>
+      <p class="hint">Offline-Profil STANDARD erfordert zusätzlich den unabhängigen Software-Key. Beim Online-Login ist er optional, aber zum Erstellen oder Öffnen einer Offline-Kopie nötig.</p>
+      <label>Software-Key-Datei
+        <input id="uKeyFile" type="file" accept=".json,application/json" />
+      </label>
+      <label>Oder Software-Key (Base64)
+        <input id="uKeyText" type="password" autocomplete="off" />
+      </label>
+      <button id="uKeyGenerate" class="btn-secondary" type="button">Software-Key erzeugen und herunterladen</button>
+      <button id="uUnlock" class="btn-primary">Entsperren</button>
+      <button id="uBack" class="btn-link" type="button">Zurück zur Server-Auswahl</button>
+      <a id="uRecoveryWeb" class="btn-link" href="#" target="_blank" rel="noopener noreferrer" aria-describedby="uRecoveryHint" hidden>Recovery im Web öffnen</a>
+      <p class="hint unlock-recovery-note" id="uRecoveryHint" hidden>Recovery mit Recovery-Kit läuft im Web-Client.</p>
+      <p id="uError" class="error" hidden></p>
+    </div>
+  </section>
+
+  <!-- Vault -->
+  <section id="screenVault" class="screen" hidden>
+    <div class="app-frame">
+      <aside class="sidebar">
+        <div class="brand"><img src="./teamvault-mark.svg" alt="" /> <span>TeamVault</span></div>
+        <input id="vSearch" class="search" type="search" placeholder="Suchen…" />
+        <div class="filters">
+          <button id="fAll" class="filter-btn active" data-filter="all">Alle</button>
+          <button id="fMine" class="filter-btn" data-filter="mine">Eigene</button>
+          <button id="fShared" class="filter-btn" data-filter="shared">Geteilt</button>
+          <button id="fFav" class="filter-btn" data-filter="favorites">★</button>
+        </div>
+        <div class="tag-filter-head">
+          <span>Tags</span>
+          <button id="vTagsClear" class="btn-link btn-sm btn-icon" type="button" hidden aria-label="Tag-Filter leeren" title="Tag-Filter leeren"></button>
+        </div>
+        <div id="vTags" class="tag-filter-list"></div>
+        <div class="sidebar-foot">
+          <button id="vNew" class="btn-primary btn-sm">+ Neues Secret</button>
+          <div class="sidebar-tools">
+            <button id="vSync" class="btn-ghost btn-sm btn-icon" aria-label="Offline-Sync" title="Offline-Sync"></button>
+            <button id="vSettings" class="btn-ghost btn-sm btn-icon" aria-label="Einstellungen" title="Einstellungen"></button>
+            <button id="vLock" class="btn-ghost btn-sm btn-icon" aria-label="Sperren" title="Sperren"></button>
+            <button id="vLogout" class="btn-ghost btn-sm btn-icon" aria-label="Abmelden" title="Abmelden"></button>
+          </div>
+        </div>
+      </aside>
+      <div id="splitMain" class="splitter" role="separator" aria-orientation="vertical" title="Breite anpassen"></div>
+      <main class="main">
+        <div id="vListError" class="notice notice-error" role="alert" hidden>
+          <p id="vListErrorText"></p>
+          <div class="notice-actions">
+            <button id="vRetry" class="btn-secondary btn-sm" type="button">Erneut versuchen</button>
+            <button id="vRelogin" class="btn-secondary btn-sm" type="button" hidden>Neu anmelden</button>
+            <button id="vOpenOffline" class="btn-secondary btn-sm" type="button" hidden>Offline-Kopie öffnen</button>
+          </div>
+        </div>
+        <div id="vList" class="list"></div>
+      </main>
+      <div id="splitDetail" class="splitter" role="separator" aria-orientation="vertical" title="Breite anpassen" hidden></div>
+      <aside id="vDetail" class="detail" hidden></aside>
+    </div>
+  </section>
+
+  <!-- Create / Edit -->
+  <section id="screenForm" class="screen" hidden>
+    <div class="card card-wide">
+      <h1 id="formTitle">Neues Secret</h1>
+      <label>Titel <input id="fTitle" type="text" /></label>
+      <label>Benutzername <input id="fUsername" type="text" /></label>
+      <label>Passwort <input id="fPassword" type="text" aria-describedby="fStrength" /></label>
+      <p class="hint" id="fStrength" role="status"></p>
+      <label>URLs (eine pro Zeile) <textarea id="fUrls" rows="2"></textarea></label>
+      <label>TOTP-Seed <input id="fTotp" type="text" /></label>
+      <label>Tags (Komma-getrennt) <input id="fTags" type="text" /></label>
+      <label>Notizen <textarea id="fNotes" rows="3"></textarea></label>
+      <label class="checkbox"><input id="fFavorite" type="checkbox" /> Favorit</label>
+      <div class="form-actions">
+        <button id="fSave" class="btn-primary">Speichern</button>
+        <button id="fCancel" class="btn-link">Abbrechen</button>
+      </div>
+      <p id="fError" class="error" hidden></p>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="screenSettings" class="screen" hidden>
+    <div class="card">
+      <h1>Einstellungen</h1>
+      <div class="setting-label">Design</div>
+      <div class="segmented-control" role="group" aria-label="Design">
+        <button type="button" data-theme-choice="system">◐ System</button>
+        <button type="button" data-theme-choice="light">☀ Hell</button>
+        <button type="button" data-theme-choice="dark">☾ Dunkel</button>
+      </div>
+      <div class="setting-label">Farbdesign</div>
+      <div class="accent-scale" role="group" aria-label="Farbdesign">
+        <button type="button" data-accent-choice="blue"><span class="accent-dot accent-blue"></span><span>Blau</span></button>
+        <button type="button" data-accent-choice="indigo"><span class="accent-dot accent-indigo"></span><span>Indigo</span></button>
+        <button type="button" data-accent-choice="teal"><span class="accent-dot accent-teal"></span><span>Teal</span></button>
+        <button type="button" data-accent-choice="graphite"><span class="accent-dot accent-graphite"></span><span>Graphit</span></button>
+        <button type="button" data-accent-choice="rose"><span class="accent-dot accent-rose"></span><span>Rose</span></button>
+        <button type="button" data-accent-choice="amber"><span class="accent-dot accent-amber"></span><span>Amber</span></button>
+        <button type="button" data-accent-choice="emerald"><span class="accent-dot accent-emerald"></span><span>Emerald</span></button>
+      </div>
+      <label class="checkbox"><input id="sAutostart" type="checkbox" /> Autostart (mit Betriebssystem starten)</label>
+      <label class="checkbox"><input id="sCloseTray" type="checkbox" /> Schließen minimiert in den Tray</label>
+      <label class="checkbox"><input id="sScreenPrivacy" type="checkbox" /> App-Fenster unter Windows von Bildschirmaufnahmen ausschließen</label>
+      <p id="sScreenPrivacyHint" class="hint">Nur unter Windows wirksam; das Tray-Icon bleibt sichtbar.</p>
+      <p class="hint">Server: <span id="sServer"></span> · Mandant: <span id="sTenant"></span></p>
+      <p id="sPolicy" class="hint"></p>
+      <p id="sOffline" class="hint"></p>
+      <button id="sForgetOffline" class="btn-secondary">Offline-Kopie auf diesem Gerät löschen</button>
+      <div class="form-actions">
+        <button id="sSave" class="btn-primary">Speichern</button>
+        <button id="sBack" class="btn-link">Zurück</button>
+      </div>
+      <p id="sError" class="error" hidden></p>
+    </div>
+  </section>
+
+  <!-- Sharing management -->
+  <section id="screenShare" class="screen" hidden>
+    <div class="card card-wide">
+      <h1>Freigabe verwalten</h1>
+      <p id="shTitle" class="hint"></p>
+      <p id="shMeta" class="hint"></p>
+
+      <h2 class="section-title">Aktuelle Freigaben</h2>
+      <div id="shCurrent" class="share-list"></div>
+
+      <h2 class="section-title">Neue Freigabe</h2>
+      <div class="share-add-row">
+        <select id="shTargetType">
+          <option value="user">Nutzer</option>
+          <option value="group">Gruppe</option>
+        </select>
+        <select id="shTarget"></select>
+        <select id="shCapability">
+          <option value="write" selected>Bearbeiten</option>
+          <option value="share">Freigeben</option>
+          <option value="admin">Admin</option>
+        </select>
+        <button id="shAdd" class="btn-primary btn-sm">Freigeben</button>
+      </div>
+      <p id="shError" class="error" hidden></p>
+
+      <div id="shGapsWrap" hidden>
+        <h2 class="section-title">Fehlende Gruppen-Schlüssel</h2>
+        <p class="hint">Gruppenmitglieder, die nach der Freigabe beigetreten sind, brauchen einen eigenen Schlüssel.</p>
+        <div id="shGaps" class="share-list"></div>
+      </div>
+
+      <div class="form-actions">
+        <button id="shBack" class="btn-link">Zurück</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

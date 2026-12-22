@@ -1,0 +1,49 @@
+# Binaries / local data
+/data/
+/data-docs/
+/data-docs-shot/
+/docs-screenshot-data/
+.screenshot-data/
+.screenshot-secrets/
+/scripts/node_modules/
+*.db
+*.sealed
+*.exe
+*.test
+unlock.key
+unlock-docs.key
+unlock-docs-setup.key
+unlock-docs-shot.key
+
+# Go
+/bin/
+/dist/
+
+# Wails desktop client build output
+clients/desktop/build/bin/
+clients/desktop/frontend/wailsjs/
+/.tmp/
+
+# Docker / unlock material (never commit real keys)
+/secrets/*
+!/secrets/.gitkeep
+.env
+.env.local
+
+# Local-only internals (never publish)
+/vendor/
+/certs/
+# CRX signing private key — local file / GitHub secret TV_EXTENSION_SIGNING_KEY, never commit
+clients/extension/*.pem
+clients/extension/*.key
+clients/*.pem
+scripts/corp-proxy.local.ps1
+/.gitea/
+scripts/sync-github-to-gitea.ps1
+scripts/sync-github-to-gitea.sh
+scripts/goproxy-corp.ps1
+scripts/go-env.ps1
+scripts/mirror-oci-to-gitea.ps1
+scripts/publish-go-toolchain.ps1
+docs/dev-proxy.md
+.crane-docker-config/

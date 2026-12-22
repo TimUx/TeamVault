@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Konto &amp; Sicherheit – TOTP, Passkeys &amp; Offline – TeamVault Hilfe</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/help/help.css" />
+</head>
+<body class="help-body">
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+  <div class="help-backdrop" id="helpBackdrop"></div>
+  <div class="help-frame">
+    <aside class="help-sidebar" id="helpSidebar"></aside>
+    <div class="help-content">
+      <header class="help-top">
+        <button type="button" class="btn-ghost help-menu-toggle" id="helpMenuToggle" aria-expanded="false" aria-controls="helpSidebar">Menü</button>
+        <div class="brand">Konto &amp; Sicherheit · TOTP, Passkeys &amp; Offline</div>
+        <div class="help-top-actions">
+          <a class="btn-ghost" href="/app" style="text-decoration:none;padding:.4rem .75rem">Zur App</a>
+        </div>
+      </header>
+      <main id="main" class="help-main">
+        <h1>TOTP, Passkeys und Offline-Vault</h1>
+        <p class="lead">TOTP und Passkeys schützen den <strong>Login</strong>. Der Vault bleibt immer Master-Passwort-pflichtig (Zero-Knowledge).</p>
+
+        <nav class="help-toc" aria-label="Auf dieser Seite">
+          <a href="#totp">TOTP</a>
+          <a href="#passkeys">Passkeys</a>
+          <a href="#sso">Firmenkonto (SSO)</a>
+          <a href="#offline">Offline-Vault</a>
+          <a href="#keys">Schlüssel erneuern</a>
+          <a href="#recovery">Master-Passwort Recovery</a>
+          <a href="#login">Beim Login</a>
+        </nav>
+
+        <figure class="help-figure">
+          <img src="/help/img/account.png" alt="Konto-Seite" width="1100" height="720" loading="lazy" />
+          <figcaption>Sidebar <strong>Konto &amp; Sicherheit</strong> — Tabs: TOTP, Passkeys, Login-/Master-Passwort, Offline-Vault</figcaption>
+        </figure>
+
+        <h2 id="totp">TOTP einrichten (Authenticator-App)</h2>
+        <div class="help-step">
+          <h3>Ablauf</h3>
+          <ol>
+            <li>Anmelden, Vault entsperren → Sidebar <strong>Konto &amp; Sicherheit</strong> → Tab <strong>TOTP</strong>.</li>
+            <li><strong>TOTP einrichten</strong> klicken — der Server erzeugt ein Secret; der Browser zeigt einen <strong>QR-Code lokal</strong> (kein externes CDN) und die otpauth-URL.</li>
+            <li>Authenticator-App (Microsoft Authenticator, Google Authenticator, Aegis, …) öffnen → Konto hinzufügen → QR scannen <em>oder</em> Secret/otpauth manuell einfügen.</li>
+            <li>Den aktuellen 6-stelligen Code unter <strong>Code bestätigen</strong> eintragen → <strong>Aktivieren</strong>.</li>
+            <li>Ist TOTP schon aktiv (z. B. neues Smartphone): zuerst mit dem aktuellen Code oder dem Login-Passwort bestätigen. Der bisherige Authenticator gilt weiter, bis der neue Code bestätigt ist.</li>
+            <li>Beim nächsten Login: zuerst Organisation, Username und Passwort (oder Passkey). Ist TOTP aktiv, folgt ein <strong>zweiter Schritt</strong> mit sechs Einzelfeldern für den Authenticator-Code.</li>
+          </ol>
+        </div>
+
+        <div class="help-step">
+          <h3>Beispiel: so sieht der QR aus</h3>
+          <p>Beispiel-otpauth (Demo-Secret, nicht produktiv):</p>
+          <code class="onedliner" id="demoOtp">otpauth://totp/TeamVault:max.mustermann?algorithm=SHA1&amp;digits=6&amp;issuer=TeamVault&amp;period=30&amp;secret=JBSWY3DPEHPK3PXP</code>
+          <div class="help-demo-qr" id="demoQr"></div>
+          <p class="help-note">In der App erscheint Ihr persönlicher QR neben der otpauth-URL. Nach dem Aktivieren wird das Secret nicht erneut angezeigt — bewahren Sie Backup-Codes Ihrer Authenticator-App sicher auf.</p>
+        </div>
+
+        <div class="help-step">
+          <h3>Was bedeutet die otpauth-URL?</h3>
+          <table class="help-kv">
+            <tr><th>issuer</th><td>TeamVault (Anzeigename in der App)</td></tr>
+            <tr><th>account</th><td>Ihr Username</td></tr>
+            <tr><th>secret</th><td>Base32-Schlüssel (nur einmal sichtbar)</td></tr>
+            <tr><th>period / digits</th><td>30 Sekunden, 6 Stellen (Standard)</td></tr>
+          </table>
+        </div>
+
+        <h2 id="passkeys">Passkeys registrieren</h2>
+        <div class="help-step">
+          <h3>Ablauf</h3>
+          <ol>
+            <li>Konto &amp; Sicherheit → Tab <strong>Passkeys</strong>.</li>
+            <li>Namen vergeben (z.&nbsp;B. <code>Notebook Windows Hello</code>).</li>
+            <li><strong>Registrieren</strong>, mit 2FA-Code oder Login-Passwort bestätigen — danach Browser/OS-Dialog (PIN, Fingerabdruck, Sicherheitsschlüssel).</li>
+            <li>Der Passkey erscheint in der Liste; löschen ist jederzeit möglich.</li>
+          </ol>
+          <p class="help-note"><strong>Kein TeamVault-QR für Passkeys:</strong> Die Einrichtung läuft über WebAuthn im Browser. Wenn Sie ein Smartphone als Authenticator nutzen, kann <em>der Browser</em> einen eigenen QR anzeigen — das steuert nicht TeamVault.</p>
+        </div>
+
+        <div class="help-step">
+          <h3>Voraussetzungen</h3>
+          <ul>
+            <li>HTTPS (oder <code>localhost</code>)</li>
+            <li>Unterstützter Browser (Chrome, Edge, Safari, Firefox aktuell)</li>
+            <li>Öffentliche URL / Relying-Party muss zur Instanz passen (Admin: Zugriff &amp; Proxy)</li>
+          </ul>
+        </div>
+
+        <h2 id="sso">Mit dem Firmenkonto anmelden (SSO)</h2>
+        <div class="help-step">
+          <p>Hat Ihre Organisation SSO eingerichtet, zeigt die Login-Seite dafür einen eigenen Knopf.</p>
+          <ol>
+            <li>Mit vorhandenem Konto wie bisher anmelden und <strong>Konto &amp; Sicherheit → Passwörter &amp; 2FA → SSO</strong> öffnen.</li>
+            <li><strong>Verknüpfen</strong> wählen und mit 2FA-Code oder Login-Passwort bestätigen.</li>
+            <li>Im neuen Fenster beim Firmenkonto anmelden. Künftig geht beides.</li>
+          </ol>
+          <p>Das Master-Passwort bleibt nötig. Desktop-App und Browser-Extension melden sich weiter mit Login-Passwort an.</p>
+        </div>
+
+        <h2 id="offline">Offline-Vault (optional)</h2>
+        <div class="help-step">
+          <p>Wenn der Administrator den Offline-Cache erlaubt, können Sie eine verschlüsselte lokale Kopie (nur Ciphertext; wird ohne erneute Synchronisierung nach der vom Administrator festgelegten Frist gelöscht) vorhalten und ohne Netz lesen.</p>
+          <figure class="help-figure">
+            <img src="/help/img/account-offline.png" alt="Konto – Offline-Vault" width="1100" height="720" loading="lazy" />
+            <figcaption>Tab <strong>Offline-Vault</strong> unter Konto &amp; Sicherheit</figcaption>
+          </figure>
+          <ol>
+            <li>Online anmelden und Vault entsperren.</li>
+            <li>Unter <strong>Konto → Offline-Vault</strong> STANDARD (Software-Key), HARDWARE (FIDO2-Key) oder COMBINED (beide) wählen. Das Master-Passwort bleibt immer erforderlich.</li>
+            <li>Für STANDARD und COMBINED den Software-Key erzeugen oder laden und getrennt vom Cache aufbewahren. Für HARDWARE und COMBINED einen externen FIDO2-Key mit WebAuthn-PRF und Benutzerverifikation hinzufügen; weitere Keys können als Backup registriert und getestet werden.</li>
+            <li><strong>Offline-Kopie auf diesem Gerät erlauben (Opt-in)</strong> aktivieren und <strong>Jetzt synchronisieren</strong> wählen. Ohne Netz die gespeicherte Kopie mit Master-Passwort und den zum Profil gehörenden Keys öffnen.</li>
+          </ol>
+          <p class="help-note">Beim Entfernen eines FIDO2-Keys müssen alle verbleibenden Keys bestätigt werden. Ältere Kopien können nicht nachträglich gesperrt werden; die Löschfrist ist nur eine lokale Client-Prüfung. FIDO2 benötigt HTTPS mit DNS-Namen oder <code>localhost</code>, nicht eine IP-Adresse. Ohne Hardware-Attestation kann ein manipulierter Browser oder emulierter Authentikator physische Hardware vortäuschen.</p>
+          <p class="help-note">Die Administration kann Software-Key, FIDO2 oder beide vorschreiben. Eine nicht mehr richtlinienkonforme Kopie muss online neu eingerichtet werden; bereits kopierte alte Caches bleiben nutzbar und ältere oder manipulierte Clients können die Vorgabe ignorieren. Der Desktop verweigert bei FIDO2-Pflicht einen neuen Offline-Sync, da Desktop-FIDO2 und TPM noch nicht verfügbar sind. Offline-TOTP ist ebenfalls noch nicht verfügbar.</p>
+          <p class="help-note">TeamVault speichert den Software-Key nicht in IndexedDB, localStorage oder Einstellungen; Sperren löscht ihn aus dem Arbeitsspeicher. Liegen Key-Datei und Cache auf demselben Gerät, kann vollständiger Dateisystemzugriff beide offenlegen. Im Offline-Modus nur <strong>Lesen</strong>; Schreiben, Recovery und Admin sind nur online verfügbar. Logout und Opt-in deaktivieren löschen eine bestehende Kopie nicht; dafür unter Konto &amp; Sicherheit <strong>Offline-Kopie löschen</strong> wählen.</p>
+          <h2 id="install">Als App installieren (Handy, Tablet, PC)</h2>
+          <p>Voraussetzung ist HTTPS mit einem Zertifikat, dem das Gerät vertraut. Bei einer Firmen-CA muss deren Zertifikat auf dem Gerät installiert sein.</p>
+          <ul>
+            <li><strong>Windows, Linux, macOS (Chrome/Edge):</strong> <strong>Einstellungen → App installieren</strong> oder Installationssymbol in der Adresszeile.</li>
+            <li><strong>Android (Chrome):</strong> <strong>Einstellungen → App installieren</strong> oder Browsermenü → „App installieren“.</li>
+            <li><strong>iPhone/iPad (Safari):</strong> Teilen → „Zum Home-Bildschirm“.</li>
+          </ul>
+          <figure class="help-figure">
+            <img src="/help/img/pwa-mobile.png" alt="TeamVault auf dem Smartphone" style="max-width:260px" loading="lazy" />
+            <figcaption>TeamVault auf dem Smartphone</figcaption>
+          </figure>
+          <p>Danach in der installierten App anmelden und unter <strong>Offline-Vault</strong> synchronisieren. Auf iPhone und iPad gilt eine Offline-Kopie aus Safari dort nicht.</p>
+          <p class="help-note">Die App ist die Web-UI in einem eigenen Fenster: offline nur lesen, synchronisieren nur von Hand. Minimieren und Gerätesperre erkennt sie nicht zuverlässig; dafür auf PCs den Desktop-Client verwenden.</p>
+          <h2 id="settings">Einstellungen</h2>
+          <p>Unter <strong>Einstellungen</strong> ändern Sie Anzeigename und E-Mail-Adresse. Der Username bleibt unveränderlich. Im Abschnitt <strong>Darstellung</strong> wählen Sie das Theme: <strong>Systemeinstellung</strong> (folgt automatisch der Betriebssystem-Präferenz, auch live bei Umschaltung), <strong>Hell</strong> oder <strong>Dunkel</strong>. Zusätzlich wählen Sie das Farbdesign: <strong>Blau</strong> (Standard), <strong>Indigo</strong>, <strong>Teal</strong>, <strong>Graphit</strong>, <strong>Rose</strong>, <strong>Amber</strong> oder <strong>Emerald</strong>. Das Sonne/Mond-Icon oben rechts bleibt als schneller manueller Umschalter erhalten.</p>
+          <figure class="help-figure">
+            <img src="/help/img/account-settings.png" alt="Einstellungen mit Name, E-Mail-Adresse, Theme- und Farbdesign-Auswahl" width="1100" height="720" loading="lazy" />
+            <figcaption>Persönliche Einstellungen</figcaption>
+          </figure>
+        </div>
+
+        <h2 id="keys">Fingerabdruck und Schlüssel erneuern</h2>
+        <div class="help-step">
+          <p>Unter <strong>Passwörter &amp; 2FA → Schlüssel</strong> steht der Fingerabdruck Ihres Vault-Schlüssels. Andere vergleichen ihn mit Ihnen, wenn sich Ihr Schlüssel geändert hat.</p>
+          <p>Erneuern Sie die Schlüssel, wenn jemand Ihr Master-Passwort oder Recovery-Kit und eine Kopie Ihrer Vault-Daten haben könnte:</p>
+          <ol>
+            <li>Master-Passwort eingeben, <strong>Schlüssel erneuern</strong>, mit 2FA-Code oder Login-Passwort bestätigen.</li>
+            <li>Das <strong>neue Recovery-Kit sofort speichern</strong>; das alte ist ungültig.</li>
+            <li>Seite geöffnet lassen, bis alle Secrets neu verschlüsselt sind.</li>
+            <li>Danach die gespeicherten Passwörter in den jeweiligen Diensten ändern.</li>
+          </ol>
+        </div>
+
+        <h2 id="recovery">Master-Passwort wiederherstellen (Recovery-Kit)</h2>
+        <div class="help-step">
+          <figure class="help-figure">
+            <img src="/help/img/onboard-recovery-kit.png" alt="Recovery-Kit sichern und für Wiederherstellung nutzen" width="1100" height="720" loading="lazy" />
+            <figcaption>Panel „Vault entsperren“ mit Recovery-Bereich</figcaption>
+          </figure>
+          <ol>
+            <li>Login normal <strong>online</strong> durchführen (Organisation, Username, Login-Passwort; ggf. TOTP). Recovery per Recovery-Kit setzt eine aktive Online-Sitzung voraus.</li>
+            <li>Im Panel <strong>Vault entsperren</strong> den Bereich <strong>Recovery</strong> öffnen (<strong>Recovery-Optionen anzeigen</strong>) und <strong>Master-Passwort wiederherstellen</strong> wählen.</li>
+            <li>Ihr heruntergeladenes <strong>Recovery-Kit</strong> (Base64) einfügen und ein neues Master-Passwort setzen.</li>
+            <li><strong>Mit Recovery-Kit wiederherstellen</strong> ausführen — der private Schlüssel wird clientseitig entschlüsselt und mit dem neuen Master-Passwort neu versiegelt.</li>
+          </ol>
+          <p class="help-note">Wenn Sie vorher <strong>Offline entsperren</strong> gewählt haben, nutzen Sie im Recovery-Bereich <strong>Online anmelden für Recovery</strong>; nach erfolgreichem Login öffnet TeamVault den Recovery-Bereich automatisch. Ist der Vault bereits offline geöffnet, zuerst <strong>Abmelden</strong> und dann online anmelden. In Browser-Extension und Desktop-App führt der Link <strong>Recovery im Web öffnen</strong> direkt in denselben Web-Recovery-Ablauf. Ohne Master-Passwort und ohne Recovery-Kit ist eine Wiederherstellung im Modus <code>user_kit</code> nicht möglich. Bei <code>admin_escrow</code> erfolgt Wiederherstellung über den Admin-Prozess.</p>
+        </div>
+
+        <h2 id="login">Beim Login nutzen</h2>
+        <figure class="help-figure">
+          <img src="/help/img/login.png" alt="Login-Formular" width="1100" height="720" loading="lazy" />
+          <figcaption>Login Schritt 1: Organisation, Username, Passwort oder Passkey</figcaption>
+        </figure>
+        <figure class="help-figure">
+          <img src="/help/img/login-totp.png" alt="Login TOTP Schritt 2" width="1100" height="720" loading="lazy" />
+          <figcaption>Login Schritt 2 (nur bei aktivem TOTP): sechs Ziffernfelder für den Authenticator-Code</figcaption>
+        </figure>
+        <div class="help-step">
+          <ol>
+            <li><strong>Schritt 1:</strong> <strong>Organisation</strong> wählen, Username, <strong>Login-Passwort</strong> (lokal: mindestens 16 Zeichen, Groß-/Klein, Ziffer, Sonderzeichen, keine Umlaute) — oder Button <strong>Passkey</strong>.</li>
+            <li><strong>Schritt 2 (nur bei aktivem TOTP):</strong> Sechs Einzelfelder für den Authenticator-Code — Auto-Weiter beim Tippen, Einfügen per Paste möglich. <strong>Zurück</strong> kehrt zu Schritt 1.</li>
+            <li>Bei der ersten Anmeldung mit einem Passwort vom Administrator legen Sie zuerst ein eigenes fest.</li>
+            <li>Danach Vault mit dem <strong>Master-Passwort</strong> entsperren (oder Onboarding beim ersten Mal). Das Master-Passwort muss mindestens 16 Zeichen sowie Groß-/Kleinbuchstaben, eine Ziffer und ein Sonderzeichen enthalten; Umlaute und Leerzeichen sind erlaubt.</li>
+            <li>Für die CLI stehen unter <strong>Konto &amp; Sicherheit → Clients</strong> oben die passenden Downloads und darunter Server-URL, Tenant-Slug, Username plus kopierbarer Login-Befehl bereit. API-Key-Tokens werden nur bei der Erstellung durch einen Plattform-Administrator einmal angezeigt.</li>
+          </ol>
+          <p class="help-note">Ohne eingerichtetes TOTP entfällt Schritt 2. Passkey ersetzt nur das Login — ohne Master-Passwort kein Vault-Zugriff. CLI und Extension können TOTP optional im selben Formular mitschicken.</p>
+        </div>
+
+        <footer class="help-foot" id="aboutFoot"></footer>
+      </main>
+    </div>
+  </div>
+  <script src="/help/tv-base.js"></script>
+  <script src="/help/nav.js"></script>
+  <script src="/help/qrcode.js"></script>
+  <script src="/help/account.js"></script>
+</body>
+</html>

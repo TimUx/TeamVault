@@ -1,0 +1,205 @@
+# Security checks suitable for pull requests (no production secrets).
+name: Security
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  go-security-tests:
+    name: Security regression tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        # Pin full commit SHA (tag v4 tip as of 2026-07-16).
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Go
+        # Tag pin; SHA-pin alongside Dependabot when network allows verifying tags.
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: cryptocore.js checksum sync
+        run: |
+          set -euo pipefail
+          h1=$(sha256sum web/static/cryptocore.js | awk '{print $1}')
+          h2=$(sha256sum clients/js/cryptocore.js | awk '{print $1}')
+          h3=$(sha256sum clients/extension/cryptocore.js | awk '{print $1}')
+          if [ "$h1" != "$h2" ] || [ "$h1" != "$h3" ]; then
+            echo "cryptocore.js mismatch"
+            exit 1
+          fi
+
+      - name: Docker installer test
+        run: bash scripts/test-install-docker.sh
+
+      - name: Run pentest / finding regression tests
+        run: go test ./internal/server/ -run 'TestPentest|TestFinding|TestAuthz|TestAdmin' -count=1 -timeout 10m
+
+      - name: Package unit tests (auth, crypto, unlock, session)
+        run: go test ./internal/auth/... ./internal/cryptocore/... ./internal/unlock/... ./internal/configstore/... -count=1 -timeout 5m
+
+      - name: Offline policy regression tests
+        run: go test ./internal/offlinepolicy ./internal/server ./internal/store/... -run 'TestCombineAndAllowedProfiles|Test.*Offline.*' -count=1 -timeout 5m
+
+  web-offline-security-tests:
+    name: Web offline security tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+
+      - name: Install browser test dependencies
+        run: |
+          npm ci --prefix scripts
+          npx --prefix scripts playwright install --with-deps chromium
+
+      - name: Run offline security tests
+        run: |
+          node --test web/tests/*.mjs
+          node --test scripts/test-offline-hardware.mjs
+
+  desktop-go-tests-linux:
+    name: Desktop module tests (linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: clients/desktop/go.mod
+          cache-dependency-path: clients/desktop/go.sum
+
+      - name: Install native desktop test deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
+
+      - name: Run desktop module tests
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          cd clients/desktop
+          go test ./... -count=1 -timeout 10m
+
+  desktop-go-tests-windows:
+    name: Desktop module tests (windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: clients/desktop/go.mod
+          cache-dependency-path: clients/desktop/go.sum
+
+      - name: Run desktop module tests
+        working-directory: clients/desktop
+        run: go test ./... -count=1 -timeout 10m
+
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Go
+        # Tag pin; SHA-pin alongside Dependabot when network allows verifying tags.
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
+
+      - name: Run govulncheck
+        run: govulncheck ./...
+
+  secret-patterns:
+    name: Secret pattern scan (tree)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Scan for high-risk secret patterns
+        run: |
+          set -euo pipefail
+          if git grep -nE 'BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}' \
+            -- ':!vendor/**' ':!*.sum' ':!go.sum' ':!SECURITY-REPORT.md'; then
+            echo "Potential secret material found"
+            exit 1
+          fi
+          echo "No high-risk secret patterns in tracked tree"
+
+  sbom-hint:
+    name: Module SBOM snapshot
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Go
+        # Tag pin; SHA-pin alongside Dependabot when network allows verifying tags.
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Write go module list
+        run: |
+          go list -m all > sbom-go-modules.txt
+          head -n 30 sbom-go-modules.txt
+
+      - name: Upload module list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sbom-go-modules
+          path: sbom-go-modules.txt
+          retention-days: 30
+
+  trivy-fs:
+    name: Trivy filesystem scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Run Trivy (fs, HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+          skip-dirs: vendor,data,.git

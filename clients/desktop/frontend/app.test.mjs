@@ -1,0 +1,122 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const source = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+const start = source.indexOf("  function renderList() {");
+const end = source.indexOf("\n  function escapeHtml(", start);
+assert.ok(start >= 0 && end > start, "renderList source not found");
+
+function renderRows(filter, { search = "", tagFilters = [] } = {}) {
+  const list = {
+    children: [],
+    innerHTML: "",
+    appendChild(row) { this.children.push(row); },
+  };
+  const secrets = [
+    { id: "own", title: "Private", has_access: true, is_owner: true, visibility: "private" },
+    { id: "own-shared", title: "Own shared", has_access: true, is_owner: true, visibility: "shared" },
+    { id: "received", title: "Received", has_access: true, is_owner: false, visibility: "shared" },
+    { id: "inventory-private", title: "(kein Zugriff)", has_access: false, visibility: "private" },
+    { id: "inventory-shared", title: "(kein Zugriff)", has_access: false, visibility: "shared" },
+    { id: "missing-access", title: "(kein Zugriff)", visibility: "private" },
+  ].map((s) => ({ favorite: true, tags: ["test"], ...s }));
+  const context = {
+    state: { secrets, filter, search, tagFilters, selectedId: null },
+    $: () => list,
+    document: {
+      createElement: () => ({
+        innerHTML: "",
+        addEventListener() {},
+      }),
+    },
+    escapeHtml: (s) => String(s || ""),
+  };
+  vm.createContext(context);
+  vm.runInContext(`${source.slice(start, end)}\nrenderList();`, context);
+  return list;
+}
+
+for (const [filter, titles] of [
+  ["all", ["Private", "Own shared", "Received"]],
+  ["mine", ["Private"]],
+  ["shared", ["Own shared", "Received"]],
+  ["favorites", ["Private", "Own shared", "Received"]],
+]) {
+  test(`${filter} only renders accessible entries and preserves visibility scope`, () => {
+    const list = renderRows(filter);
+    assert.equal(list.children.length, titles.length);
+    for (const [i, title] of titles.entries()) {
+      assert.ok(list.children[i].innerHTML.includes(`<span class="title">${title}</span>`));
+    }
+    assert.ok(list.children.every((row) => !row.innerHTML.includes("(kein Zugriff)")));
+  });
+}
+
+test("search and tag filters cannot reveal inaccessible inventory", () => {
+  const list = renderRows("all", { search: "kein Zugriff", tagFilters: ["test"] });
+  assert.equal(list.children.length, 0);
+  assert.ok(list.innerHTML.includes("Keine Secrets gefunden."));
+});
+
+test("accessible secrets remain searchable with tag filters", () => {
+  const list = renderRows("all", { search: "received", tagFilters: ["test"] });
+  assert.equal(list.children.length, 1);
+  assert.ok(list.children[0].innerHTML.includes('<span class="title">Received</span>'));
+});
+
+async function sshSection(agentState) {
+  const from = source.indexOf("  function hasSSHKey(");
+  const to = source.indexOf("  function renderDetail(", from);
+  assert.ok(from >= 0 && to > from, "SSH agent source not found");
+  const element = () => ({ children: [], append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); }, addEventListener(_, fn) { this.click = fn; } });
+  const calls = [];
+  const app = {
+    SSHAgentState: async () => agentState,
+    ReleaseSSHKeys: async (id) => { calls.push(["release", id]); agentState.released = [id]; },
+    RevokeSSHKeys: async (id) => { calls.push(["revoke", id]); agentState.released = []; },
+  };
+  const context = { state: {}, document: { createElement: element }, App: () => app, alert: assert.fail, errMsg: String, box: element() };
+  vm.createContext(context);
+  vm.runInContext(`${source.slice(from, to)}\nrenderSSHAgent("sec_1", box);`, context);
+  await new Promise(setImmediate);
+  const [wrap] = context.box.children;
+  return { context, calls, wrap, btn: wrap.children[1] };
+}
+
+test("SSH keys can be released and taken back", async () => {
+  const { calls, wrap, btn } = await sshSection({ available: true, minutes: 60, released: [] });
+  assert.equal(wrap.hidden, false);
+  assert.equal(btn.textContent, "Für SSH freigeben");
+  await btn.click();
+  assert.equal(btn.textContent, "SSH-Freigabe beenden");
+  await btn.click();
+  assert.deepEqual(calls, [["release", "sec_1"], ["revoke", "sec_1"]]);
+});
+
+test("the SSH agent stays hidden when it is not available", async () => {
+  const { context, wrap } = await sshSection({ available: false, minutes: 0, released: [] });
+  assert.equal(wrap.hidden, true);
+  assert.equal(context.hasSSHKey({ extra: [{ type: "ssh_public_key", value: "x" }] }), false);
+  assert.equal(context.hasSSHKey({ extra: [{ type: "ssh_private_key", value: "x" }] }), true);
+});
+
+test("backend errors keep text and code after passing the Wails runtime", () => {
+  const from = source.indexOf("  function parseError(err) {");
+  const to = source.indexOf("\n  let toastTimer", from);
+  assert.ok(from >= 0 && to > from, "error helpers not found");
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(`${source.slice(from, to)}\nObject.assign(globalThis, { errText, errCode });`, context);
+  // The runtime rejects with new Error(<value of the Go ErrorFormatter>).
+  const err = new Error('{"code":"unauthorized","message":"Bitte erneut anmelden."}');
+  assert.equal(context.errText(err), "Bitte erneut anmelden.");
+  assert.equal(context.errCode(err), "unauthorized");
+  for (const plain of [new Error("Nur Text"), "Nur Text"]) {
+    assert.equal(context.errText(plain), "Nur Text");
+    assert.equal(context.errCode(plain), "");
+  }
+  assert.equal(context.errText(new Error("{kaputt")), "{kaputt");
+  assert.equal(context.errText(null), "Unbekannter Fehler");
+});

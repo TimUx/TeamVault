@@ -1,0 +1,50 @@
+# Every place this repository takes dependencies from.
+# Not covered: the libraries copied to web/static/vendor and
+# clients/extension/vendor. Check those by hand.
+version: 2
+updates:
+  # Both modules together: the desktop module replaces the main module with
+  # the local directory, so an update of only one of them breaks its build.
+  - package-ecosystem: "gomod"
+    directories:
+      - "/"
+      - "/clients/desktop"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    pull-request-branch-name:
+      separator: "/"
+    groups:
+      go:
+        applies-to: version-updates
+        patterns: ["*"]
+      go-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    pull-request-branch-name:
+      separator: "/"
+    groups:
+      actions:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "npm"
+    directory: "/scripts"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 5
+    pull-request-branch-name:
+      separator: "/"
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 5
+    pull-request-branch-name:
+      separator: "/"
