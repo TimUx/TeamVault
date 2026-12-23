@@ -41,9 +41,8 @@ jobs:
           set -euo pipefail
           h1=$(sha256sum web/static/cryptocore.js | awk '{print $1}')
           h2=$(sha256sum clients/js/cryptocore.js | awk '{print $1}')
-          h3=$(sha256sum clients/extension/cryptocore.js | awk '{print $1}')
-          if [ "$h1" != "$h2" ] || [ "$h1" != "$h3" ]; then
-            echo "cryptocore.js mismatch — keep web/static, clients/js, clients/extension in sync"
+          if [ "$h1" != "$h2" ]; then
+            echo "cryptocore.js mismatch — keep web/static and clients/js in sync"
             exit 1
           fi
           echo "cryptocore.js ok ($h1)"
@@ -93,52 +92,6 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
 
-      - name: Extension signing key
-        id: extkey
-        env:
-          KEY: ${{ secrets.TV_EXTENSION_SIGNING_KEY }}
-        run: |
-          set -euo pipefail
-          pem="${RUNNER_TEMP}/tv_extension.pem"
-          : > "$pem"
-          has_key=false
-
-          if [ -z "${KEY}" ]; then
-            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-              echo "::error::Set repository secret TV_EXTENSION_SIGNING_KEY (PKCS#8 PEM) for release image builds. Never commit the private key."
-              exit 1
-            fi
-            echo "::warning::TV_EXTENSION_SIGNING_KEY not set — building image with ephemeral extension key (CRX ID will not match committed manifest)."
-          else
-            # Try base64 decode first, then fall back to raw PEM
-            if echo "${KEY}" | base64 -d 2>/dev/null | openssl pkey -noout 2>/dev/null; then
-              echo "${KEY}" | base64 -d > "$pem"
-            else
-              # Raw PEM: normalize CRLF and literal "\n" sequences
-              printf '%s' "${KEY}" | tr -d '\r' | sed 's/\\n/\n/g' > "$pem"
-            fi
-
-            # Ensure final newline
-            if [ -s "$pem" ] && [ "$(tail -c1 "$pem" | wc -l)" -eq 0 ]; then
-              printf '\n' >> "$pem"
-            fi
-
-            # Validate PEM
-            if grep -q 'BEGIN .*PRIVATE KEY' "$pem" && openssl pkey -in "$pem" -noout 2>/dev/null; then
-              has_key=true
-            else
-              : > "$pem"
-              if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-                echo "::error::TV_EXTENSION_SIGNING_KEY is not a valid PKCS#8/PEM private key (openssl pkey failed). Fix the secret and re-run."
-                exit 1
-              fi
-              echo "::warning::TV_EXTENSION_SIGNING_KEY is set but not a valid PEM — building with ephemeral extension key. Update the secret to a PKCS#8 private key matching clients/extension/[...]"
-            fi
-          fi
-
-          echo "has_key=${has_key}" >> "$GITHUB_OUTPUT"
-          echo "pem_path=${pem}" >> "$GITHUB_OUTPUT"
-
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -159,9 +112,6 @@ jobs:
           build-args: |
             VERSION=${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'dev' }}
             COMMIT=${{ github.sha }}
-            REQUIRE_EXTENSION_KEY=${{ steps.extkey.outputs.has_key == 'true' && github.event_name != 'pull_request' && '1' || '0' }}
-          secret-files: |
-            tv_extension_pem=${{ steps.extkey.outputs.pem_path }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

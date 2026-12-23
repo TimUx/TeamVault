@@ -22,7 +22,7 @@ TeamVault ist ein self-hosted Pendant zu Passbolt/Vaultwarden für interne Netze
 | Frontend | Vanilla JS (`web/static`, eingebettet) | Kein Node-Build in Runtime; Air-Gap; OQ-01 Nachtrag: kein React-Rewrite |
 | Client-Crypto | `internal/cryptocore` (Go, Phase 2) + später Browser/WASM-Port | Argon2id, X25519 box, AES-256-GCM; Server darf Vault nicht entschlüsseln |
 | Storage | SQLite (`modernc.org/sqlite`) Default; JSON-File als Fallback | Austauschbar zur Laufzeit über Admin-UI |
-| Clients | Eigene WebExtension + minimales CLI | Gegen dieselbe REST-API; gemeinsames Crypto-Kernmodul |
+| Clients | Desktop-App + minimales CLI (die Browser-Extension wurde im Dezember 2026 entfernt) | Gegen dieselbe REST-API; gemeinsames Crypto-Kernmodul |
 
 ---
 
@@ -32,7 +32,7 @@ TeamVault ist ein self-hosted Pendant zu Passbolt/Vaultwarden für interne Netze
 flowchart TB
   subgraph clients [Clients]
     WebUI[WebUI_Vanilla]
-    Ext[Browser_Extension]
+    Desk[Desktop_App]
     CLI[CLI]
   end
   subgraph crypto [Client_Crypto_Only]
@@ -56,8 +56,8 @@ flowchart TB
 
   WebUI --> Sodium
   WebUI --> API
-  Ext --> Sodium
-  Ext --> API
+  Desk --> Sodium
+  Desk --> API
   CLI --> Sodium
   CLI --> API
   Sodium --> Argon
@@ -76,7 +76,7 @@ flowchart TB
 
 | Komponente | Verantwortung | Sieht Klartext-Secrets? |
 |------------|---------------|-------------------------|
-| WebUI / Extension / CLI | UX, clientseitige Ver-/Entschlüsselung, Session mit Master-Key nur im Speicher | Ja (nur lokal im Client) |
+| WebUI / Desktop / CLI | UX, clientseitige Ver-/Entschlüsselung, Session mit Master-Key nur im Speicher | Ja (nur lokal im Client) |
 | Crypto-Modul (shared) | Argon2id, Keypair, AES-256-GCM / Secretbox, Sharing-Hüllen | Nur im Client |
 | REST-API | Auth-Session, CRUD-Metadaten, Ciphertext-Persistenz, Audit | Nein |
 | Auth | Lokaler Passwort-Hash-Check bzw. LDAP-Bind; Session-Tokens | Nur Login-Passwort transient bei lokalem Hash-Check; nie Vault-Master-PW |
@@ -254,7 +254,7 @@ sequenceDiagram
 ## 8. Client-Integrationen (später, Phase 8)
 
 - Öffentliche REST-API (OpenAPI).
-- WebExtension und CLI nutzen **ausschließlich** das Crypto-Kernmodul aus Phase 2 – keine duplizierte Kryptologik.
+- Desktop-App und CLI nutzen **ausschließlich** das Crypto-Kernmodul aus Phase 2 – keine duplizierte Kryptologik.
 - Keine Bitwarden-Protokoll-Kompatibilität.
 
 ---

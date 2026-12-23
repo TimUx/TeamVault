@@ -77,9 +77,8 @@ jobs:
           set -euo pipefail
           h1=$(sha256sum web/static/cryptocore.js | awk '{print $1}')
           h2=$(sha256sum clients/js/cryptocore.js | awk '{print $1}')
-          h3=$(sha256sum clients/extension/cryptocore.js | awk '{print $1}')
-          if [ "$h1" != "$h2" ] || [ "$h1" != "$h3" ]; then
-            echo "cryptocore.js mismatch — keep web/static, clients/js, clients/extension in sync"
+          if [ "$h1" != "$h2" ]; then
+            echo "cryptocore.js mismatch — keep web/static and clients/js in sync"
             exit 1
           fi
           echo "cryptocore.js ok ($h1)"

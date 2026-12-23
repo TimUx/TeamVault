@@ -90,6 +90,7 @@ func TestPhase6AdminConfigAuditAPIKeysMigrate(t *testing.T) {
 	putJSONCookie(t, ts.URL+"/api/admin/crypto", map[string]any{
 		"Time": 2, "Memory": 16384, "Threads": 1, "KeyLen": 32,
 	}, jar)
+	enableTOTP(t, ts.URL, jar) // the requirement reaches the admin as well
 	putJSONCookie(t, ts.URL+"/api/admin/policy", map[string]any{
 		"totp_required": true, "session_hours": 8,
 	}, jar)
@@ -152,7 +153,7 @@ func TestPhase6AdminConfigAuditAPIKeysMigrate(t *testing.T) {
 	}
 }
 
-func TestTenantTOTPPolicyAndNextLoginMiniOnboarding(t *testing.T) {
+func TestTenantTOTPPolicyAndMiniOnboarding(t *testing.T) {
 	dir := t.TempDir()
 	key := bytes.Repeat([]byte("s"), 32)
 	app, err := bootstrap.Run(bootstrap.Options{DataDir: dir, UnlockKey: key})
@@ -177,6 +178,7 @@ func TestTenantTOTPPolicyAndNextLoginMiniOnboarding(t *testing.T) {
 		"tenant_slug": "t1", "username": "admin", "password": "Tk7#wQz-Lx92mRb4",
 	}, platJar)
 	onboardUser(t, ts.URL, platJar, []byte("admin-master-pw!"), argon)
+	enableTOTP(t, ts.URL, platJar)
 
 	u := postJSONCookie(t, ts.URL+"/api/admin/users", map[string]any{
 		"username": "tenantadmin",
@@ -210,8 +212,8 @@ func TestTenantTOTPPolicyAndNextLoginMiniOnboarding(t *testing.T) {
 	if pol["totp_required"] != true {
 		t.Fatalf("expected effective tenant totp policy: %v", pol)
 	}
-	if code, _ := getJSONCookieStatus(t, ts.URL+"/api/admin/users", tenantJar); code != http.StatusOK {
-		t.Fatalf("current session should stay active until next login, got %d", code)
+	if code, _ := getJSONCookieStatus(t, ts.URL+"/api/admin/users", tenantJar); code != http.StatusForbidden {
+		t.Fatalf("the current session has to set up 2FA at once, got %d", code)
 	}
 
 	postJSONCookie(t, ts.URL+"/api/auth/logout", map[string]any{}, tenantJar)

@@ -1,5 +1,5 @@
 (async () => {
-  let features = { cli: false, browser_extension: false, desktop: false };
+  let features = { cli: false, desktop: false };
   if (typeof tvHelpNav === "function") {
     features = await tvHelpNav("desktop");
   }

@@ -100,9 +100,6 @@ func TestBuildManifest(t *testing.T) {
 	if m.CLI[0].URL != "/downloads/tvcli-windows-amd64.exe" {
 		t.Fatalf("url: %s", m.CLI[0].URL)
 	}
-	if m.Extension.Crx != nil || m.Extension.Zip != nil {
-		t.Fatal("expected no extension artifacts")
-	}
 	if len(m.Desktop) != 0 {
 		t.Fatalf("expected no desktop artifacts: %+v", m.Desktop)
 	}
@@ -219,5 +216,71 @@ func TestSeedDownloadsAndManifestDesktopVersions(t *testing.T) {
 		if artifact.Arch != "amd64" || artifact.Size != 6 {
 			t.Fatalf("version metadata changed platform/size: %+v", artifact)
 		}
+	}
+}
+
+func TestSeedDownloadsRemovesBrowserExtension(t *testing.T) {
+	bundled, target := t.TempDir(), t.TempDir()
+	put := func(name string) {
+		t.Helper()
+		p := filepath.Join(target, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exists := func(name string) bool {
+		_, err := os.Stat(filepath.Join(target, name))
+		return err == nil
+	}
+	put("teamvault-extension.crx")
+	put("extension/updates.xml")
+	put("extension/own-note.txt")
+	put("own.zip")
+	for range 2 {
+		if err := SeedDownloads(bundled, target); err != nil {
+			t.Fatal(err)
+		}
+		if exists("teamvault-extension.crx") || exists("extension/updates.xml") {
+			t.Fatal("files of the removed extension are still served")
+		}
+		if !exists("own.zip") || !exists("extension/own-note.txt") {
+			t.Fatal("removed a file that is not ours")
+		}
+	}
+	if err := os.Remove(filepath.Join(target, "extension/own-note.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedDownloads(bundled, target); err != nil || exists("extension") {
+		t.Fatalf("empty folder left behind: %v", err)
+	}
+}
+
+func TestSeedDownloadsRemovesBrowserExtensionWithoutBundle(t *testing.T) {
+	for name, bundled := range map[string]string{
+		"not set": "",
+		"missing": filepath.Join(t.TempDir(), "missing"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			target := t.TempDir()
+			old := filepath.Join(target, "teamvault-extension.crx")
+			own := filepath.Join(target, "own.zip")
+			for _, p := range []string{old, own} {
+				if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := SeedDownloads(bundled, target); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(old); !os.IsNotExist(err) {
+				t.Fatal("file of the removed extension is still served")
+			}
+			if _, err := os.Stat(own); err != nil {
+				t.Fatal("removed a file that is not ours")
+			}
+		})
 	}
 }

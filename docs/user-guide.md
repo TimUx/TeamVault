@@ -13,11 +13,10 @@ Version und Entwickler (Timo Braun) sehen Sie unten in der App bzw. unter Login.
 - [Vault entsperren](#4-vault-entsperren)
 - [Secrets](#5-secrets)
 - [Konto & Sicherheit](#6-konto--sicherheit-tabs-für-sicherheit-und-konto)
-- [Browser-Extension](#7-browser-extension)
-- [CLI](#8-cli-tvcli)
-- [Desktop-App](#9-desktop-app)
-- [Gute Praxis](#10-gute-praxis)
-- [Hilfe](#11-hilfe)
+- [CLI](#7-cli-tvcli)
+- [Desktop-App](#8-desktop-app)
+- [Gute Praxis](#9-gute-praxis)
+- [Hilfe](#10-hilfe)
 
 ![Login](images/login.png)
 
@@ -69,7 +68,7 @@ Nach dem Login erscheint **Vault entsperren**. Master-Passwort eingeben → **En
 - Bei Inaktivität (Default ca. 15 Minuten) sperrt die App den Vault erneut (opakes Overlay).
 - Logout beendet die Server-Session; der Schlüssel im Speicher wird gelöscht.
 
-Oben rechts: Theme-Umschalter als **Sonne/Mond-Icon** (schneller manueller Wechsel), Sicherheitsstatus und **Sperren**. Unter **Konto & Sicherheit → Einstellungen → Darstellung** lässt sich das Theme dauerhaft auf **Systemeinstellung** (folgt automatisch der Betriebssystem-Präferenz und reagiert live auf deren Änderung), **Hell** oder **Dunkel** setzen; die Wahl wird lokal gespeichert. Zusätzlich wählen Sie dort das **Farbdesign**: **Blau** (Standard), **Indigo**, **Teal**, **Graphit**, **Rose**, **Amber** oder **Emerald**. Web-UI, Browser-Extension und Desktop-App verwenden dieselben Vorgaben. Die Web-App nutzt eine flache App-Shell mit farblich abgesetzter Sidebar und Header sowie kompaktem Footer; Sidebar und Primäraktionen nutzen flache Inline-Icons. Die Hauptbereiche **Vault**, **Konto & Sicherheit** und **Administration** sind einklappbar (Zustand wird im Browser gemerkt). Unter **Konto & Sicherheit** sind **Passwörter & 2FA**, **Offline-Vault**, **Clients** und **Einstellungen** getrennte Menüpunkte. Administration ist zusätzlich in **Tenant-Administration** und **Plattform-Administration** getrennt. Auf schmalen Viewports: Menü-Taste öffnet die Sidebar (Schließen mit Backdrop oder **Escape**).
+Oben rechts: Theme-Umschalter als **Sonne/Mond-Icon** (schneller manueller Wechsel), Sicherheitsstatus und **Sperren**. Unter **Konto & Sicherheit → Einstellungen → Darstellung** lässt sich das Theme dauerhaft auf **Systemeinstellung** (folgt automatisch der Betriebssystem-Präferenz und reagiert live auf deren Änderung), **Hell** oder **Dunkel** setzen; die Wahl wird lokal gespeichert. Zusätzlich wählen Sie dort das **Farbdesign**: **Blau** (Standard), **Indigo**, **Teal**, **Graphit**, **Rose**, **Amber** oder **Emerald**. Web-UI und Desktop-App verwenden dieselben Vorgaben. Die Web-App nutzt eine flache App-Shell mit farblich abgesetzter Sidebar und Header sowie kompaktem Footer; Sidebar und Primäraktionen nutzen flache Inline-Icons. Die Hauptbereiche **Vault**, **Konto & Sicherheit** und **Administration** sind einklappbar (Zustand wird im Browser gemerkt). Unter **Konto & Sicherheit** sind **Passwörter & 2FA**, **Offline-Vault**, **Clients** und **Einstellungen** getrennte Menüpunkte. Administration ist zusätzlich in **Tenant-Administration** und **Plattform-Administration** getrennt. Auf schmalen Viewports: Menü-Taste öffnet die Sidebar (Schließen mit Backdrop oder **Escape**).
 
 ![Dark Theme](images/theme-dark.png)
 
@@ -174,7 +173,7 @@ Beim Anlegen **Tags** setzen (Komma-getrennt). Der Tag-Filter in der rechten Ste
 
 ### Mehrere Websites
 
-Mehrfach **Website (URL)** hinzufügen. Import aus Bitwarden übernimmt alle `uris`. Die Extension matcht den aktiven Tab gegen jede hinterlegte URL.
+Mehrfach **Website (URL)** hinzufügen. Import aus Bitwarden übernimmt alle `uris`.
 
 ### Import
 
@@ -287,7 +286,7 @@ Hat Ihre Organisation SSO eingerichtet, zeigt die Login-Seite dafür einen eigen
 - **Sie haben noch keins:** Je nach Einstellung legt die erste SSO-Anmeldung Ihr Konto an, und Sie vergeben Ihr Master-Passwort.
 - **Bestätigung ohne Passwort und 2FA:** Vor heiklen Änderungen melden Sie sich in einem neuen Fenster noch einmal beim Firmenkonto an und klicken danach auf **Weiter**.
 
-Das Master-Passwort brauchen Sie weiterhin. Desktop-App und Browser-Extension kennen SSO nicht; dafür brauchen Sie ein Login-Passwort von Ihrem Administrator.
+Das Master-Passwort brauchen Sie weiterhin. Desktop-App und CLI kennen SSO nicht; dafür brauchen Sie ein Login-Passwort von Ihrem Administrator.
 
 ### Login-Passwort ändern
 
@@ -306,7 +305,7 @@ Nötig, wenn jemand Ihr Master-Passwort oder Recovery-Kit **und** eine Kopie Ihr
 3. Seite geöffnet lassen, bis die Secrets neu verschlüsselt sind. Bei einem Abbruch einfach wiederholen.
 4. Danach die **gespeicherten Passwörter in den jeweiligen Diensten ändern**, denn die kann ein Angreifer schon kennen.
 
-Ihr Master-Passwort bleibt gleich; ändern Sie es bei Verdacht zuerst. Andere Sitzungen enden, Desktop und Extension brauchen eine neue Anmeldung, Offline-Kopien neu synchronisieren. Secrets, die andere verwalten, können nur diese neu verschlüsseln. Beim nächsten Teilen werden Ihre Kollegen nach Ihrem neuen Fingerabdruck gefragt.
+Ihr Master-Passwort bleibt gleich; ändern Sie es bei Verdacht zuerst. Andere Sitzungen enden, Desktop und CLI brauchen eine neue Anmeldung, Offline-Kopien neu synchronisieren. Secrets, die andere verwalten, können nur diese neu verschlüsseln. Beim nächsten Teilen werden Ihre Kollegen nach Ihrem neuen Fingerabdruck gefragt.
 
 ### Master-Passwort wiederherstellen (Recovery-Kit)
 
@@ -319,7 +318,7 @@ Wenn das aktuelle Master-Passwort nicht mehr bekannt ist (Modus `user_kit`):
 
 Falls Sie gerade **Offline entsperren** gewählt haben, nutzen Sie darunter **Online anmelden für Recovery**; nach erfolgreichem Login öffnet TeamVault den Recovery-Bereich automatisch. Ist der Vault bereits offline geöffnet, zuerst **Abmelden** und dann normal online anmelden.
 
-In Browser-Extension und Desktop-App läuft Recovery ebenfalls über die Web-App: im Unlock-Schritt **Recovery im Web öffnen** und dort dem Recovery-Ablauf folgen.
+In der Desktop-App läuft Recovery ebenfalls über die Web-App: im Unlock-Schritt **Recovery im Web öffnen** und dort dem Recovery-Ablauf folgen.
 
 Der private Schlüssel wird dabei nur im Browser entschlüsselt und direkt mit dem neuen Master-Passwort neu versiegelt. Ohne Master-Passwort und ohne Recovery-Kit ist im Modus `user_kit` keine Wiederherstellung möglich.
 
@@ -365,17 +364,7 @@ Danach in der installierten App anmelden und unter **Offline-Vault** synchronisi
 
 Offline ist nur Lesen möglich, synchronisiert wird nur von Hand. Minimieren und Gerätesperre erkennt die App nicht zuverlässig; dafür auf PCs den Desktop-Client verwenden.
 
-## 7. Browser-Extension
-
-Kurzanleitung in der App: Sidebar **Hilfe** bzw. Login **Hilfe** → **Browser-Extension**, oder direkt `/help/extension`. Markdown: [`docs/extension-guide.md`](extension-guide.md).
-
-![Konto → Clients](images/account-clients.png)
-
-Kurz: Einmal **Einrichtung** (PowerShell-Einzeiler), dann **Extension installieren** wie aus dem Store — Server-URL und optional Farbdesign wählen → Login/Unlock → auf passender Website **Ausfüllen** / **Kopieren** per kompaktem Icon-Button (nur bei exakter Origin-Match: Schema, Host und Port).
-
-In der App: **Konto → Clients** — Einrichtungs-Einzeiler und **Extension installieren** (`.crx`), sofern der Plattform-Administrator die Extension-Integration aktiviert hat (Standard: ausgeblendet; Downloads unter `/downloads/` bleiben für IT verfügbar).
-
-## 8. CLI (`tvcli`)
+## 7. CLI (`tvcli`)
 
 Kurzanleitung: **Hilfe → CLI** bzw. `/help/cli`. Markdown: [`docs/cli-guide.md`](cli-guide.md).
 
@@ -395,7 +384,7 @@ Nur `read` → keine Admin- oder Schreibaktionen. Cookie-Login ohne API-Key ist 
 
 **Legacy-Keys** (vor Scope-Pflicht angelegt, ohne `scopes`): nur lesende GET-Requests — für Automation/CLI neuen Key mit passenden Scopes ausstellen lassen.
 
-## 9. Desktop-App
+## 8. Desktop-App
 
 Native, eigenständige App für Linux und Windows — reine Vault-Funktionen (kein Konto-/Backup-/Admin-Bereich), inklusive Offline-Modus, Tray-Icon, Autostart, kompakten Icon-Aktionen und demselben Theme-/Farbdesign-System wie die Web-UI, ohne Adminrechte installier-/ausführbar. Kurzanleitung: **Hilfe → Desktop-App** bzw. `/help/desktop`. Markdown: [`docs/desktop-guide.md`](desktop-guide.md).
 
@@ -403,19 +392,19 @@ Native, eigenständige App für Linux und Windows — reine Vault-Funktionen (ke
 
 In der App: **Konto → Clients** — empfohlener Download für die erkannte Plattform (Linux/Windows), plus AppImage bzw. Pro-Benutzer-Installer als Alternative, sofern der Plattform-Administrator die Desktop-Integration aktiviert hat (Standard: ausgeblendet; Downloads unter `/downloads/` bleiben für IT verfügbar).
 
-## 10. Gute Praxis
+## 9. Gute Praxis
 
 - Master-Passwort einzigartig (mindestens 16 Zeichen, Groß-/Klein, Ziffer, Sonderzeichen; Umlaute und Leerzeichen sind erlaubt); Recovery-Kit offline sichern  
 - Login-Passwort ≠ Master-Passwort  
 - Nach Teilen nur notwendige Personen; bei Austritt Admin um Entzug/Rotation bitten  
 - Öffentliche/geteilte Rechner: nach Nutzung **Logout** und Browser schließen  
-- Phishing: nur die bekannte Firmen-URL verwenden; Extension Ausfüllen/Kopieren nur bei exakter Origin-Match (Schema+Host+Port)
+- Phishing: nur die bekannte Firmen-URL verwenden
 - Klartext-Export (JSON/CSV) sicher ablegen und zeitnah löschen  
 - `.tvbak` und Backup-Passwort getrennt vom Unlock-Key und Master-Passwort aufbewahren  
 
-## 11. Hilfe
+## 10. Hilfe
 
-Übersicht Web-App / Vault / Konto (TOTP & Passkeys) / CLI / Extension auf der Instanz unter **`/help`** (auch Sidebar **Hilfe** oder Login-Header):
+Übersicht Web-App / Vault / Konto (TOTP & Passkeys) / CLI / Desktop-App auf der Instanz unter **`/help`** (auch Sidebar **Hilfe** oder Login-Header):
 
 ![Hilfe Übersicht](images/help.png)
 
@@ -435,10 +424,9 @@ In der App: **Konto → Clients** — empfohlener Download für die erkannte Pla
 | Recovery nötig | Kit + Anleitung des Admins (Escrow vs. User-Kit) |
 | Passkey fehlt | Neu registrieren; Gerät/OS-Support prüfen |
 | Secret „kein Zugriff“ | Noch nicht geteilt oder Rechte entzogen |
-| Ausfüllen/Kopieren blockiert | Secret-URL passt nicht zur Tab-Origin (Schema/Host/Port) |
 | Import leer / Format? | Vorschau prüfen; KeePass nur XML (kein `.kdbx`); `.tvbak` braucht Backup-Passwort |
-| CLI/Extension in App fehlt | Plattform-Admin → Client-Integrationen; Downloads weiter unter `/downloads/` |
-| CLI/Extension-Install | **Konto → Clients** (wenn aktiv) oder `/help/cli` / `/help/extension` |
+| CLI/Desktop in App fehlt | Plattform-Admin → Client-Integrationen; Downloads weiter unter `/downloads/` |
+| CLI/Desktop-Install | **Konto → Clients** (wenn aktiv) oder `/help/cli` / `/help/desktop` |
 | Offline-Kopie abgelaufen | Erneut online anmelden und synchronisieren (Frist gibt der Administrator vor, Standard 30 Tage) |
 | „Server nicht erreichbar“ | Netzwerk/VPN prüfen, **Erneut versuchen**; ist eine Offline-Kopie vorhanden, wird sie angeboten |
 | „Offline vom Administrator deaktiviert“ | Admin → Krypto & Policy → Offline-Cache erlauben |

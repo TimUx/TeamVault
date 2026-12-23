@@ -26,5 +26,5 @@ Noch zu prüfen: die Module der Desktop-App (`clients/desktop/go.mod`) und die V
 ## Nach der Entscheidung
 
 1. `LICENSE` mit dem unveränderten Lizenztext im Hauptverzeichnis anlegen.
-2. Lizenz in der README, im Docker-Image (`org.opencontainers.image.licenses`) und in den Store-Einträgen der Extension nennen.
+2. Lizenz in der README und im Docker-Image (`org.opencontainers.image.licenses`) nennen.
 3. `THIRD_PARTY_NOTICES` erzeugen und mit Image und Clients ausliefern.

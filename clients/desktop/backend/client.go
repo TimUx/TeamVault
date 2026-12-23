@@ -1,6 +1,6 @@
 // Package backend implements the Go side of the TeamVault Desktop app
 // (Wails v2): a thin, vault-only client around the same REST API used by
-// tvcli and the browser extension. All decrypt/encrypt operations use
+// tvcli. All decrypt/encrypt operations use
 // internal/cryptocore; the server and this file never see plaintext
 // secrets or the master password beyond the current in-memory unlock.
 package backend

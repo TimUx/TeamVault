@@ -123,7 +123,7 @@ func statusError(path string, status int, body []byte) error {
 	}
 	_ = json.Unmarshal(body, &api)
 	switch api.Code { // these messages already say what to do
-	case "login_wait", "passkey_required", "password_change_required", "passkey_setup_required":
+	case "login_wait", "passkey_required", "password_change_required", "passkey_setup_required", "totp_setup_required":
 		return &APIError{Status: status, Msg: detail}
 	}
 	switch status {

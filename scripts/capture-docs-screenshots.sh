@@ -14,7 +14,7 @@ if [[ ! -f "$SECRETS/unlock" ]]; then
 fi
 
 echo "Packing client artifacts for screenshots…"
-(cd "$ROOT" && go run ./cmd/pack-extension && ./scripts/build-tvcli.sh)
+(cd "$ROOT" && ./scripts/build-tvcli.sh)
 # Desktop-App (Wails) benötigt WebKitGTK/WebView2 nativ und wird hier nicht
 # gebaut; Platzhalter-Artefakte reichen aus, damit die Download-Karten in den
 # Screenshots echte Inhalte statt "nicht verfügbar" zeigen.

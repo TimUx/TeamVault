@@ -22,9 +22,8 @@ func (a *API) handleClientDownloads(w http.ResponseWriter, r *http.Request) {
 	m := clients.BuildManifest(dir, a.effectivePublicURL(r))
 	p := a.bundle().Policy
 	m.Features = clients.IntegrationFeatures{
-		CLI:              p.ShowCLIIntegration(),
-		BrowserExtension: p.ShowBrowserIntegration(),
-		Desktop:          p.ShowDesktopIntegration(),
+		CLI:     p.ShowCLIIntegration(),
+		Desktop: p.ShowDesktopIntegration(),
 	}
 	writeJSON(w, http.StatusOK, m)
 }

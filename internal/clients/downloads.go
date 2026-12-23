@@ -22,6 +22,11 @@ var BundledArtifactNames = []string{
 	"teamvault-desktop-linux-amd64.AppImage.version",
 	"teamvault-desktop-windows-amd64.exe.version",
 	"teamvault-desktop-windows-amd64-setup.exe.version",
+}
+
+// retiredArtifacts belonged to the browser extension. Earlier versions copied
+// them into the downloads folder, from where they would still be served.
+var retiredArtifacts = []string{
 	"teamvault-extension.zip",
 	"teamvault-extension.crx",
 	"teamvault-extension.xpi",
@@ -31,6 +36,7 @@ var BundledArtifactNames = []string{
 	"extension/chrome-policy.json",
 	"extension/chrome-install-sources.json",
 	"extension/firefox-policy.json",
+	"extension", // only if nothing else is in there
 }
 
 // Artifact describes one downloadable client file.
@@ -43,37 +49,20 @@ type Artifact struct {
 	URL      string `json:"url"`
 }
 
-// ExtensionInfo describes browser extension install artifacts.
-type ExtensionInfo struct {
-	ID                string    `json:"id,omitempty"`
-	Zip               *Artifact `json:"zip,omitempty"`
-	Crx               *Artifact `json:"crx,omitempty"`
-	Xpi               *Artifact `json:"xpi,omitempty"`
-	UpdateURL         string    `json:"update_url,omitempty"`
-	PolicyURL         string    `json:"policy_url,omitempty"`
-	InstallSourcesURL string    `json:"install_sources_url,omitempty"`
-}
-
-// IntegrationFeatures controls whether CLI/Extension UI is exposed to end users.
+// IntegrationFeatures controls whether CLI/Desktop UI is exposed to end users.
 type IntegrationFeatures struct {
-	CLI              bool `json:"cli"`
-	BrowserExtension bool `json:"browser_extension"`
-	Desktop          bool `json:"desktop"`
+	CLI     bool `json:"cli"`
+	Desktop bool `json:"desktop"`
 }
 
 // Manifest is returned by GET /api/client-downloads.
 type Manifest struct {
-	Features  IntegrationFeatures `json:"features"`
-	CLI       []Artifact          `json:"cli"`
-	Desktop   []Artifact          `json:"desktop"`
-	Extension ExtensionInfo       `json:"extension"`
-	Install   struct {
-		CLIWindows        string `json:"cli_windows"`
-		CLIUnix           string `json:"cli_unix"`
-		ExtensionWindows  string `json:"extension_windows"`
-		ExtensionUnix     string `json:"extension_unix"`
-		ExtensionPolicyPS string `json:"extension_policy_ps"`
-		ExtensionUserPS   string `json:"extension_user_ps"`
+	Features IntegrationFeatures `json:"features"`
+	CLI      []Artifact          `json:"cli"`
+	Desktop  []Artifact          `json:"desktop"`
+	Install  struct {
+		CLIWindows string `json:"cli_windows"`
+		CLIUnix    string `json:"cli_unix"`
 	} `json:"install"`
 }
 
@@ -86,8 +75,13 @@ func ResolveBundledDir() string {
 }
 
 // SeedDownloads copies bundled client artifacts into the runtime downloads folder
-// when the target is missing or older than the bundle (image upgrade).
+// when the target is missing or older than the bundle (image upgrade). It also
+// removes files of retired clients, with or without a bundle.
 func SeedDownloads(bundledDir, targetDir string) error {
+	// Before the bundle checks: servers without a bundle serve this folder too.
+	for _, name := range retiredArtifacts {
+		_ = os.Remove(filepath.Join(targetDir, filepath.FromSlash(name)))
+	}
 	if strings.TrimSpace(bundledDir) == "" {
 		return nil
 	}
@@ -171,31 +165,11 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	return out.Chmod(mode)
 }
 
-func artifactIfExists(dir, name string) *Artifact {
-	path := filepath.Join(dir, filepath.FromSlash(name))
-	fi, err := os.Stat(path)
-	if err != nil || !fi.Mode().IsRegular() {
-		return nil
-	}
-	return &Artifact{Name: filepath.Base(name), Size: fi.Size(), URL: "/downloads/" + strings.ReplaceAll(name, "\\", "/")}
-}
-
-func readExtensionID(dir string) string {
-	b, err := os.ReadFile(filepath.Join(dir, "extension", "extension-id.txt"))
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(strings.Split(string(b), "\n")[0])
-}
-
 // BuildManifest lists known client artifacts present in dir with public URLs.
 func BuildManifest(dir, publicBase string) Manifest {
 	publicBase = strings.TrimRight(strings.TrimSpace(publicBase), "/")
 	var m Manifest
 	for _, name := range BundledArtifactNames {
-		if strings.HasPrefix(name, "teamvault-extension") || strings.HasPrefix(name, "extension/") {
-			continue
-		}
 		if strings.HasPrefix(name, "teamvault-desktop-") {
 			continue
 		}
@@ -225,22 +199,8 @@ func BuildManifest(dir, publicBase string) Manifest {
 			URL: "/downloads/" + name,
 		})
 	}
-	updatePath := "/downloads/extension/updates.xml"
-	m.Extension = ExtensionInfo{
-		ID:                readExtensionID(dir),
-		Zip:               artifactIfExists(dir, "teamvault-extension.zip"),
-		Crx:               artifactIfExists(dir, "teamvault-extension.crx"),
-		Xpi:               artifactIfExists(dir, "teamvault-extension.xpi"),
-		UpdateURL:         updatePath,
-		PolicyURL:         "/downloads/extension/chrome-policy.json",
-		InstallSourcesURL: "/downloads/extension/chrome-install-sources.json",
-	}
 	m.Install.CLIWindows = `$env:TEAMVAULT_URL='` + publicBase + `'; irm "$env:TEAMVAULT_URL/help/install/tvcli.ps1" | iex`
 	m.Install.CLIUnix = `curl -fsSL "` + publicBase + `/help/install/tvcli.sh" | TEAMVAULT_URL="` + publicBase + `" bash`
-	m.Install.ExtensionWindows = `$env:TEAMVAULT_URL='` + publicBase + `'; irm "$env:TEAMVAULT_URL/help/install/extension-user.ps1" | iex`
-	m.Install.ExtensionUnix = `curl -fsSL "` + publicBase + `/help/install/extension-user.sh" | TEAMVAULT_URL="` + publicBase + `" bash`
-	m.Install.ExtensionPolicyPS = `$env:TEAMVAULT_URL='` + publicBase + `'; irm "$env:TEAMVAULT_URL/help/install/extension-policy.ps1" | iex`
-	m.Install.ExtensionUserPS = m.Install.ExtensionWindows
 	return m
 }
 
@@ -313,20 +273,4 @@ func parseDesktopPlatform(name string) (platform, arch, kind string) {
 		kind = "portable"
 	}
 	return platform, rest, kind
-}
-
-// DownloadContentType returns the MIME type for client download files.
-func DownloadContentType(name string) string {
-	switch {
-	case strings.HasSuffix(name, ".crx"):
-		return "application/x-chrome-extension"
-	case strings.HasSuffix(name, ".xpi"):
-		return "application/x-xpinstall"
-	case strings.HasSuffix(name, ".xml"):
-		return "application/xml"
-	case strings.HasSuffix(name, ".json"):
-		return "application/json"
-	default:
-		return ""
-	}
 }

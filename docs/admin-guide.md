@@ -86,7 +86,7 @@ New-Item -ItemType Directory -Force secrets | Out-Null
 | `TEAMVAULT_MASTER_UNLOCK_KEY_FILE` | Pfad zum Keyfile (Prod / Go) |
 | `TEAMVAULT_MASTER_UNLOCK_KEY` | Nur Dev/Test-Fallback (Key-Bytes in Env) |
 | `TEAMVAULT_PUBLISH_PORT` / `TEAMVAULT_UNLOCK_KEY_HOST` | Docker Compose via `.env` |
-| `TEAMVAULT_IMAGE` | GHCR-Image, z. B. `ghcr.io/timux/teamvault:1.5.18` |
+| `TEAMVAULT_IMAGE` | GHCR-Image, z. B. `ghcr.io/timux/teamvault:1.6.5` |
 | `TEAMVAULT_PULL_POLICY` | Default `always` |
 
 ### 2.4 Start
@@ -169,7 +169,7 @@ Topbar-Theme nutzt flache Inline-SVG-Icons (kein externes Icon-CDN). Jeder Unter
 
 Kein Zugriff auf Master-Passwort, Private Keys oder Recovery-Kit-Klartext.
 
-**Login-Passwörter, die Sie vergeben, gelten nur einmal.** Beim Anlegen und beim Zurücksetzen muss die Person bei der nächsten Anmeldung im Browser ein eigenes festlegen. Vorher funktionieren auch Desktop, Extension und CLI nicht. Auch API-Keys der Person ruhen so lange. Dienstkonten daher einmal im Browser anmelden.
+**Login-Passwörter, die Sie vergeben, gelten nur einmal.** Beim Anlegen und beim Zurücksetzen muss die Person bei der nächsten Anmeldung im Browser ein eigenes festlegen. Vorher funktionieren auch Desktop und CLI nicht. Auch API-Keys der Person ruhen so lange. Dienstkonten daher einmal im Browser anmelden.
 
 **Passkeys zurücksetzen:** Hat jemand seinen einzigen Passkey verloren, entfernt der Knopf in der Benutzerliste alle Passkeys der Person. Es gelten dieselben Regeln wie beim Zurücksetzen der 2FA.
 
@@ -260,7 +260,7 @@ Sidebar **Administration → SSO**. Gilt nur für den eigenen Mandanten und erse
 - **Bestehende Benutzer** (lokal oder LDAP) verknüpfen SSO selbst unter **Konto & Sicherheit → Passwörter & 2FA → SSO**. Ein gleicher Name reicht bewusst nicht.
 - **Entra ID:** Issuer ist `https://login.microsoftonline.com/<Mandanten-ID>/v2.0`. Damit Konten ohne 2FA heikle Änderungen über SSO bestätigen können, den optionalen Claim `auth_time` zum ID-Token hinzufügen. Alternativ richten diese Personen TeamVault-2FA ein.
 - **Anbieterwechsel:** Eine neue Issuer-URL macht alle Verknüpfungen ungültig, je nach Anbieter auch eine neue Client-ID.
-- **Desktop-App, Extension und CLI** melden sich mit Benutzername und Passwort an, nicht über SSO. Dafür unter **Benutzer** ein Login-Passwort setzen; ein durch SSO angelegtes Konto wird dadurch lokal und bleibt verknüpft. Dasselbe hilft, wenn der Anbieter ausfällt.
+- **Desktop-App und CLI** melden sich mit Benutzername und Passwort an, nicht über SSO. Dafür unter **Benutzer** ein Login-Passwort setzen; ein durch SSO angelegtes Konto wird dadurch lokal und bleibt verknüpft. Dasselbe hilft, wenn der Anbieter ausfällt.
 - **Austritt:** Benutzer auch in TeamVault sperren. Laufende Sitzungen, Passkeys und Login-Passwort gelten sonst weiter.
 
 ### 3.7 SMTP
@@ -283,10 +283,10 @@ Sidebar **Administration → Krypto & Policy**:
 - Argon2-Defaults / Presets für neue Onboardings
 - TOTP-Pflicht auf **Plattform-Ebene** (erzwingt 2FA für alle Tenants)
 - Wenn Plattform-TOTP aus ist: Tenant-Admins können die 2FA-Pflicht je Tenant unter **Recovery & Escrow** individuell aktivieren/deaktivieren.
-- Wird 2FA-Pflicht (Plattform oder Tenant) aktiviert, müssen User ohne 2FA die Einrichtung beim nächsten Login in einem Mini-Onboarding abschließen. Neue User richten zuerst 2FA und danach ihr Master-Passwort ein.
+- Die 2FA-Pflicht (Plattform oder Tenant) gilt **sofort, auch für bereits angemeldete User** und gemerkte Anmeldungen. Wer noch kein 2FA hat, sieht beim nächsten Zugriff einen Hinweis und richtet es im Browser ein; bis dahin ist alles andere gesperrt, auch in Desktop und CLI. Nicht gespeicherte Eingaben gehen dabei verloren. API-Keys sind nicht betroffen. Neue User richten zuerst 2FA und danach ihr Master-Passwort ein.
 - **Bestehende Installationen** stellt ein Update nicht um. Solange 2FA-Pflicht oder automatische Backups fehlen oder das letzte Backup fehlschlug, sehen Plattform-Admins einen Hinweis über dem Vault.
 - **Anmeldung nur mit Passkey** (Standard: freiwillig): für Administratoren oder alle Benutzer. Wer noch keinen Passkey hat, richtet ihn bei der nächsten Anmeldung ein.
-  - Betroffene können Desktop, Extension und CLI nicht mehr nutzen, denn diese kennen keine Passkeys. API-Keys und SSO bleiben möglich.
+  - Betroffene können Desktop und CLI nicht mehr nutzen, denn diese kennen keine Passkeys. API-Keys und SSO bleiben möglich.
   - Voraussetzung sind HTTPS und eine funktionierende Passkey-Anmeldung. Vorher mit dem eigenen Konto testen.
   - Ausgesperrt? Server mit `TEAMVAULT_IGNORE_PASSKEY_POLICY=1` starten, Policy ändern, Variable wieder entfernen.
 - **Datenlecks:** siehe unten.
@@ -298,20 +298,19 @@ Sidebar **Administration → Krypto & Policy**:
 
 - **Firmen-Policies** im Tab **Policy** (gelten für alle Mandanten, nur `platform_admin` kann sie ändern; Benutzer und Mandanten-Admins sehen sie, können sie aber nicht verstellen):
 
-  | Einstellung | Standard | Bereich | Web | Extension | Desktop |
-  |---|---|---|---|---|---|
-  | Lokale Offline-Daten löschen, wenn nicht synchronisiert seit | 30 Tage | 1–365 | ja | keine Offline-Daten | ja |
-  | Zwischenablage leeren nach | 12 s | 5–300 | ja¹ | ja | ja |
-  | Vault sperren nach Inaktivität | 5 min | 1–1440 | ja | ja | ja |
-  | Beim Minimieren sperren | an | | nicht erkennbar | nicht erkennbar³ | ja² |
-  | Bei Standby und Sperren des Arbeitsplatzes sperren | an | | nur Standby | Chrome/Edge: Arbeitsplatzsperre; sonst Zeitlimit³ | ja |
-  | Drucken verhindern | an | | ja | ja | ja |
-  | SSH-Agent: Schlüssel nach dem Sperren nutzbar | 0 (aus) | 0–480 min | – | – | nur Windows⁴ |
+  | Einstellung | Standard | Bereich | Web | Desktop |
+  |---|---|---|---|---|
+  | Lokale Offline-Daten löschen, wenn nicht synchronisiert seit | 30 Tage | 1–365 | ja | ja |
+  | Zwischenablage leeren nach | 12 s | 5–300 | ja¹ | ja |
+  | Vault sperren nach Inaktivität | 5 min | 1–1440 | ja | ja |
+  | Beim Minimieren sperren | an | | nicht erkennbar | ja² |
+  | Bei Standby und Sperren des Arbeitsplatzes sperren | an | | nur Standby | ja |
+  | Drucken verhindern | an | | ja | ja |
+  | SSH-Agent: Schlüssel nach dem Sperren nutzbar | 0 (aus) | 0–480 min | – | nur Windows³ |
 
-  ¹ Browser erlauben das Leeren nur der aktiven Seite. Ist beim Ablauf ein anderes Fenster aktiv, wird geleert, sobald TeamVault wieder den Fokus hat. Wo die 12 Sekunden streng gelten müssen, Desktop-Client oder Extension verwenden.
+  ¹ Browser erlauben das Leeren nur der aktiven Seite. Ist beim Ablauf ein anderes Fenster aktiv, wird geleert, sobald TeamVault wieder den Fokus hat. Wo die 12 Sekunden streng gelten müssen, Desktop-Client verwenden.
   ² Unter nativem Wayland meldet der Fenstermanager das Minimieren nicht; dort greift die Inaktivitätssperre.
-  ³ Die Extension bleibt nach dem Schließen des Popups bis zum Ablauf der Inaktivitätssperre entsperrt, höchstens 5 Minuten. Firefox meldet eine Arbeitsplatzsperre nicht; dort gilt nur dieses Zeitlimit.
-  ⁴ Mit einem Wert über 0 können Benutzer SSH-Schlüssel für PuTTY und kompatible Programme freigeben ([Desktop Guide](desktop-guide.md#ssh-agent-für-putty-windows)). Die Frist lockert die Sperre bewusst: Nach Inaktivität oder Minimieren ist der Vault gesperrt, freigegebene Schlüssel bleiben aber so lange nutzbar. Bei Arbeitsplatzsperre, Standby, manuellem Sperren und Abmelden entfernt der Client sie sofort.
+  ³ Mit einem Wert über 0 können Benutzer SSH-Schlüssel für PuTTY und kompatible Programme freigeben ([Desktop Guide](desktop-guide.md#ssh-agent-für-putty-windows)). Die Frist lockert die Sperre bewusst: Nach Inaktivität oder Minimieren ist der Vault gesperrt, freigegebene Schlüssel bleiben aber so lange nutzbar. Bei Arbeitsplatzsperre, Standby, manuellem Sperren und Abmelden entfernt der Client sie sofort.
 - **Firmenstandard eintragen** füllt die Maske mit 5 min / 12 s / allen Sperren; danach speichern. **Bestehende Installationen** behalten beim Update ihren gespeicherten Inaktivitätswert (früher 15 min), bis er hier geändert wird.
 - Die Löschfrist zählt ab der letzten Synchronisierung. Eine Verkürzung gilt auch für vorhandene Kopien, sobald der Client die Policy abgerufen hat; eine Verlängerung verlängert vorhandene Kopien nicht. Gelöscht wird, wenn ein Client läuft (beim Start und stündlich) — ein ausgeschaltetes Gerät löscht beim nächsten Start.
 - Die Policies werden von den Clients durchgesetzt. Ein manipulierter oder alter Client kann sie umgehen; Server und Clients daher gemeinsam aktualisieren und veraltete Clients sperren (nächster Punkt).
@@ -324,7 +323,7 @@ Sidebar **Administration → Krypto & Policy**:
   | Alles unterhalb der Serverversion | Nach jedem Server-Update müssen alle Clients sofort nachziehen |
 
   - Gesperrte Clients zeigen „Update erforderlich“ mit dem Download vom eigenen Server; die Web-UI bittet um Neuladen. Der Desktop merkt sich die Vorgabe und öffnet dann auch die Offline-Kopie nicht mehr. Clients bis 1.5.41 melden keine Version, gelten immer als veraltet und zeigen nur die Fehlermeldung; ihre Offline-Kopie bleibt bis zum Ablauf der Löschfrist lesbar.
-  - **Vor dem Anheben prüfen**, ob die neue Version überall verfügbar ist, vor allem die Extension in den Browser-Stores.
+  - **Vor dem Anheben prüfen**, ob die neue Version überall verfügbar ist.
   - **API-Keys ohne Versionsangabe** (eigene Skripte, CLI bis 1.5.41) bleiben zugelassen und erscheinen je Key einmal täglich als `client.version.missing` im Audit-Log. Mit **Auch API-Keys ohne Versionsangabe sperren** werden sie abgelehnt; Skripte senden dann den Header `X-TeamVault-Client: script/<Version>`.
   - Die Versionsangabe ist nicht fälschungssicher. Die Sperre schützt vor Fehlern in alten Clients, nicht vor Angreifern.
   - Auf einem Server ohne Release-Versionsnummer (`dev`, z. B. das Image `latest` nach einem Push auf `main`) ist die Sperre unwirksam. Produktiv ein Release-Image festlegen (§ 4).
@@ -346,7 +345,7 @@ Sidebar **Administration → Client-Integrationen** (nur Plattform-Administrator
 
 ![Client-Integrationen](images/admin-clients.png)
 
-- **CLI-Integration**, **Browser-Extension** und **Desktop-App** steuern, welche Client-Downloads in **Konto & Sicherheit → Clients** und in der Hilfe angezeigt werden.
+- **CLI-Integration** und **Desktop-App** steuern, welche Client-Downloads in **Konto & Sicherheit → Clients** und in der Hilfe angezeigt werden.
 - Sind alle Optionen deaktiviert, wird der Menüpunkt **Konto → Clients** vollständig ausgeblendet; die direkten Artefakte unter `/downloads/` bleiben für IT unabhängig davon erreichbar.
 - Änderungen mit **Client-Einstellungen speichern** übernehmen. Bereits installierte Clients werden dadurch nicht entfernt oder deaktiviert.
 
@@ -406,20 +405,16 @@ Default-Image: `ghcr.io/timux/teamvault:latest` (`TEAMVAULT_IMAGE`) — von CI n
 docker compose pull && docker compose up -d
 ```
 
-Pin auf Release (empfohlen Prod): `TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:1.5.18` in `.env`.  
+Pin auf Release (empfohlen Prod): `TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:1.6.5` in `.env`.  
 Lokaler Build nur bei Bedarf: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build` bzw. Install-Skript mit `TEAMVAULT_BUILD=1`.
 
 Unlock-Key nie ins Image legen.
 
-### 4.1 Client-Downloads (CLI & Extension)
+### 4.1 Client-Downloads (CLI & Desktop)
 
-**Docker-Image:** `tvcli` (vier Plattformen), `teamvault-extension.crx` / `.zip` / `.xpi` sowie Policy-Vorlagen (`extension/updates.xml`, `chrome-policy.json`, …) sind im Image unter `/opt/teamvault/bundled-downloads/` enthalten. Beim Serverstart werden fehlende oder ältere Dateien nach **`<data-dir>/downloads/`** kopiert und unter **`/downloads/`** ausgeliefert.
+**Docker-Image:** `tvcli` (vier Plattformen) und in Release-Images auch die Desktop-App sind unter `/opt/teamvault/bundled-downloads/` enthalten. Beim Serverstart werden fehlende oder ältere Dateien nach **`<data-dir>/downloads/`** kopiert und unter **`/downloads/`** ausgeliefert.
 
-**Web-App:** Nutzer finden Downloads unter **Konto & Sicherheit → Clients**; die Hilfe unter **`/help/cli`** und **`/help/extension`** zeigt dieselben Buttons und Installations-Einzeiler.
-
-**Extension (normal):** Nutzer führen einmal `extension-user.ps1` aus (setzt `ExtensionSettings` + `ExtensionInstallSources` für Chrome/Edge), danach klicken sie auf **Extension installieren**. IT kann stattdessen `extension-policy.ps1` zentral (HKLM/GPO) ausrollen.
-
-Die Chrome-Extension-ID `bmokcifdhcgeeenfpomdpmkccgmgnhhd` ist **verbrannt** (kompromittierter Signierschlüssel). Policy- und Update-XML müssen die **neue** ID aus dem aktuellen `manifest.json` / gepackten CRX verwenden. `.pem`-Signierschlüssel bleiben gitignored und liegen nicht im Extension-Pack-Root.
+**Web-App:** Nutzer finden Downloads unter **Konto & Sicherheit → Clients**; die Hilfe unter **`/help/cli`** und **`/help/desktop`** zeigt dieselben Buttons und Installations-Einzeiler.
 
 ![Hilfe Übersicht](images/help.png)
 
@@ -428,8 +423,6 @@ Die Chrome-Extension-ID `bmokcifdhcgeeenfpomdpmkccgmgnhhd` ist **verbrannt** (ko
 ```powershell
 New-Item -ItemType Directory -Force data\downloads | Out-Null
 Copy-Item dist\tvcli-* data\downloads\
-Copy-Item dist\teamvault-extension.* data\downloads\
-Copy-Item -Recurse dist\extension data\downloads\
 ```
 
 Optional: `TEAMVAULT_BUNDLED_DOWNLOADS` auf ein anderes Quellverzeichnis setzen.
@@ -439,37 +432,6 @@ Danach funktionieren z. B.:
 ```powershell
 $env:TEAMVAULT_URL='https://vault.example'; irm "$env:TEAMVAULT_URL/help/install/tvcli.ps1" | iex
 ```
-
-### 4.2 Store-Pakete der Extension (Maintainer)
-
-Jedes Release (`.github/workflows/release.yml`, Job *extension store
-packages*) erzeugt zusätzlich browser-spezifische Upload-Pakete plus
-Listing-Assets:
-
-| Asset | Verwendung |
-|-------|------------|
-| `teamvault-extension-chrome-<version>.zip` | Upload im Chrome Web Store / Edge Add-ons (MV3 Service Worker, ohne `key`-Feld und ohne Gecko-Einträge) |
-| `teamvault-extension-firefox-<version>.zip` | Upload auf addons.mozilla.org (MV3 mit `background.scripts`, stabile Gecko-ID) |
-| `teamvault-extension-store-assets-<version>.zip` | `screenshots/` (1280×800, automatisch erzeugt), `listing/` (Listing-Texte, Privacy Policy), `icon-128.png` |
-
-Lokal reproduzierbar:
-
-```bash
-npm install --prefix scripts
-npx --prefix scripts playwright install chromium
-node scripts/capture-extension-screenshots.mjs
-node scripts/pack-extension-stores.mjs --screenshots dist/extension-store-screenshots
-```
-
-Die Screenshots zeigen ausschließlich synthetische Demo-Daten
-(`demo-user`, `demo-app.example`) — das Popup wird mit gestubbter
-WebExtension-/Server-/Krypto-Schicht gerendert, es wird kein echter Vault
-geöffnet. Screenshots werden von den Stores **nicht** aus dem
-Extension-Paket gelesen, sondern separat im Developer-Dashboard
-hochgeladen; deshalb liegen sie im Assets-ZIP und nicht im Upload-Paket.
-
-Die selbst gehostete Verteilung (`scripts/pack-extension.mjs` /
-`cmd/pack-extension` mit CRX/XPI + `updates.xml`) bleibt davon unberührt.
 
 **Abgleich mit Datenlecks**
 
@@ -590,12 +552,11 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 | SSO: „Benutzername ist schon vergeben“ | Vorhandenes Konto im eigenen Konto-Bereich mit SSO verknüpfen |
 | Sicherheitsschlüssel registriert, Anmeldung scheitert | Bis 1.5.42 funktionierten nur synchronisierte Passkeys; Server aktualisieren, neu registrieren ist nicht nötig |
 | „Zu viele fehlgeschlagene Anmeldungen“ | Nach 5 Fehlversuchen wächst die Wartezeit von 30 Sekunden bis 15 Minuten. Abwarten; ein Serverneustart setzt sie zurück |
-| Neuer Benutzer kommt in Desktop, Extension oder CLI nicht hinein | Einmal im Browser anmelden: eigenes Passwort, ggf. 2FA und Passkey einrichten |
+| Neuer Benutzer kommt in Desktop oder CLI nicht hinein | Einmal im Browser anmelden: eigenes Passwort, ggf. 2FA und Passkey einrichten |
 | „Für dieses Konto ist die Anmeldung mit Passkey vorgeschrieben“ | Im Browser mit Passkey anmelden; Passkey verloren: Passkeys zurücksetzen (§ 3.1) |
 | Passkey funktioniert nicht | HTTPS, RP-ID, Browser-Support |
 | Vault „Idle gesperrt“ | Erneut Master-Passwort; Frist unter **Krypto & Policy → Vault sperren nach Inaktivität** |
 | Cookie-POST „origin check failed“ | Proxy leitet Origin durch? |
-| Extension-Login „origin check failed“ | Server oder Extension bis 1.5.41: beide aktualisieren |
 | Restore `checksum mismatch` | Snapshot-Datei unverändert hochladen (Roh-JSON, nicht umgeschrieben) |
 | 404 unter `/vault/…` | Administration → **Zugriff & Proxy**: Pfad `/vault`? Proxy **ohne** `strip_prefix`? Oder `TEAMVAULT_BASE_PATH=/vault` |
 | Offline-Sync schlägt fehl | Policy „Offline-Vault-Cache erlauben“ aktiv? HTTPS/localhost? Browser erlaubt IndexedDB |
@@ -624,7 +585,7 @@ Nach erfolgreichem Lauf auf GitHub: Commit `docs: refresh screenshots… [skip c
 
 Dokumentations-Screenshots liegen unter `docs/images/` (Spiegel: `web/static/help/img/`). Lokal neu erzeugen (Playwright + Dev-Server):
 
-**Hinweis:** CLI- und Extension-Hilfeseiten zeigen keine Vollseiten-Screenshots mehr (vermeidet verschachtelte „Hilfe-in-Hilfe“-Bilder). Stattdessen interaktive Download-Widgets auf `/help/cli` und `/help/extension`; für Markdown-Guides wird `account-clients.png` (Ausschnitt **Konto → Clients**) erzeugt.
+**Hinweis:** CLI- und Desktop-Hilfeseiten zeigen keine Vollseiten-Screenshots mehr (vermeidet verschachtelte „Hilfe-in-Hilfe“-Bilder). Stattdessen interaktive Download-Widgets auf `/help/cli` und `/help/desktop`; für Markdown-Guides wird `account-clients.png` (Ausschnitt **Konto → Clients**) erzeugt.
 
 ```bash
 ./scripts/capture-docs-screenshots.sh
@@ -634,8 +595,6 @@ Windows (ohne Docker) — **wenn `.ps1` lokal durch Antimalware blockiert wird**
 
 ```bash
 # Client-Artefakte (ohne PowerShell)
-# Signing-Key: lokale gitignored teamvault.pem oder TV_EXTENSION_PEM — nie committen
-go run ./cmd/pack-extension
 ./scripts/build-tvcli.sh   # oder nur Linux-Binaries im CI
 
 # Server starten (eigenes Terminal)
@@ -660,7 +619,7 @@ Windows mit PowerShell (nur wenn nicht blockiert):
 ./scripts/capture-docs-screenshots.ps1
 ```
 
-Voraussetzungen: Docker, Node.js/npm. Das Skript startet temporär `go run ./cmd/teamvault` in einem Container auf Port **8099**, führt Setup/Login/Onboarding durch und überschreibt die PNGs in `docs/images/` und `web/static/help/img/`. Die Desktop-App nimmt `scripts/capture-desktop-screenshots.mjs` auf (echte Oberfläche, simuliertes Backend, kein Server nötig); die Popup-Bilder für die Extension-Stores erzeugt `scripts/capture-extension-screenshots.mjs`.
+Voraussetzungen: Docker, Node.js/npm. Das Skript startet temporär `go run ./cmd/teamvault` in einem Container auf Port **8099**, führt Setup/Login/Onboarding durch und überschreibt die PNGs in `docs/images/` und `web/static/help/img/`. Die Desktop-App nimmt `scripts/capture-desktop-screenshots.mjs` auf (echte Oberfläche, simuliertes Backend, kein Server nötig).
 
 Ohne Docker (Windows): Dev-Server lokal auf `:8099` starten (`go run ./cmd/teamvault` mit `TEAMVAULT_ADDR=:8099`), dann:
 

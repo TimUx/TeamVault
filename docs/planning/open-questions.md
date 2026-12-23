@@ -290,7 +290,7 @@ Antwort: Nein, nicht für den ersten Prod-Release nötig – ihr hattet 2FA/Pass
 | Kritische Einstellungen gesperrt | Plattform-Policy, nur `platform_admin`; in den Clients nicht änderbar |
 | Bindung an das Windows-Konto | Desktop unter Windows: Offline-Datei per DPAPI an das Konto gebunden, dazu Master-Passwort und Software-Key. Online: TOTP-Pflicht per Policy |
 | Zwischenablage 12 s, Sperre nach 5 min, bei Minimieren, Standby, Arbeitsplatzsperre, kein Druck | Defaults der Plattform-Policy; Desktop vollständig, Browser mit den Grenzen aus dem Admin-Handbuch §3.8 |
-| Plugins | TeamVault hat keine Plugin-Schnittstelle. Hinweise auf CLI, Extension und Desktop sind per Default aus; der Schalter blendet sie nur aus und sperrt den API-Zugriff nicht |
+| Plugins | TeamVault hat keine Plugin-Schnittstelle. Hinweise auf CLI und Desktop sind per Default aus; der Schalter blendet sie nur aus und sperrt den API-Zugriff nicht |
 
 **Schlüsselableitung (2026-12):** Argon2id bleibt. Argon2id ist speicherhart und bremst Angriffe mit GPUs/ASICs; AES-KDF ist das nicht und in keiner der eingesetzten geprüften Bibliotheken enthalten.
 

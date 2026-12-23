@@ -614,7 +614,7 @@ function appShellHTML() {
               </div>
 
               <div class="panel-tab-pane account-page" role="tabpanel" data-panel-pane="clients" hidden>
-                ${hintBox("CLI, Browser-Extension und Desktop-App von diesem Server. Entschlüsselt wird nur auf Ihrem Gerät.")}
+                ${hintBox("CLI und Desktop-App von diesem Server. Entschlüsselt wird nur auf Ihrem Gerät.")}
                 <div id="clientDownloadsApp" class="client-dl-grid"></div>
                 <div id="cliConnectionInfo" class="client-cli-connection"></div>
                 <div class="hint-box" id="accClientsHelp" hidden></div>
@@ -831,7 +831,6 @@ function appShellHTML() {
                 <div class="admin-section" data-admin-section="clients">
                   ${hintBox("Steuern Sie, welche Client-Integrationen in den Konto-Einstellungen und der Hilfe angeboten werden.")}
                   <label class="inline"><input id="admin_cli_integration" type="checkbox" /> CLI-Integration aktivieren</label>
-                  <label class="inline"><input id="admin_browser_integration" type="checkbox" /> Browser-Extension aktivieren</label>
                   <label class="inline"><input id="admin_desktop_integration" type="checkbox" /> Desktop-App aktivieren</label>
                   <p class="hint">Ist keine Integration aktiviert, wird der Menüeintrag Konto → Clients ausgeblendet.</p>
                   <div class="row"><button class="btn-accent" type="button" id="client_policy_save">Client-Einstellungen speichern</button></div>
@@ -854,13 +853,14 @@ function appShellHTML() {
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="policy" hidden>
                     ${hintBox("Firmen-Policies der Plattform. Sie gelten für alle Mandanten und können von Benutzern und Mandanten-Admins nicht geändert werden.")}
                     <label class="inline"><input id="totp_req" type="checkbox" /> 2FA (TOTP) für alle Benutzer verlangen</label>
+                    <p class="hint">Gilt sofort, auch für bereits angemeldete Benutzer. Wer noch kein 2FA hat, muss es beim nächsten Zugriff im Browser einrichten.</p>
                     <label for="pol_passkey">Anmeldung nur mit Passkey</label>
                     <select id="pol_passkey">
                       <option value="">Freiwillig</option>
                       <option value="admins">Für Administratoren verlangen</option>
                       <option value="all">Für alle Benutzer verlangen</option>
                     </select>
-                    <p class="hint">Betroffene können sich mit ihrem Login-Passwort nicht mehr anmelden, auch nicht in Desktop-App, Extension und CLI, denn diese unterstützen keine Passkeys. Die Anmeldung über SSO bleibt möglich. Wer noch keinen Passkey hat, richtet ihn bei der nächsten Anmeldung ein. Empfohlen für Administratoren, wenn der Server aus dem Internet erreichbar ist.</p>
+                    <p class="hint">Betroffene können sich mit ihrem Login-Passwort nicht mehr anmelden, auch nicht in Desktop-App und CLI, denn diese unterstützen keine Passkeys. Die Anmeldung über SSO bleibt möglich. Wer noch keinen Passkey hat, richtet ihn bei der nächsten Anmeldung ein. Empfohlen für Administratoren, wenn der Server aus dem Internet erreichbar ist.</p>
                     <label class="inline"><input id="pol_breach_online" type="checkbox" /> Passwort-Check darf Datenlecks online abfragen (Have I Been Pwned)</label>
                     <p class="hint" id="pol_breach_state"></p>
                     <label class="inline"><input id="admin_env_only" type="checkbox" /> Admins sehen in der Liste nur Secrets, auf die sie selbst Zugriff haben</label>
@@ -920,7 +920,7 @@ function appShellHTML() {
                     <button type="button" class="panel-tab" role="tab" data-panel-tab="escrow" aria-selected="false">Escrow / Shamir</button>
                   </div>
                   <div class="panel-tab-pane active" role="tabpanel" data-panel-pane="mode">
-                    ${hintBox("2FA-Pflicht für diesen Tenant. Ist sie auf Plattform-Ebene aktiviert, ist diese Option hier gesperrt.", { id: "tenant_totp_hint" })}
+                    ${hintBox("2FA-Pflicht für diesen Tenant. Sie gilt sofort, auch für bereits angemeldete Benutzer: Wer noch kein 2FA hat, muss es beim nächsten Zugriff einrichten. Ist sie auf Plattform-Ebene aktiviert, ist diese Option hier gesperrt.", { id: "tenant_totp_hint" })}
                     <label class="inline"><input id="tenant_totp_req" type="checkbox" /> 2FA für diesen Tenant verpflichtend</label>
                     <label for="tenant_offline_requirement">Offline-Mindestanforderung dieses Tenants</label>
                     <select id="tenant_offline_requirement" disabled>

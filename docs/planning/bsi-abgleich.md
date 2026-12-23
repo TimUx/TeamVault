@@ -25,7 +25,7 @@ Für selbst entwickelte Passwortmanager wurde keine eigene verbindliche BSI-Norm
 | Passwortbasierte Ableitung mit Argon2id (TR-02102-1 B.1.2), Inhalte mit AES-256-GCM (3.1) | Umgesetzt |
 | Automatische Sperre (4.6) | Ab Werk nach 5 Minuten |
 | Zwischenablage leeren (Prüfschema 37) | Ab Werk nach 12 Sekunden |
-| Exaktes Domain-Matching beim Ausfüllen (4.6) | Die Extension vergleicht Schema, Host und Port |
+| Exaktes Domain-Matching beim Ausfüllen (4.6) | Entfällt: Die Browser-Extension wurde im Dezember 2026 entfernt |
 | Wiederherstellung ohne Herstellerzugriff (4.7) | Recovery-Kit oder geteilter Notfallschlüssel |
 | Schreibkonflikte melden (6.1) | Umgesetzt |
 | Asymmetrische Verschlüsselung beim Teilen (6.1) | Umgesetzt |
@@ -58,7 +58,7 @@ Für selbst entwickelte Passwortmanager wurde keine eigene verbindliche BSI-Norm
 - **Bestehende Installationen** werden nicht umgestellt. Admins sehen einen Hinweis und schalten 2FA-Pflicht und Backups selbst ein.
 - **A3:** Die Extension setzt keine Passwörter und braucht deshalb keine Anzeige.
 - **B1:** Der Abgleich braucht eine eigene Liste, die der Betreiber herunterlädt. Der TeamVault-Server sieht dabei Teil-Hashes (5 von 40 Zeichen).
-- **B3:** Desktop, Extension und CLI können keine Passkeys. Wer der Pflicht unterliegt, nutzt nur die Web-Oberfläche.
+- **B3:** Desktop und CLI können keine Passkeys. Wer der Pflicht unterliegt, nutzt nur die Web-Oberfläche.
 - **B4:** Frühere Versionen, Papierkorb und Secrets anderer behalten ihre Datenschlüssel. Alte Kopien bleiben lesbar.
 - **B5:** Der erste Schlüssel einer Person wird weiter ohne Rückfrage übernommen.
 

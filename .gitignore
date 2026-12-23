@@ -33,9 +33,8 @@ clients/desktop/frontend/wailsjs/
 # Local-only internals (never publish)
 /vendor/
 /certs/
-# CRX signing private key — local file / GitHub secret TV_EXTENSION_SIGNING_KEY, never commit
-clients/extension/*.pem
-clients/extension/*.key
+# Old local extension signing key — never commit
+clients/extension/
 clients/*.pem
 scripts/corp-proxy.local.ps1
 /.gitea/

@@ -14,14 +14,13 @@ import (
 )
 
 type Session struct {
-	ID             string // the bearer token; never stored, see tokenKey
-	UserID         store.UserID
-	TenantID       store.TenantID
-	Username       string
-	Roles          []string
-	Scopes         []string // API-key scopes; empty = unrestricted (cookie sessions)
-	NeedsTOTPSetup bool
-	// Further steps this session has to finish before it may do anything else.
+	ID       string // the bearer token; never stored, see tokenKey
+	UserID   store.UserID
+	TenantID store.TenantID
+	Username string
+	Roles    []string
+	Scopes   []string // API-key scopes; empty = unrestricted (cookie sessions)
+	// Steps this session has to finish before it may do anything else.
 	NeedsPasswordChange bool
 	NeedsPasskeySetup   bool
 	// Failed attempts on this account since the login before this one.
@@ -75,13 +74,9 @@ func (s *Store) Create(userID store.UserID, tenantID store.TenantID, username st
 }
 
 func (s *Store) CreateWithTTL(userID store.UserID, tenantID store.TenantID, username string, roles []string, ttl time.Duration, remembered bool) Session {
-	return s.CreateWithTTLState(userID, tenantID, username, roles, ttl, remembered, false)
-}
-
-func (s *Store) CreateWithTTLState(userID store.UserID, tenantID store.TenantID, username string, roles []string, ttl time.Duration, remembered bool, needsTOTPSetup bool) Session {
 	return s.Start(Session{
 		UserID: userID, TenantID: tenantID, Username: username, Roles: roles,
-		NeedsTOTPSetup: needsTOTPSetup, Remembered: remembered,
+		Remembered: remembered,
 	}, ttl)
 }
 

@@ -26,7 +26,6 @@ $env:TEAMVAULT_MASTER_UNLOCK_KEY_FILE = Join-Path $Secrets "unlock"
 $env:GOFLAGS = "-mod=mod"
 
 Write-Host "Packing client artifacts for screenshots..."
-go run ./cmd/pack-extension
 & "$PSScriptRoot\build-tvcli.ps1"
 # Desktop-App (Wails) benötigt WebView2 nativ und wird hier nicht gebaut;
 # Platzhalter-Artefakte reichen aus, damit die Download-Karten in den

@@ -2,7 +2,7 @@
 
 **Zielgruppe:** IT-Security, Informationssicherheitsbeauftragte, IT-Betrieb und technische Prüfer.
 **Stand:** 22. Dezember 2026; Implementierung im aktuellen Repository einschließlich der Web-FIDO2- und Offline-Funktionen sowie der Firmen-Policies.
-**Geltungsbereich:** Server, WebUI/PWA, Desktop-Client, Browser-Extension und CLI.
+**Geltungsbereich:** Server, WebUI/PWA, Desktop-Client und CLI.
 
 Dieses Dokument beschreibt den **implementierten Ist-Zustand**, nicht nur das angestrebte Sicherheitsmodell. Eine installierte Release-Version kann davon abweichen; für eine Freigabe müssen deren Version, Build-Herkunft und konkrete Konfiguration separat erfasst werden. Die Beschreibung ist weder eine Zertifizierung noch ein unabhängiger Penetrationstest oder ein Nachweis vollständiger Fehlerfreiheit.
 
@@ -197,7 +197,7 @@ Die aktuelle WebUI verlangt bei Onboarding beziehungsweise Neusetzen mindestens 
 - Der Web-Login verwendet bei Bedarf ein kurzlebiges, einmal verbrauchtes `login_token` mit fünf Minuten Laufzeit für den zweiten Schritt.
 - Der TOTP-Seed wird mit dem Config-Unlock-abgeleiteten AES-GCM-Schlüssel serverseitig verschlüsselt, nicht mit dem Vault-Master-Key. Der Server muss ihn vor dem Vault-Unlock lesen können.
 - Kompatibilitätscode kann alte, lediglich Base64-kodierte TOTP-Seeds lesen. Bei Altbeständen ist der tatsächliche Migrationsstand zu prüfen; Base64-Altdaten dürfen nicht als verschlüsselt bewertet werden.
-- Eine globale oder Tenant-TOTP-Pflicht kann die Einrichtung verlangen; bis dahin sind reguläre API-Zugriffe für eine entsprechend markierte Sitzung eingeschränkt.
+- Eine globale oder Tenant-TOTP-Pflicht verlangt die Einrichtung. Der Server prüft das bei jeder Anfrage gegen die aktuelle Policy, eine neu eingeschaltete Pflicht erreicht also auch laufende und gemerkte Sitzungen. Bis zur Einrichtung sind reguläre API-Zugriffe gesperrt. API-Keys haben keinen zweiten Faktor und sind ausgenommen.
 
 **TOTP in einem gespeicherten Secret:** Der Seed gehört zum verschlüsselten Secret-Payload. Ein entsperrter Client berechnet daraus Codes für den jeweiligen fremden Dienst. Dieser Seed ist nicht der serverseitige Login-TOTP-Seed.
 
@@ -211,7 +211,7 @@ Ein Login-Passkey ersetzt das Login-Passwort im entsprechenden Anmeldepfad. Eing
 
 Davon getrennt sind die ausschließlich lokal verwendeten **Offline-FIDO2-PRF-Credentials** aus Abschnitt 11. Die Registrierung eines Login-Passkeys richtet nicht automatisch einen Offline-Keyslot ein. Eine gerätegebundene Hardware- oder Hersteller-Attestation ist nicht pauschal für den Login zugesichert.
 
-**Passkey-Pflicht (Policy, Default: aus):** Für Administratoren oder alle Benutzer lehnt der Server dann die Anmeldung mit Login-Passwort ab, sobald ein Passkey registriert ist; vorher erzwingt er die Einrichtung. Desktop, Extension und CLI können keine Passkeys und sind für Betroffene nicht nutzbar, ausgenommen API-Keys. Für den Notfall setzt die Umgebungsvariable `TEAMVAULT_IGNORE_PASSKEY_POLICY=1` die Pflicht aus.
+**Passkey-Pflicht (Policy, Default: aus):** Für Administratoren oder alle Benutzer lehnt der Server dann die Anmeldung mit Login-Passwort ab, sobald ein Passkey registriert ist; vorher erzwingt er die Einrichtung. Desktop und CLI können keine Passkeys und sind für Betroffene nicht nutzbar, ausgenommen API-Keys. Für den Notfall setzt die Umgebungsvariable `TEAMVAULT_IGNORE_PASSKEY_POLICY=1` die Pflicht aus.
 
 ## 5. Sitzungen und API-Schlüssel
 
@@ -396,7 +396,7 @@ Unix-Modi sind keine vollständige Windows-ACL- oder Administrator-Isolationsgar
 
 | Verbindung | Tatsächlicher Mechanismus | Betriebsanforderung/Grenze |
 |---|---|---|
-| Web/Desktop/Extension/CLI → öffentlicher Endpunkt | HTTP oder HTTPS je konfigurierter URL | Für Produktion HTTPS mit vertrauenswürdigem Serverzertifikat erzwingen |
+| Web/Desktop/CLI → öffentlicher Endpunkt | HTTP oder HTTPS je konfigurierter URL | Für Produktion HTTPS mit vertrauenswürdigem Serverzertifikat erzwingen |
 | Reverse Proxy → TeamVault | Server startet mit `ListenAndServe()` ohne eigenes TLS | Nur geschützt lokal/intern führen oder durch gesicherten Tunnel/Sidecar abdecken; nicht automatisch verschlüsselt |
 | TeamVault → LDAP | LDAPS bei `UseTLS=true`, sonst LDAP ohne StartTLS-Upgrade | Zertifikatsprüfung aktiv lassen; LDAP-Klartextpfad nicht freigeben |
 | TeamVault → SMTP | SMTP mit STARTTLS, wenn angeboten; Konfigurationsdetails siehe unten | STARTTLS-/Relay-Konfiguration tatsächlich prüfen; mit aktivierter TLS-Option wird ohne STARTTLS nichts gesendet |
@@ -430,7 +430,7 @@ Dieses Bundle:
 - installiert kein Vertrauen auf Benutzer-PCs, Browsern oder Desktop-Clients;
 - ersetzt keine separate Unternehmens-PKI-Verteilung an die Endgeräte.
 
-Browser/Extension verwenden die Zertifikatsprüfung ihres Browsers; die Go-Clients den Go-/System-TLS-Trust der jeweiligen Umgebung. Ein allgemeines TeamVault-spezifisches Zertifikat-Pinning ist nicht implementiert.
+Browser verwenden die Zertifikatsprüfung ihres Browsers; die Go-Clients den Go-/System-TLS-Trust der jeweiligen Umgebung. Ein allgemeines TeamVault-spezifisches Zertifikat-Pinning ist nicht implementiert.
 
 Für LDAPS existiert die Option `InsecureSkipVerify`. Sie deaktiviert die reguläre Hostnamen-/Zertifikatskettenprüfung und ist **keine geeignete Produktionslösung**. Eine fehlende Firmen-CA muss durch korrekte Vertrauensverteilung behoben werden.
 
@@ -466,8 +466,6 @@ Diese CSP begrenzt externe Ressourcen und Einbettung, beseitigt aber nicht jedes
 
 Mutierende `/api/`-Requests werden über `Origin` beziehungsweise ersatzweise `Referer` geprüft. Der Vergleich verwendet den Host einschließlich Port der konfigurierten öffentlichen URL oder des Requests; es ist keine allgemeine Aussage über einen exakten Schema-/Host-/Port-Originvergleich. `X-Forwarded-Host` wird für diesen CSRF-Vergleich nicht blind vertraut. Bearer-Authentifizierung wird separat behandelt und ist von dieser Cookie-CSRF-Prüfung ausgenommen.
 
-Ausnahme: Anfragen der Browser-Extension tragen deren eigene Herkunft (`chrome-extension://…`, `moz-extension://…`). Sie sind nur zusammen mit dem Header `X-TeamVault-Client: extension/<Version>` zugelassen. Webseiten können eine solche Herkunft nicht senden, und der Header erzwingt eine CORS-Vorabfrage, die der Server nicht freigibt; Extensions ohne Host-Berechtigung für den Server bleiben damit ausgesperrt. Eine Extension **mit** dieser Berechtigung wird nicht abgewehrt, die Extension-ID wird nicht geprüft. Installierbare Extensions daher per Browser-Richtlinie einschränken.
-
 ### 10.2 Auslieferung, Integrität und Caches
 
 Die Web-Assets werden vom eigenen Server ausgeliefert; Krypto-Bibliotheken sind mitgeliefert, nicht zur Laufzeit von einem CDN geladen. Für ausgewählte Skripte erzeugt der Server SHA-384-Subresource-Integrity-Attribute. Da derselbe Server HTML und SRI-Werte ausliefert, verhindert SRI **keine böswillige gemeinsame Änderung beider Dateien**.
@@ -485,7 +483,6 @@ Kopieren eines Secrets legt Klartext in die Betriebssystem-Zwischenablage. Alle 
 | Client | Verhalten nach Ablauf der Frist | Grenze |
 |---|---|---|
 | Desktop | Leert nur, wenn noch der kopierte Wert enthalten ist. Unter Windows wird der Wert vom Zwischenablageverlauf und von der Cloud-Zwischenablage ausgenommen | Unter Linux können Zwischenablage-Manager eine eigene Historie führen |
-| Extension | Leert auch bei geschlossenem Popup; anderer, inzwischen kopierter Inhalt wird mitgelöscht | Kein Ausschluss aus Verlauf oder Cloud-Synchronisation des Betriebssystems |
 | Web/PWA | Leert, solange die Seite aktiv ist, sonst sobald sie wieder den Fokus hat | Browser erlauben den Zugriff nur der aktiven Seite; wird sie vorher geschlossen, bleibt der Wert stehen. Kein Ausschluss aus dem Verlauf |
 | CLI | Keine Zwischenablage-Funktion | Ausgabe im Terminal ist Klartext |
 
@@ -495,15 +492,15 @@ Eine andere Anwendung kann den Wert innerhalb der Frist auslesen. Bildschirmaufn
 
 Die Policies gelten plattformweit für alle Mandanten; ändern kann sie nur `platform_admin`. Werte außerhalb des zulässigen Bereichs weist der Server mit 400 ab. Clients laden sie über `/api/policy/client` und zeigen sie höchstens an. Bedienung und Wertebereiche: [Admin Guide §3.8](admin-guide.md#38-krypto--policy).
 
-| Policy (Default) | Web/PWA | Extension | Desktop |
-|---|---|---|---|
-| Sperre nach Inaktivität (5 min) | ja | ja; nach Schließen des Popups höchstens 5 min | ja, im Go-Backend |
-| Sperre beim Minimieren (an) | nicht erkennbar | nicht erkennbar | ja, außer unter nativem Wayland |
-| Sperre bei Standby/Arbeitsplatzsperre (an) | nur Standby, erkannt an einem Zeitsprung | Chrome/Edge: Arbeitsplatzsperre; Standby und Firefox: nur Zeitlimit (max. 5 min) | ja: Windows-Sitzungsereignisse, Linux über D-Bus |
-| Zwischenablage leeren (12 s) | mit Einschränkung, siehe 10.3 | ja | ja |
-| Offline-Daten löschen (30 Tage) | ja | keine Offline-Daten | ja |
-| Drucken verhindern (an) | Druckansicht leer | Druckansicht leer | Druckansicht leer |
-| SSH-Agent, Frist nach dem Sperren (0 = aus) | – | – | nur Windows |
+| Policy (Default) | Web/PWA | Desktop |
+|---|---|---|
+| Sperre nach Inaktivität (5 min) | ja | ja, im Go-Backend |
+| Sperre beim Minimieren (an) | nicht erkennbar | ja, außer unter nativem Wayland |
+| Sperre bei Standby/Arbeitsplatzsperre (an) | nur Standby, erkannt an einem Zeitsprung | ja: Windows-Sitzungsereignisse, Linux über D-Bus |
+| Zwischenablage leeren (12 s) | mit Einschränkung, siehe 10.3 | ja |
+| Offline-Daten löschen (30 Tage) | ja | ja |
+| Drucken verhindern (an) | Druckansicht leer | Druckansicht leer |
+| SSH-Agent, Frist nach dem Sperren (0 = aus) | – | nur Windows |
 
 **Grenze:** Durchgesetzt wird im Client. Ein veralteter oder manipulierter Client kann jede dieser Vorgaben umgehen. Die Drucksperre verhindert weder Bildschirmfotos noch das Abschreiben oder den Export durch Berechtigte.
 
@@ -525,7 +522,7 @@ Der Offline-Vault ist ein lokal geschützter, **nur lesbarer Snapshot**, kein zw
 | HARDWARE | Master-Passwort + registrierter FIDO2-Key mit PRF | Implementiert | Nicht implementiert |
 | COMBINED | Master-Passwort + Software-Key + registrierter FIDO2-Key mit PRF | Implementiert | Nicht implementiert |
 
-Browser-Extension und CLI besitzen in diesem Stand keinen entsprechenden persistenten Offline-Vault. TPM, Windows-Hello-basierte Offline-Keyslots und zusätzliches Offline-TOTP sind nicht implementiert.
+Die CLI besitzt in diesem Stand keinen entsprechenden persistenten Offline-Vault. TPM, Windows-Hello-basierte Offline-Keyslots und zusätzliches Offline-TOTP sind nicht implementiert.
 
 ### 11.2 Was der Snapshot enthält
 
@@ -651,19 +648,7 @@ Der Wails-Client führt Netzwerkzugriffe und Vault-Kryptografie im Go-Backend au
 - Unter Windows ist optional `SetWindowDisplayAffinity` für Capture-Ausschluss beziehungsweise einen Fallback vorhanden. Unter Linux wird damit kein entsprechender Schutz hergestellt. Dies ist kein Schutz vor Kameras, privilegierter Malware oder sämtlichen Capture-Verfahren.
 - Fenster schließen kann in den Tray minimieren und beendet den Prozess daher nicht zwangsläufig.
 
-### 12.3 Browser-Extension
-
-Die Krypto läuft im Popup; der Hintergrund-Service-Worker liest keine Vault-Schlüssel. Er plant das Leeren der Zwischenablage (er erhält nur die Frist, nicht das Passwort) und löscht den kurz aufbewahrten Schlüssel. Der entschlüsselte Cache liegt nur im Popup-RAM.
-
-Der Benutzer-SK liegt im Popup-RAM und zusätzlich in `storage.session`, damit das Master-Passwort nicht nach jedem Schließen des Popups nötig ist. Dieser Speicher liegt nur im Arbeitsspeicher des Browsers und ist für Webseiten und Content-Scripts nicht lesbar. Der Eintrag gilt für einen Server und ein Konto und wird nach der Inaktivitätsfrist der Firmen-Policy gelöscht, spätestens nach 5 Minuten, außerdem bei Sperren, Abmelden, Serverwechsel, abgelaufener Sitzung, veralteter Extension, Browserende und (Chrome/Edge) Arbeitsplatzsperre. **Grenze:** In dieser Zeit kann jemand am entsperrten Rechner das Popup ohne Master-Passwort öffnen, und der Schlüssel steht im Speicher des Browserprozesses. Persistent sind insbesondere Verbindungs-/UI-Einstellungen sowie separat vom Browser verwaltete Anmeldecookies möglich.
-
-Autofill und freigaberelevante Kopieraktionen prüfen den exakten Ziel-Origin einschließlich Schema, Host und Port. Vor dem Ausfüllen wird die Navigation nochmals im Popup und im Content-Script geprüft. Das schützt nicht vor einer kompromittierten Webseite am **richtigen** Origin: Ein ausgefülltes Passwort ist für diese Zielseite bestimmt.
-
-Das Manifest fordert unter anderem `storage`, `clipboardWrite`, `offscreen` (nur Chrome/Edge: Zwischenablage nach der Policy-Frist leeren), `activeTab` und `scripting`. Für nichtlokale TeamVault-Server wird eine passende optionale Hostberechtigung angefragt. Die Extension hat keinen persistenten Offline-Vault und übernimmt nicht automatisch den Web-IndexedDB-Cache.
-
-Weitere Details: [Extension-Sicherheitsarchitektur](extension-store/security-architecture.md).
-
-### 12.4 CLI
+### 12.3 CLI
 
 Die CLI verwendet dieselben Vault-Kryptoprimitive im Go-Client. Authentifizierung erfolgt über Login-Cookie oder API-Key. Die gewählte State-Datei speichert Cookies als **unverschlüsseltes JSON**, mit Dateimodus `0600` auf Unix. Bei API-Key-Nutzung wird dieser nicht über die Cookie-Datei gespeichert; der Betreiber muss dessen Bereitstellung trotzdem vor Shell-History, Umgebungslecks und Logs schützen.
 
@@ -727,11 +712,10 @@ Insbesondere:
 
 ### 15.1 Vorhandene Maßnahmen
 
-- Krypto-Bibliotheken werden mit dem Client ausgeliefert. Die CI prüft die Übereinstimmung der geteilten `cryptocore.js`-Kopien für Web/JS/Extension per SHA-256.
+- Krypto-Bibliotheken werden mit dem Client ausgeliefert. Die CI prüft die Übereinstimmung der geteilten `cryptocore.js`-Kopien für Web/JS per SHA-256.
 - Security-Workflows führen unter anderem Auth-/Krypto-/Autorisierungsregressionen, Offline-Tests, Desktop-Modultests, `govulncheck`, Secret-Pattern-Scans und weitere konfigurierte Scanner aus.
 - Der Release-Workflow erzeugt SHA-256-Prüfsummen, detached Cosign-Signaturen mit Zertifikatdateien, SPDX-SBOM und GitHub-Build-Provenance für die Prüfsummendatei.
 - Das reguläre Docker-Runtime-Image basiert auf Distroless und läuft als Nonroot. Das Unlock-Keyfile wird separat gemountet, nicht ins Image eingebaut.
-- Selbst gehostete Chrome-CRX-Pakete werden mit einem separaten Extension-Signierschlüssel gepackt; offizielle Builds verlangen den erwarteten Schlüssel. Store-Pakete und deren Signierung durch den jeweiligen Browser-Store sind davon zu unterscheiden.
 
 ### 15.2 Keine automatische Vollgarantie
 
@@ -834,9 +818,9 @@ Dies ist ein **eigener Abgleich** anhand der BSI-Texte und des Quellcodes. Er is
 | Vorgabe | Bezug | Status | Umsetzung und Grenze |
 |---|---|---|---|
 | 2FA ab Werk aktiv | PM 4.6, ORP.4.A10, BER.5.9 | Umgesetzt (neu) | In der Einrichtung vorausgewählt, abwählbar. Bestehende Installationen werden nicht umgestellt; Plattform-Admins sehen einen Hinweis |
-| Phishing-sichere Anmeldung verlangen | BER.5.8 | Einschaltbar (neu) | Passkey-Pflicht für Admins oder alle, [Abschnitt 4.5](#45-login-passkeys). Desktop, Extension und CLI können keine Passkeys |
+| Phishing-sichere Anmeldung verlangen | BER.5.8 | Einschaltbar (neu) | Passkey-Pflicht für Admins oder alle, [Abschnitt 4.5](#45-login-passkeys). Desktop und CLI können keine Passkeys |
 | Leicht zu erratende Passwörter ablehnen | ORP.4.A8, BER.6.3 | Umgesetzt (neu) | Login-Passwort auf dem Server, Master-Passwort nur im Client prüfbar, [Abschnitt 4](#4-passwörter-anmeldung-und-mehrfaktor-authentifizierung) |
-| Stärke beim Eintippen anzeigen | PM 4.6, 6.1 | Umgesetzt (neu) | Web und Desktop. In der Extension lassen sich keine Passwörter festlegen |
+| Stärke beim Eintippen anzeigen | PM 4.6, 6.1 | Umgesetzt (neu) | Web und Desktop |
 | Vergebene Passwörter bei der ersten Anmeldung wechseln | ORP.4.A8, A11 | Umgesetzt (neu) | Einmalpasswort, vom Server erzwungen |
 | Anmeldeversuche zunehmend verzögern, Benutzer informieren | ORP.4.A13 | Umgesetzt (neu) | [Abschnitt 5.3](#53-begrenzung-von-online-anmeldeversuchen) |
 | Abgleich mit bekannten Datenlecks | ORP.4.A23, BER.6.6, PM 7.1 Nr. 43 | Einschaltbar (neu) | [Abschnitt 12.1](#121-webpwa). Der Betreiber muss eine Liste bereitstellen oder den Online-Dienst erlauben |
@@ -848,7 +832,6 @@ Dies ist ein **eigener Abgleich** anhand der BSI-Texte und des Quellcodes. Er is
 |---|---|---|---|
 | Automatische Sperre | PM 4.6 | Umgesetzt | Ab Werk nach 5 Minuten, Grenzen je Client in [Abschnitt 10.4](#104-durchsetzung-der-firmen-policies) |
 | Zwischenablage leeren | PM 7.1 Nr. 37 | Umgesetzt | Ab Werk nach 12 Sekunden, im Browser mit Einschränkung |
-| Ausfüllen nur auf der richtigen Website | PM 4.6 | Umgesetzt | Extension vergleicht Schema, Host und Port |
 | Wiederherstellung ohne Herstellerzugriff | PM 4.7 | Umgesetzt | Recovery-Kit oder geteilter Notfallschlüssel, [Abschnitt 7](#7-recovery-und-schlüsselwechsel) |
 | Über Backups informieren | PM 4.7 | Umgesetzt (neu) | Bei Neuinstallationen täglich vorausgewählt, sonst Hinweis für Plattform-Admins |
 | Schreibkonflikte melden | PM 6.1 | Umgesetzt | Eine veraltete Bearbeitung überschreibt nichts |
@@ -911,9 +894,8 @@ Die folgenden Pfade sind die maßgeblichen Einstiegspunkte zur technischen Nachp
 | Hardware-Offline | [`web/static/offline-hardware.js`](../web/static/offline-hardware.js): `slotKey`, `checkAuthenticatorData`, `registerKey`, `rotateKeyset`, `snapshotAAD` |
 | Offline-Policy-Kombination | [`internal/offlinepolicy/policy.go`](../internal/offlinepolicy/policy.go): `Combine`, `Allows`; Desktop: [`vaultops.go`](../clients/desktop/backend/vaultops.go): `checkOfflinePolicy`, `SyncOfflineSnapshot` |
 | Desktop-Persistenz/Lock/Privacy | [`clients/desktop/app.go`](../clients/desktop/app.go); [`backend/offline.go`](../clients/desktop/backend/offline.go); [`backend/remembered_login.go`](../clients/desktop/backend/remembered_login.go); [`backend/privacy_windows.go`](../clients/desktop/backend/privacy_windows.go); [`frontend/app.js`](../clients/desktop/frontend/app.js) |
-| Extension-Origin-Prüfung | [`clients/extension/popup.js`](../clients/extension/popup.js); [`content.js`](../clients/extension/content.js); [`lib/tv-url-match.js`](../clients/extension/lib/tv-url-match.js); [`manifest.json`](../clients/extension/manifest.json) |
 | Export/Backup | [`web/static/vault-io.js`](../web/static/vault-io.js): `wrapBackup`, `unwrapBackup`; [`internal/server/backup.go`](../internal/server/backup.go); [`internal/store/snapshot.go`](../internal/store/snapshot.go) |
 | Audit | [`internal/server/audit.go`](../internal/server/audit.go); ausgewählte Handler in `phase5.go`, `phase6.go`, `phase7.go` und `server.go` |
-| Build und Release | [`Dockerfile`](../Dockerfile); [`docker-compose.yml`](../docker-compose.yml); [Security-Workflow](../.github/workflows/security.yml); [Release-Workflow](../.github/workflows/release.yml); [Extension-Packer](../cmd/pack-extension/main.go) |
+| Build und Release | [`Dockerfile`](../Dockerfile); [`docker-compose.yml`](../docker-compose.yml); [Security-Workflow](../.github/workflows/security.yml); [Release-Workflow](../.github/workflows/release.yml) |
 
 Weiterführend: [Admin Guide](admin-guide.md), [Installationsanleitung](install-guide.md), [User Guide](user-guide.md), [Desktop Guide](desktop-guide.md), [Offline-Implementierung](planning/offline-vault.md), [Release-Verifikation](release-verification.md).

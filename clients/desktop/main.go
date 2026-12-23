@@ -1,7 +1,7 @@
 // Command teamvault-desktop is the TeamVault Desktop client: a lean,
 // vault-only native app (Wails v2) for Linux and Windows. It has no
 // account/backup or tenant administration screens — only the same
-// Zero-Knowledge vault the Web-UI/CLI/extension expose, plus a system
+// Zero-Knowledge vault the Web-UI/CLI expose, plus a system
 // tray icon and optional autostart.
 package main
 

@@ -1,6 +1,6 @@
 # TeamVault Desktop – Kurzanleitung
 
-Native Desktop-App für Linux und Windows (Wails v2 / Go). **Reine Vault-Funktionen** — keine Konto-&-Sicherung- oder Administrations-Screens; diese bleiben der Web-UI vorbehalten. Nutzt denselben Zero-Knowledge-Server (REST-API) wie Web-UI, `tvcli` und die Browser-Extension: Entschlüsselung findet ausschließlich lokal im Desktop-Prozess statt, niemals auf dem Server.
+Native Desktop-App für Linux und Windows (Wails v2 / Go). **Reine Vault-Funktionen** — keine Konto-&-Sicherung- oder Administrations-Screens; diese bleiben der Web-UI vorbehalten. Nutzt denselben Zero-Knowledge-Server (REST-API) wie Web-UI und `tvcli`: Entschlüsselung findet ausschließlich lokal im Desktop-Prozess statt, niemals auf dem Server.
 
 Interaktive Fassung auf der laufenden Instanz: **`/help/desktop`**.
 
@@ -51,7 +51,7 @@ WebKitGTK (`libwebkit2gtk-4.1`) muss auf dem System vorhanden sein (auf den meis
 3. Bei mehreren Tenant-Zuordnungen den Tenant im Dropdown auswählen; bei genau einem Tenant wird er automatisch verwendet.
 4. Falls aktiviert, den TOTP-Code in einem eigenen zweiten Schritt eingeben.
 5. **Master-Passwort** zum Entsperren des Vaults (verlässt nie das Gerät).
-6. Vault-Liste: Suche, Tag-Filter als Chips, Favoriten, Filter „Eigene“/„Geteilt“, Secret öffnen zum Ansehen/Kopieren/TOTP/Freigabe-Verwaltung; Detailaktionen nutzen dieselben flachen Inline-Icons wie Web-UI und Extension.
+6. Vault-Liste: Suche, Tag-Filter als Chips, Favoriten, Filter „Eigene“/„Geteilt“, Secret öffnen zum Ansehen/Kopieren/TOTP/Freigabe-Verwaltung; Detailaktionen nutzen dieselben flachen Inline-Icons wie die Web-UI.
 7. Optional unter **Einstellungen** Theme und Farbdesign anpassen; die App übernimmt die Änderung sofort und speichert sie lokal.
 8. Master-Passwort-Recovery läuft über die Web-App: im Unlock-Schritt auf **Recovery im Web öffnen** klicken und dort den Recovery-Ablauf nutzen.
 
@@ -130,7 +130,7 @@ Bestehende SSH-Verbindungen laufen weiter.
 - **Windows**: Das Tray wird in die Wails/WebView2-Hauptschleife registriert; „Beenden“ über das Tray beendet Icon und Prozess gemeinsam.
 - **Bildschirmaufnahme-Schutz (Windows)**: In den Einstellungen kann das Hauptfenster permanent von Screen-Capture/Screensharing ausgeschlossen werden. Das gilt nur für das App-Fenster, nicht für das Tray-Icon oder Linux-Desktops.
 - **Linux**: Das Tray-Icon nutzt dieselbe GTK-Hauptschleife wie das App-Fenster (AppIndicator). Auf Desktops ohne AppIndicator-Unterstützung kann es mit `TEAMVAULT_NO_TRAY=1` deaktiviert werden — die App startet dann ohne Tray-Symbol.
-- **Design**: In den Einstellungen zwischen **Systemeinstellung**, **Hell** und **Dunkel** wählen; die Auswahl wird sofort angewendet und dauerhaft gespeichert. Bei „Systemeinstellung“ reagiert die App live auf Änderungen der Betriebssystem-Theme-Einstellung. Zusätzlich ist das Farbdesign **Blau** (Standard), **Indigo**, **Teal**, **Graphit**, **Rose**, **Amber** oder **Emerald** wählbar — dieselben Vorgaben wie in Web-UI und Browser-Extension.
+- **Design**: In den Einstellungen zwischen **Systemeinstellung**, **Hell** und **Dunkel** wählen; die Auswahl wird sofort angewendet und dauerhaft gespeichert. Bei „Systemeinstellung“ reagiert die App live auf Änderungen der Betriebssystem-Theme-Einstellung. Zusätzlich ist das Farbdesign **Blau** (Standard), **Indigo**, **Teal**, **Graphit**, **Rose**, **Amber** oder **Emerald** wählbar — dieselben Vorgaben wie in der Web-UI.
 
 ## Selbst bauen
 

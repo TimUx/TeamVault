@@ -151,97 +151,6 @@
       <p class="hint">Linux: portables Binary <em>und</em> AppImage — beide ohne root ausführbar. Windows: portable <code>.exe</code> (kein UAC) und optional ein Pro-Benutzer-Installer.</p>`;
   }
 
-  function renderExtension(root, data) {
-    if (!root) return;
-    const ext = data.extension || {};
-    const crx = ext.crx;
-    const plat = detectPlatform();
-    if (!crx) {
-      root.innerHTML = `<p class="help-note warn">Extension-Paket ist auf diesem Server noch nicht verfügbar.</p>`;
-      return;
-    }
-    const crxUrl = absUrl(crx.url);
-    const installSnippet =
-      plat === "windows" ? data.install.extension_user_ps || data.install.extension_windows : data.install.extension_unix;
-    root.innerHTML = `
-      <div class="help-install-steps">
-        <p class="help-note warn"><strong>Wichtig:</strong> Chrome/Edge installieren <code>.crx</code> nur, wenn eine Browser-Richtlinie gesetzt ist (Schritt&nbsp;1). Ohne Richtlinie wird die Datei nur heruntergeladen — das ist erwartetes Browser-Verhalten, kein Fehler der Datei.</p>
-        <p><strong>Schritt 1</strong> — Einmalig Einrichtung (Browser-Richtlinie):</p>
-        <div class="help-actions">
-          <button type="button" class="btn-icon" id="extUserInstallBtn" data-copy-feedback="extUserInstallFeedback" aria-describedby="extUserInstallFeedback" aria-label="Extension-Einzeiler kopieren" title="Extension-Einzeiler kopieren">${copyIcon()}</button><span class="hint help-copy-feedback" id="extUserInstallFeedback" aria-live="polite"></span>
-        </div>
-        <code class="onedliner" id="extInstallSnippet"></code>
-        <p class="hint">PowerShell öffnen, einfügen, Enter. Bei <em>Registrierungszugriff verweigert</em>: IT muss Schritt&nbsp;1 zentral ausrollen (siehe unten) oder <a href="#fallback">Entwicklermodus</a>.</p>
-        <p><strong>Schritt 2</strong> — Extension installieren (nach erfolgreichem Schritt&nbsp;1 + Browser-Neustart):</p>
-        <div class="help-actions">
-          <a class="btn-accent" id="extCrxInstall" href="${crxUrl}">Extension installieren</a>
-          <span class="hint">${fmtBytes(crx.size)} · ID <code>${ext.id || "—"}</code></span>
-        </div>
-        <details class="help-dl-more" id="it-policy">
-          <summary>Für IT: Richtlinie für alle Nutzer (Registry/GPO)</summary>
-          <p class="hint">Wenn Endanwender <code>HKCU\\Software\\Policies</code> nicht schreiben dürfen — einmalig als Administrator:</p>
-          <code class="onedliner" id="extPolicySnippet"></code>
-          <div class="help-actions">
-            ${copyBtn("extPolicySnippet", "IT-Einzeiler kopieren")}
-          </div>
-          <p class="hint">Alternativ GPO/Intune mit JSON-Vorlagen:</p>
-          <ul class="help-dl-list">
-            <li><a href="${absUrl(ext.policy_url || "/downloads/extension/chrome-policy.json")}" download>chrome-policy.json</a></li>
-            <li><a href="${absUrl(ext.install_sources_url || "/downloads/extension/chrome-install-sources.json")}" download>chrome-install-sources.json</a></li>
-          </ul>
-        </details>
-        <details class="help-dl-more" id="firefox">
-          <summary>Firefox</summary>
-          <p>TeamVault ist nicht im Mozilla-Store. Optionen:</p>
-          <ol class="help-steps-compact">
-            <li><strong>Test / einzelner PC:</strong> ZIP entpacken → <code>about:debugging#/runtime/this-firefox</code> → <em>Temporäres Add-on laden</em> → <code>manifest.json</code> (bis Browser-Neustart).</li>
-            <li><strong>Firma (dauerhaft):</strong> IT verteilt <a href="${ext.xpi ? absUrl(ext.xpi.url) : "#"}" ${ext.xpi ? "download" : ""}>teamvault-extension.xpi</a> per Firefox-<code>policies.json</code> (<a href="${absUrl("/downloads/extension/firefox-policy.json")}" download>Vorlage</a>, Add-on-ID <code>teamvault@local</code>).</li>
-          </ol>
-        </details>
-        <details class="help-dl-more">
-          <summary>Erweitert: ZIP / Entwicklermodus (Chrome)</summary>
-          <p>ZIP (manuell entpacken): ${ext.zip ? `<a href="${absUrl(ext.zip.url)}" download>teamvault-extension.zip</a>` : "—"}</p>
-          <p>Einzeiler: <code class="inline-code">extension.ps1</code> — siehe Abschnitt <a href="#fallback">Fallback</a>.</p>
-        </details>
-      </div>`;
-    const snip = root.querySelector("#extInstallSnippet");
-    if (snip) snip.textContent = installSnippet || "";
-    const pol = root.querySelector("#extPolicySnippet");
-    if (pol) pol.textContent = data.install.extension_policy_ps || "";
-    const btn = root.querySelector("#extUserInstallBtn");
-    if (btn && installSnippet) {
-      btn.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(installSnippet);
-          flashCopyState(btn, "Extension-Einzeiler kopieren", "Einzeiler kopiert", "Einzeiler kopiert", root);
-        } catch {
-          const feedback = copyFeedback(btn, root);
-          if (feedback) feedback.textContent = "Bitte manuell kopieren";
-          btn.setAttribute("aria-label", "Bitte Einzeiler manuell kopieren");
-          btn.setAttribute("title", "Bitte Einzeiler manuell kopieren");
-          if (btn._copyResetTimer) clearTimeout(btn._copyResetTimer);
-          btn._copyResetTimer = setTimeout(() => {
-            btn.setAttribute("aria-label", "Extension-Einzeiler kopieren");
-            btn.setAttribute("title", "Extension-Einzeiler kopieren");
-            if (feedback) feedback.textContent = "";
-            btn._copyResetTimer = null;
-          }, 1600);
-        }
-      };
-    }
-    const crxBtn = root.querySelector("#extCrxInstall");
-    if (crxBtn) {
-      crxBtn.addEventListener("click", (ev) => {
-        // Let browser handle .crx install when policy allows; hint if blocked.
-        setTimeout(() => {
-          if (!document.hidden) {
-            /* user may still be on page if install blocked */
-          }
-        }, 500);
-      });
-    }
-  }
-
   function bindCopy(root) {
     if (!root) return;
     root.querySelectorAll("[data-copy-target]").forEach((btn) => {
@@ -282,19 +191,17 @@
     const f = data?.features || {};
     return {
       cli: f.cli === true,
-      browser_extension: f.browser_extension === true,
       desktop: f.desktop === true,
     };
   }
 
   function disabledIntegrationMsg(kind) {
-    const label = kind === "cli" ? "CLI" : kind === "desktop" ? "Desktop-App" : "Browser-Extension";
+    const label = kind === "cli" ? "CLI" : "Desktop-App";
     return `<p class="help-note warn">${label}-Integration ist auf dieser Instanz deaktiviert (Plattform-Administrator). IT kann Artefakte weiterhin unter <code>/downloads/</code> bereitstellen.</p>`;
   }
 
   async function tvInitClientDownloads(mode) {
     const cliRoot = document.getElementById("clientDlCli");
-    const extRoot = document.getElementById("clientDlExt");
     const desktopRoot = document.getElementById("clientDlDesktop");
     let data;
     try {
@@ -302,11 +209,9 @@
     } catch {
       const msg = `<p class="help-note warn">Download-Liste konnte nicht geladen werden.</p>`;
       if (mode === "cli" && cliRoot) cliRoot.innerHTML = msg;
-      if (mode === "extension" && extRoot) extRoot.innerHTML = msg;
       if (mode === "desktop" && desktopRoot) desktopRoot.innerHTML = msg;
       if (mode === "both") {
         if (cliRoot) cliRoot.innerHTML = msg;
-        if (extRoot) extRoot.innerHTML = msg;
         if (desktopRoot) desktopRoot.innerHTML = msg;
       }
       return integrationFeatures(null);
@@ -318,14 +223,6 @@
       } else {
         renderCLI(cliRoot, data);
         bindCopy(cliRoot);
-      }
-    }
-    if (mode === "extension" || mode === "both") {
-      if (!features.browser_extension) {
-        if (extRoot) extRoot.innerHTML = disabledIntegrationMsg("extension");
-      } else {
-        renderExtension(extRoot, data);
-        bindCopy(extRoot);
       }
     }
     if (mode === "desktop" || mode === "both") {
@@ -343,7 +240,7 @@
     try {
       return integrationFeatures(await fetchClientManifest());
     } catch {
-      return { cli: false, browser_extension: false, desktop: false };
+      return { cli: false, desktop: false };
     }
   };
 

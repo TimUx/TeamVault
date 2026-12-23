@@ -99,7 +99,7 @@
             <li><strong>Verknüpfen</strong> wählen und mit 2FA-Code oder Login-Passwort bestätigen.</li>
             <li>Im neuen Fenster beim Firmenkonto anmelden. Künftig geht beides.</li>
           </ol>
-          <p>Das Master-Passwort bleibt nötig. Desktop-App und Browser-Extension melden sich weiter mit Login-Passwort an.</p>
+          <p>Das Master-Passwort bleibt nötig. Desktop-App und CLI melden sich weiter mit Login-Passwort an.</p>
         </div>
 
         <h2 id="offline">Offline-Vault (optional)</h2>
@@ -163,7 +163,7 @@
             <li>Ihr heruntergeladenes <strong>Recovery-Kit</strong> (Base64) einfügen und ein neues Master-Passwort setzen.</li>
             <li><strong>Mit Recovery-Kit wiederherstellen</strong> ausführen — der private Schlüssel wird clientseitig entschlüsselt und mit dem neuen Master-Passwort neu versiegelt.</li>
           </ol>
-          <p class="help-note">Wenn Sie vorher <strong>Offline entsperren</strong> gewählt haben, nutzen Sie im Recovery-Bereich <strong>Online anmelden für Recovery</strong>; nach erfolgreichem Login öffnet TeamVault den Recovery-Bereich automatisch. Ist der Vault bereits offline geöffnet, zuerst <strong>Abmelden</strong> und dann online anmelden. In Browser-Extension und Desktop-App führt der Link <strong>Recovery im Web öffnen</strong> direkt in denselben Web-Recovery-Ablauf. Ohne Master-Passwort und ohne Recovery-Kit ist eine Wiederherstellung im Modus <code>user_kit</code> nicht möglich. Bei <code>admin_escrow</code> erfolgt Wiederherstellung über den Admin-Prozess.</p>
+          <p class="help-note">Wenn Sie vorher <strong>Offline entsperren</strong> gewählt haben, nutzen Sie im Recovery-Bereich <strong>Online anmelden für Recovery</strong>; nach erfolgreichem Login öffnet TeamVault den Recovery-Bereich automatisch. Ist der Vault bereits offline geöffnet, zuerst <strong>Abmelden</strong> und dann online anmelden. In der Desktop-App führt der Link <strong>Recovery im Web öffnen</strong> direkt in denselben Web-Recovery-Ablauf. Ohne Master-Passwort und ohne Recovery-Kit ist eine Wiederherstellung im Modus <code>user_kit</code> nicht möglich. Bei <code>admin_escrow</code> erfolgt Wiederherstellung über den Admin-Prozess.</p>
         </div>
 
         <h2 id="login">Beim Login nutzen</h2>
@@ -183,7 +183,7 @@
             <li>Danach Vault mit dem <strong>Master-Passwort</strong> entsperren (oder Onboarding beim ersten Mal). Das Master-Passwort muss mindestens 16 Zeichen sowie Groß-/Kleinbuchstaben, eine Ziffer und ein Sonderzeichen enthalten; Umlaute und Leerzeichen sind erlaubt.</li>
             <li>Für die CLI stehen unter <strong>Konto &amp; Sicherheit → Clients</strong> oben die passenden Downloads und darunter Server-URL, Tenant-Slug, Username plus kopierbarer Login-Befehl bereit. API-Key-Tokens werden nur bei der Erstellung durch einen Plattform-Administrator einmal angezeigt.</li>
           </ol>
-          <p class="help-note">Ohne eingerichtetes TOTP entfällt Schritt 2. Passkey ersetzt nur das Login — ohne Master-Passwort kein Vault-Zugriff. CLI und Extension können TOTP optional im selben Formular mitschicken.</p>
+          <p class="help-note">Ohne eingerichtetes TOTP entfällt Schritt 2. Passkey ersetzt nur das Login — ohne Master-Passwort kein Vault-Zugriff. Die CLI kann TOTP optional im selben Formular mitschicken.</p>
         </div>
 
         <footer class="help-foot" id="aboutFoot"></footer>

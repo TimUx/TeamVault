@@ -5,7 +5,7 @@ info:
   description: |
     Zero-Knowledge Passwortmanager REST-API.
     Der Server speichert nur Ciphertext + Envelopes; Ver-/Entschlüsselung
-    erfolgt ausschließlich in WebUI, Extension oder CLI (cryptocore).
+    erfolgt ausschließlich in WebUI, Desktop-App oder CLI (cryptocore).
 
     API-Key-Scopes (mind. einer): `read` (GET-Allowlist), `vault` (Secret-/Vault-Mutationen),
     `admin` (`/api/admin/*`, plus User-Rollen). Cookie-Sessions ohne Scope-Limit.

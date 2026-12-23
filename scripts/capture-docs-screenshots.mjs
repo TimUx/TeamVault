@@ -199,7 +199,6 @@ async function enableDemoPolicies(page) {
         ldap_sync_hours: 24,
         offline_cache_allowed: true,
         cli_integration_enabled: true,
-        browser_integration_enabled: true,
         desktop_integration_enabled: true,
       }),
     });
@@ -625,7 +624,6 @@ async function main() {
   await page.click('[data-nav="admin:clients"]');
   await page.waitForSelector('[data-admin-section="clients"] #admin_cli_integration');
   await page.check("#admin_cli_integration");
-  await page.check("#admin_browser_integration");
   await page.waitForTimeout(300);
   await shot(page, "admin-clients.png", { fullPage: true });
 
@@ -790,9 +788,6 @@ async function main() {
   await page.goto(`${BASE}/help/account`);
   await page.waitForSelector("#demoQr svg, #demoQr .hint", { timeout: 10000 }).catch(() => {});
   await shot(page, "help-account.png", { fullPage: true });
-  await page.goto(`${BASE}/help/extension`);
-  await page.waitForSelector("#clientDlExt .help-install-steps, #clientDlExt .help-note", { timeout: 15000 }).catch(() => {});
-  await shotElement(page, "#clientDlExt", "help-extension.png", { waitMs: 400 });
   await page.goto(`${BASE}/help/cli`);
   await page.waitForSelector("#clientDlCli .help-actions, #clientDlCli .help-note", { timeout: 15000 }).catch(() => {});
   await shotElement(page, "#clientDlCli", "help-cli.png", { waitMs: 400 });

@@ -78,7 +78,6 @@ function setupAccount(ui) {
     if (helpHint) {
       const links = [];
       if (cliIntegrationEnabled()) links.push(`<a href="${tvPath("/help/cli")}" target="_blank" rel="noopener">CLI</a>`);
-      if (browserIntegrationEnabled()) links.push(`<a href="${tvPath("/help/extension")}" target="_blank" rel="noopener">Extension</a>`);
       if (desktopIntegrationEnabled()) links.push(`<a href="${tvPath("/help/desktop")}" target="_blank" rel="noopener">Desktop-App</a>`);
       helpHint.hidden = !links.length;
       if (links.length) helpHint.innerHTML = `Ausführliche Anleitung: ${links.join(" · ")}`;
@@ -160,7 +159,7 @@ ${ui.escHtml(apiCmd)}</code>
     if (!root) return;
     refreshCLIConnectionInfo();
     if (!anyClientIntegrationEnabled()) {
-      root.innerHTML = hintBox("CLI, Browser-Extension und Desktop-App sind auf dieser Instanz deaktiviert (Plattform-Policy).");
+      root.innerHTML = hintBox("CLI und Desktop-App sind auf dieser Instanz deaktiviert (Plattform-Policy).");
       return;
     }
     root.innerHTML = "<p class='hint'>Lade Downloads…</p>";
@@ -168,7 +167,6 @@ ${ui.escHtml(apiCmd)}</code>
     if (!res.ok) throw new Error("Downloads nicht verfügbar");
     const data = await res.json();
     const showCli = cliIntegrationEnabled();
-    const showExt = browserIntegrationEnabled();
     const showDesktop = desktopIntegrationEnabled();
     const plat = detectClientPlatform();
     const arch = detectClientArch();
@@ -177,8 +175,6 @@ ${ui.escHtml(apiCmd)}</code>
     const cliLinks = cli.map((c) =>
       `<li><a href="${tvPath(c.url)}" download>${c.name}</a> <span class="hint">(${fmtClientBytes(c.size)})</span></li>`
     ).join("");
-    const ext = data.extension || {};
-    const crx = ext.crx;
     const desktop = data.desktop || [];
     const desktopPortable = pickDesktopArtifact(desktop, plat, "portable");
     const desktopAppImage = pickDesktopArtifact(desktop, "linux", "appimage");
@@ -187,7 +183,6 @@ ${ui.escHtml(apiCmd)}</code>
       `<li><a href="${tvPath(d.url)}" download>${d.name}</a> <span class="hint">(${fmtClientBytes(d.size)})</span></li>`
     ).join("");
     const cliInstall = plat === "windows" ? data.install.cli_windows : data.install.cli_unix;
-    const extInstall = plat === "windows" ? (data.install.extension_user_ps || data.install.extension_windows) : data.install.extension_unix;
     const cards = [];
     if (showCli) {
       cards.push(`<div class="client-dl-card">
@@ -200,19 +195,6 @@ ${ui.escHtml(apiCmd)}</code>
              </div>
              <ul class="client-dl-links">${cliLinks}</ul>`
           : hintBox("CLI-Binaries noch nicht bereitgestellt.")}
-      </div>`);
-    }
-    if (showExt) {
-      cards.push(`<div class="client-dl-card">
-        <h4>Browser-Extension</h4>
-        ${crx
-          ? `${hintBox("Schritt 1: Browser-Richtlinie per PowerShell (siehe Hilfe). Ohne Richtlinie wird nur die .crx heruntergeladen.")}
-             <div class="row">
-               <button type="button" class="btn-icon btn-icon-sm" id="extInstallCopy" title="Extension-Einzeiler kopieren" aria-label="Extension-Einzeiler kopieren">${icon("copy")}</button>
-               <a class="btn-accent" href="${tvPath(crx.url)}" id="extCrxBtn">Extension installieren</a>
-             </div>
-             ${hintBox(`Extension-ID: <code>${ext.id || "—"}</code> · <a href="${tvPath("/help/extension")}" target="_blank" rel="noopener">Anleitung</a> · <a href="${tvPath("/help/extension")}#fallback">Entwicklermodus</a>`)}`
-          : hintBox("Extension noch nicht bereitgestellt.")}
       </div>`);
     }
     if (showDesktop) {
@@ -239,10 +221,6 @@ ${ui.escHtml(apiCmd)}</code>
     const cliBtn = root.querySelector("#cliInstallCopy");
     if (cliBtn && cliInstall) {
       cliBtn.onclick = () => copyClientText(cliInstall, cliBtn);
-    }
-    const extBtn = root.querySelector("#extInstallCopy");
-    if (extBtn && extInstall) {
-      extBtn.onclick = () => copyClientText(extInstall, extBtn);
     }
   }
 

@@ -54,9 +54,6 @@ func HandlerFor(baseFn func(*http.Request) string) http.Handler {
 		case "/help/cli", "/help/cli/":
 			serveHelp(w, sub, "help/cli.html", base)
 			return
-		case "/help/extension", "/help/extension/":
-			serveHelp(w, sub, "help/extension.html", base)
-			return
 		case "/help/desktop", "/help/desktop/":
 			serveHelp(w, sub, "help/desktop.html", base)
 			return

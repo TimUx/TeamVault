@@ -81,15 +81,15 @@ func TestMVPGapsLDAPConnPolicyRateLimitShamir(t *testing.T) {
 	putJSONCookie(t, ts.URL+"/api/admin/policy", map[string]any{
 		"totp_required": false, "session_hours": 8, "unlock_idle_minutes": 15,
 		"escrow_shamir_k": 3, "escrow_shamir_n": 5, "ldap_sync_hours": 24,
-		"cli_integration_enabled": true, "browser_integration_enabled": true,
+		"cli_integration_enabled": true, "browser_integration_enabled": true, // still sent by admins' scripts, ignored
 	}, jar)
 	pol = getJSONCookie(t, ts.URL+"/api/policy/client", jar)
-	if pol["cli_integration_enabled"] != true || pol["browser_integration_enabled"] != true {
+	if pol["cli_integration_enabled"] != true {
 		t.Fatalf("integration enable, got %v", pol)
 	}
 	dl := getJSON(t, ts.URL+"/api/client-downloads")
 	feat, _ := dl["features"].(map[string]any)
-	if feat["cli"] != true || feat["browser_extension"] != true {
+	if feat["cli"] != true {
 		t.Fatalf("downloads features: %v", feat)
 	}
 

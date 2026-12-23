@@ -321,7 +321,7 @@ func (a *API) finishSSOLogin(w http.ResponseWriter, r *http.Request, f ssoFlow, 
 	sess := a.startSession(w, r, user, tenant, f.remember, "sso")
 	a.auditLogin(r, user, "sso")
 	switch {
-	case sess.NeedsTOTPSetup: // first, because it blocks the vault onboarding
+	case a.needsTOTPSetup(r.Context(), sess, user): // first, because it blocks the vault onboarding
 		a.ssoGo(w, r, "/onboard-2fa")
 	case user.OnboardedAt == nil:
 		a.ssoGo(w, r, "/onboard")

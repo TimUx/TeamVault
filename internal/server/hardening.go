@@ -126,20 +126,7 @@ func (a *API) originOK(r *http.Request) bool {
 		}
 		return a.sameHost(r, ref)
 	}
-	return a.sameHost(r, origin) || extensionOrigin(r, origin)
-}
-
-// extensionOrigin accepts the TeamVault browser extension, whose requests carry
-// the extension's own origin. Its ID cannot be pinned: Firefox assigns a random
-// one per profile, and self-packed builds have their own. Web pages cannot send
-// such an origin. The custom header forces a CORS preflight, which this server
-// never answers, so extensions without host permission stay blocked as well.
-func extensionOrigin(r *http.Request, origin string) bool {
-	u, err := url.Parse(origin)
-	if err != nil || u.Host == "" || (u.Scheme != "chrome-extension" && u.Scheme != "moz-extension") {
-		return false
-	}
-	return strings.HasPrefix(r.Header.Get(ClientHeader), "extension/")
+	return a.sameHost(r, origin)
 }
 
 func (a *API) sameHost(r *http.Request, raw string) bool {

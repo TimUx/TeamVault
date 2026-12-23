@@ -75,7 +75,6 @@ type Policy struct {
 	PasskeyRequired *string `json:"passkey_required,omitempty"`
 
 	CLIIntegrationEnabled     *bool `json:"cli_integration_enabled,omitempty"`     // nil/false = hide CLI in Konto/Hilfe
-	BrowserIntegrationEnabled *bool `json:"browser_integration_enabled,omitempty"` // nil/false = hide Extension in Konto/Hilfe
 	DesktopIntegrationEnabled *bool `json:"desktop_integration_enabled,omitempty"` // nil/false = hide Desktop-App in Konto/Hilfe
 }
 
@@ -293,11 +292,6 @@ func (p Policy) OfflineKeyRequirementValue() string {
 // ShowCLIIntegration reports whether CLI downloads/guides are shown in Konto and Hilfe.
 func (p Policy) ShowCLIIntegration() bool {
 	return p.CLIIntegrationEnabled != nil && *p.CLIIntegrationEnabled
-}
-
-// ShowBrowserIntegration reports whether browser extension integration is shown in Konto and Hilfe.
-func (p Policy) ShowBrowserIntegration() bool {
-	return p.BrowserIntegrationEnabled != nil && *p.BrowserIntegrationEnabled
 }
 
 // ShowDesktopIntegration reports whether the desktop client is shown in Konto and Hilfe.

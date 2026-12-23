@@ -32,7 +32,7 @@ Topbar/Header nutzen eine ruhige Akzentfläche statt rein weißem Chrome. Die Si
 | **Amber** | Warmer Warn-/Goldton als Akzent |
 | **Emerald** | Grüne Akzentvariante |
 
-Die Presets gelten konsistent in Web-UI, Browser-Extension und Desktop-App.
+Die Presets gelten konsistent in Web-UI und Desktop-App.
 
 ---
 
@@ -97,11 +97,11 @@ Implementierung: [`web/static/styles.css`](../../web/static/styles.css), [`web/s
 
 ## 6. Icons
 
-- Kanonisches Markenlogo: Schild mit geschlossenem Vorhängeschloss, als `web/static/icons/teamvault-mark.svg`; Web-Favicon `icons/icon.svg`, Desktop und Extension verwenden dasselbe Motiv. Beide Enden des Bügels schließen bündig am Schlosskörper ab.
-- Abgeleitete Dateien bei einer Logo-Änderung gemeinsam erneuern: PWA-PNGs und `apple-touch-icon` in `web/static/icons/`, `clients/extension/icons/`, `clients/desktop/build/appicon.png`, `clients/desktop/build/windows/icon.ico`, `clients/desktop/backend/assets/tray.{png,ico}`, `clients/desktop/frontend/teamvault-mark.svg`. Danach die Screenshots neu aufnehmen.
+- Kanonisches Markenlogo: Schild mit geschlossenem Vorhängeschloss, als `web/static/icons/teamvault-mark.svg`; Web-Favicon `icons/icon.svg`, Desktop verwendet dasselbe Motiv. Beide Enden des Bügels schließen bündig am Schlosskörper ab.
+- Abgeleitete Dateien bei einer Logo-Änderung gemeinsam erneuern: PWA-PNGs und `apple-touch-icon` in `web/static/icons/`, `clients/desktop/build/appicon.png`, `clients/desktop/build/windows/icon.ico`, `clients/desktop/backend/assets/tray.{png,ico}`, `clients/desktop/frontend/teamvault-mark.svg`. Danach die Screenshots neu aufnehmen.
 - Stroke-SVGs inline in `js/core.js` (`ICO` / `icon()`), `currentColor`, ~1–1.2 rem  
 - Theme: Sonne (Hellmodus) / Mond (Dunkelmodus) als `btn-icon`  
 - Sidebar: Key, Plus, Upload, User, Users/Group, Network, Mail, Shield, Lock, Building, Clipboard  
-- Aktionen: Copy, Share, Trash, Download, Unlock, Logout, Open, Eye, Edit, Save; Web-UI, Desktop und Extension verwenden lokale Inline-SVGs mit Text-/ARIA-Labels für Secret-Aktionen.
+- Aktionen: Copy, Share, Trash, Download, Unlock, Logout, Open, Eye, Edit, Save; Web-UI und Desktop verwenden lokale Inline-SVGs mit Text-/ARIA-Labels für Secret-Aktionen.
 
 Keine Kategorien neben Ordnern/Tags — Ordner = Struktur, Tags = Labels (bewusst schlank).

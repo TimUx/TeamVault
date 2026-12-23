@@ -135,8 +135,6 @@ function setupAdmin(ui) {
       }
       const cliInt = n.querySelector("#admin_cli_integration");
       if (cliInt) cliInt.checked = !!pol.cli_integration_enabled;
-      const browserInt = n.querySelector("#admin_browser_integration");
-      if (browserInt) browserInt.checked = !!pol.browser_integration_enabled;
       const desktopInt = n.querySelector("#admin_desktop_integration");
       if (desktopInt) desktopInt.checked = !!pol.desktop_integration_enabled;
       const keys = await api("/api/admin/api-keys");
@@ -541,7 +539,7 @@ function setupAdmin(ui) {
     n.querySelector("#pol_minver").dataset.max = release;
     n.querySelector("#pol_minver").value = min && min !== "server" ? min : release;
     n.querySelector("#pol_minver_hint").textContent = release
-      ? `Server: ${release}. Gesperrte Clients können sich nicht mehr anmelden und zeigen den Download der neuen Version. Clients bis 1.5.41 melden keine Version und gelten immer als veraltet. Vorher prüfen, ob die neue Extension im Store verfügbar ist.`
+      ? `Server: ${release}. Gesperrte Clients können sich nicht mehr anmelden und zeigen den Download der neuen Version. Clients bis 1.5.41 melden keine Version und gelten immer als veraltet.`
       : "Dieser Server ist ein Entwicklungs-Build ohne Versionsnummer. Die Sperre wirkt erst mit einem Release.";
   }
   n.querySelector("#pol_minver_mode").onchange = syncMinVersion;
@@ -620,7 +618,6 @@ function setupAdmin(ui) {
         body: JSON.stringify({
           ...pol,
           cli_integration_enabled: n.querySelector("#admin_cli_integration").checked,
-          browser_integration_enabled: n.querySelector("#admin_browser_integration").checked,
           desktop_integration_enabled: n.querySelector("#admin_desktop_integration").checked,
         }),
       });

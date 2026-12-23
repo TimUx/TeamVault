@@ -234,7 +234,6 @@ func (a *API) Handler() http.Handler {
 	mux.Handle("GET /app", webUI)
 	mux.Handle("GET /help", webUI)
 	mux.Handle("GET /help/cli", webUI)
-	mux.Handle("GET /help/extension", webUI)
 	mux.Handle("GET /help/desktop", webUI)
 	mux.Handle("GET /help/vault", webUI)
 	mux.Handle("GET /help/account", webUI)
@@ -283,10 +282,6 @@ func (a *API) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
-}
-
-func userNeedsTOTPSetup(sess session.Session, u *store.UserRecord) bool {
-	return sess.NeedsTOTPSetup && u != nil && !u.TotpEnabled
 }
 
 func isAPIKeySession(sess session.Session) bool {
@@ -846,7 +841,6 @@ func (a *API) loginResponse(r *http.Request, sess session.Session, user *store.U
 func (a *API) startSession(w http.ResponseWriter, r *http.Request, user *store.UserRecord, tenant *store.Tenant, remember bool, method string) session.Session {
 	next := session.Session{
 		UserID: user.ID, TenantID: tenant.ID, Username: user.Username, Roles: rolesFromJSON(user.RolesJSON), Remembered: remember,
-		NeedsTOTPSetup: a.effectiveTOTPRequired(r.Context(), tenant) && !user.TotpEnabled,
 	}
 	next.FailedLogins, next.LastFailedAt = a.loginGuard.succeeded(guardKey(tenant.ID, user.Username), a.clientIP(r), user)
 	if method == "" {
@@ -1548,7 +1542,7 @@ func (a *API) sessionFrom(r *http.Request) (session.Session, bool) {
 			a.Sessions.Delete(sess.ID)
 		}
 	}
-	// CLI / Extension machine auth: Bearer tvk_… (hashed in sealed config).
+	// Machine auth: Bearer tvk_… (hashed in sealed config).
 	auth := r.Header.Get("Authorization")
 	if strings.HasPrefix(auth, "Bearer ") {
 		token := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))

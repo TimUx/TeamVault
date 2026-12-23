@@ -20,7 +20,6 @@ export TEAMVAULT_MASTER_UNLOCK_KEY_FILE="$SECRETS/unlock"
 export GOFLAGS="-mod=mod"
 
 echo "Packing client artifacts for screenshots…"
-go run ./cmd/pack-extension
 bash ./scripts/build-tvcli.sh
 # Desktop-App (Wails) benötigt WebKitGTK/WebView2 nativ und wird hier nicht
 # gebaut; Platzhalter-Artefakte reichen aus, damit die Download-Karten in den

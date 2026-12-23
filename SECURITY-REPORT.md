@@ -90,7 +90,7 @@ The findings above and below are kept as assessed in September. These later chan
 |-------|--------|-----------------|
 | CAP-ACL, PENT-01 | Every recipient of a shared secret now holds at least `write`; `read` is stored and treated as `write` | Intended behaviour. A read-only share no longer exists, so any recipient can alter a shared secret |
 | PENT-01 | Rotation requires the owner envelope only while the owner is active. If the owner is disabled or deleted, recipients gain `share` and admins holding an envelope gain `admin` | Shared secrets outlive their creator; a remaining recipient can then re-share without the owner |
-| INFO-02 | Client idle lock defaults to 5 minutes (was 15) in web, extension and desktop; the server session idle limit follows the policy but never drops below 15 minutes | Shorter exposure of unlocked vaults. Existing installations keep their stored value |
+| INFO-02 | Client idle lock defaults to 5 minutes (was 15) in web and desktop; the server session idle limit follows the policy but never drops below 15 minutes | Shorter exposure of unlocked vaults. Existing installations keep their stored value |
 | Local data | Offline copies are deleted once the retention period passes without a sync; on Windows the desktop file and remembered login are DPAPI-bound | Shorter exposure of stale copies; enforced by the client only |
 | Clipboard, printing | Copied values are cleared after 12 seconds by default; printing is blocked | Enforced by the client only; limits per client in `docs/security-architecture.md` §10.4 |
 

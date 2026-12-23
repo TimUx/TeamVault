@@ -73,8 +73,8 @@ func TestMinimumClientVersion(t *testing.T) {
 
 	e.setMin("", map[string]any{"min_client_version": "v1.5.42"})
 	for client, want := range map[string]int{
-		"": 426, "desktop/1.5.41": 426, "desktop/dev": 426, "extension/0.10.0": 426, "garbage": 426,
-		"desktop/1.5.42": 200, "cli/v1.5.42": 200, "web/v1.5.43": 200, "extension/2.0.0": 200,
+		"": 426, "desktop/1.5.41": 426, "desktop/dev": 426, "cli/0.10.0": 426, "garbage": 426,
+		"desktop/1.5.42": 200, "cli/v1.5.42": 200, "web/v1.5.43": 200, "cli/2.0.0": 200,
 	} {
 		expect(client, want)
 	}

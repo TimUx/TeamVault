@@ -566,16 +566,12 @@ function cliIntegrationEnabled() {
   return vault.policy?.cli_integration_enabled === true;
 }
 
-function browserIntegrationEnabled() {
-  return vault.policy?.browser_integration_enabled === true;
-}
-
 function desktopIntegrationEnabled() {
   return vault.policy?.desktop_integration_enabled === true;
 }
 
 function anyClientIntegrationEnabled() {
-  return cliIntegrationEnabled() || browserIntegrationEnabled() || desktopIntegrationEnabled();
+  return cliIntegrationEnabled() || desktopIntegrationEnabled();
 }
 
 function formatOfflineSessionInfo(snapshot) {

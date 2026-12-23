@@ -217,6 +217,21 @@ function showOutdated(minVersion) {
   reload.focus();
 }
 
+/** Covers the page once 2FA became mandatory while the person was signed in. */
+function showTotpRequired() {
+  if (document.getElementById("tvTotpRequired")) return;
+  const cover = el(`<div id="tvTotpRequired" class="outdated-cover" role="alertdialog" aria-modal="true" aria-labelledby="tvTotpTitle">
+    <div class="panel"><h1 id="tvTotpTitle">2FA ist jetzt Pflicht</h1>
+    <p>Ihre Organisation verlangt ab sofort eine Zwei-Faktor-Anmeldung. Bitte richten Sie sie jetzt mit einer Authenticator-App ein, danach geht es normal weiter.</p>
+    <p class="hint">Nicht gespeicherte Eingaben gehen dabei verloren. Ihr Master-Passwort und Ihre Einträge bleiben unverändert.</p>
+    <div class="row"><button class="btn-accent" type="button">2FA einrichten</button></div></div></div>`);
+  const go = cover.querySelector("button");
+  go.onclick = () => tvGo("/onboard-2fa");
+  document.body.appendChild(cover);
+  for (const other of document.body.children) if (other !== cover) other.inert = true;
+  go.focus();
+}
+
 async function api(path, opts = {}) {
   const { headers: extraHeaders, ...rest } = opts;
   let res;
@@ -233,6 +248,7 @@ async function api(path, opts = {}) {
   // Answers of a proxy in front of a stopped server carry no JSON error.
   if ([502, 503, 504].includes(res.status) && !data.error) throw unreachableError();
   if (data.code === "client_outdated") showOutdated(data.min_client_version);
+  if (data.code === "totp_setup_required") showTotpRequired();
   if (!res.ok) {
     const expired = res.status === 401 && data.error === "not authenticated";
     const err = new Error(expired ? "Ihre Anmeldung ist abgelaufen. Bitte neu anmelden." : data.error || res.statusText);

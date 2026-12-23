@@ -17,7 +17,7 @@ Secrets und Titel werden nur im Browser entschlüsselt — Server und Storage se
 | **Firmen-Policies** | Plattformweit für alle Mandanten: Zwischenablage leeren, Sperre bei Inaktivität/Minimieren/Standby/Arbeitsplatzsperre, Löschfrist für Offline-Daten, Drucksperre |
 | **Offline** | Verschlüsselte Kopie zum Lesen ohne Netz in Web-App und Desktop; Web-UI als App installierbar (PWA: Windows, Linux, macOS, Android, iOS) |
 | **Admin** | User/Gruppen, Firmen-CA, LDAP, SSO, SMTP, Krypto/Policy, Audit, API-Keys (`read`/`vault`/`admin`), Tenants, Storage-Migration, Instanz-Backup/Restore |
-| **Clients** | Web-UI, CLI (`tvcli`), Browser-Extension (Chrome/Edge/Firefox; Ausfüllen/Kopieren mit Origin-Match; Sichtbarkeit per Policy), Desktop-App (Linux/Windows, reine Vault-Funktionen, Offline-Cache, Tray, Autostart) |
+| **Clients** | Web-UI, CLI (`tvcli`), Desktop-App (Linux/Windows, reine Vault-Funktionen, Offline-Cache, Tray, Autostart) |
 
 ![Vault mit Sidebar und Secrets](docs/images/vault-secrets.png)
 
@@ -38,13 +38,11 @@ Details: [`.cursor/rules/security-principles.mdc`](.cursor/rules/security-princi
 | [**User Guide**](docs/user-guide.md) | Alltag: Login, Onboarding, Vault, Sharing, Import/Export, Hilfe (`/help`, `/help/vault`) |
 | [**CLI Guide**](docs/cli-guide.md) | tvcli installieren & nutzen (auch in der App: `/help/cli`) |
 | [**Desktop Guide**](docs/desktop-guide.md) | Native Desktop-App (Linux/Windows): Installation ohne Adminrechte, Offline-Vault, Tray, Autostart |
-| [**Extension Guide**](docs/extension-guide.md) | Browser-Extension (auch: `/help/extension`) |
-| [Extension Store-Vorbereitung](docs/extension-store/) | Chrome Web Store / Firefox AMO: Listing, Privacy Policy, Permissions, Store-Readiness |
 | [**Admin Guide**](docs/admin-guide.md) | Betrieb: Setup, LDAP/SMTP, Escrow, Proxy/TLS, Instanz-Backup, CI |
 | [**Technische Sicherheitsdokumentation**](docs/security-architecture.md) | IT-Security: Kryptografie, Schlüssel, Anmeldung, Zertifikate, Online-/Offline-Speicherung, Betriebsanforderungen und Grenzen |
 | [**Roadmap**](docs/planning/roadmap-phase9plus.md) | Weitere Ausbaupfade (Hardening, UX, Perf, Features) |
 | [**Vergleich Password Manager**](docs/planning/competitive-comparison.md) | TeamVault vs. Bitwarden, Vaultwarden, Passbolt, … |
-| [Clients](clients/README.md) | CLI-Binaries & Extension |
+| [Clients](clients/README.md) | CLI-Binaries & Desktop-App |
 | [OpenAPI](docs/openapi.yaml) | REST-API (`GET /openapi.yaml` am Server) |
 | [Planung](docs/planning/) | Architektur, Crypto, Entscheidungen |
 
@@ -62,7 +60,7 @@ Die laufende Version liefert `GET /api/version` bzw. `teamvault -version` (Build
 | Web-UI | Vanilla JS eingebettet (`web/static`) |
 | Client-Crypto | `web/static/cryptocore.js` / `internal/cryptocore` (Argon2id, NaCl) |
 | Storage | SQLite (Default) oder JSON-File |
-| Clients | `tvcli` (standalone Win/Linux), Browser-Extension, Desktop-App (Wails, Win/Linux) |
+| Clients | `tvcli` (standalone Win/Linux), Desktop-App (Wails, Win/Linux) |
 
 ## Schnellstart
 
@@ -118,7 +116,7 @@ cp .env.example .env
 mkdir -p secrets
 openssl rand -out secrets/teamvault_unlock 48
 docker compose pull && docker compose up -d
-# Image: ghcr.io/timux/teamvault:latest  (Prod: :1.5.18 in .env pinnen)
+# Image: ghcr.io/timux/teamvault:latest  (Prod: :1.6.5 in .env pinnen)
 # → http://127.0.0.1:8080/setup
 
 # Nur bei Bedarf lokal bauen:
@@ -127,55 +125,13 @@ docker compose pull && docker compose up -d
 
 Dateien: `Dockerfile`, `docker-compose.yml`, `docker-compose.build.yml`, `.env.example`, `.dockerignore`. Persistenz: Volume `teamvault_data`.
 
-## CLI & Extension
+## CLI
 
 ```powershell
 .\scripts\build-tvcli.ps1
 # → dist/tvcli-windows-amd64.exe, dist/tvcli-linux-amd64, …
 .\dist\tvcli-windows-amd64.exe -base http://127.0.0.1:8080 login -tenant demo -user admin
 ```
-
-Extension: Ordner `clients/extension` in Chrome/Edge (Entwicklermodus) laden — siehe [clients/README.md](clients/README.md).
-
-## Browser Extension
-
-Die Browser-Extension (Chrome, Edge, Firefox) ist ein reiner Client für
-Ihren **eigenen** TeamVault-Server. Es gibt keinen zentralen,
-TeamVault-betriebenen Cloud-Dienst — jede Installation läuft unter der
-vom Kunden gewählten Adresse.
-
-> The TeamVault browser extension connects to the TeamVault server
-> configured by the user. TeamVault is self-hosted and can be operated
-> under any customer-controlled URL.
-
-- **Self-Hosted Server:** Server-URL wird im Popup selbst konfiguriert —
-  `https://vault.company.de`, `https://passwords.example`, interne
-  DNS-Namen, private IPs, `http://127.0.0.1:8080` (lokaler
-  Entwicklungs-Default) oder beliebige weitere selbst gehostete Adresse.
-  Kein fester Produktions-Server ist im Code hinterlegt.
-- **Autofill:** Füllt Login-Formulare nur nach exaktem Origin-Match
-  (Schema, Host, Port) und prüft die aktuelle Navigation unmittelbar vor
-  dem Ausfüll-Vorgang erneut (Phishing-/Navigations-Schutz), siehe
-  [Security-Architektur](docs/extension-store/security-architecture.md).
-- **TOTP:** RFC-6238-konforme 6-stellige Codes, lokal aus dem
-  entschlüsselten Vault-Eintrag berechnet.
-- **Security:** Zero-Knowledge (Master-Passwort/private Key verlassen nie
-  das Gerät), keine externen CDNs, keine Analytics/Tracking/Telemetrie.
-- **Installation — Store:** Chrome Web Store / Firefox AMO (sobald
-  veröffentlicht) — Store übernimmt Signierung und Auto-Update.
-  Jedes Release liefert fertige Upload-Pakete
-  (`teamvault-extension-chrome-<version>.zip`,
-  `teamvault-extension-firefox-<version>.zip`) sowie
-  `teamvault-extension-store-assets-<version>.zip` mit automatisch
-  erzeugten Store-Screenshots und Listing-Texten
-  (`scripts/pack-extension-stores.mjs`,
-  `scripts/capture-extension-screenshots.mjs`).
-  Store-Vorbereitung: [docs/extension-store/](docs/extension-store/)
-  (Listing-Texte, Privacy Policy, Permission-Begründung, Store-Readiness).
-- **Installation — Enterprise/Self-Hosted:** weiterhin über
-  `scripts/pack-extension.mjs` / `cmd/pack-extension` als CRX/XPI/ZIP +
-  Update-Manifest + Chrome/Firefox-Policy-Vorlagen, siehe
-  [Extension Guide](docs/extension-guide.md).
 
 ## Desktop-App (Linux/Windows)
 
@@ -196,11 +152,11 @@ Workflow [`.github/workflows/docker.yml`](.github/workflows/docker.yml): Unit-Te
 | Trigger | Tags (Auszug) |
 |---------|----------------|
 | `main` | `latest`, `main`, `sha-…` |
-| `v1.5.18` | `1.5.18`, `1.5` |
+| `v1.6.5` | `1.6.5`, `1.6` |
 
 ```bash
 docker pull ghcr.io/timux/teamvault:latest
-docker pull ghcr.io/timux/teamvault:1.5.18
+docker pull ghcr.io/timux/teamvault:1.6.5
 ```
 
 Compose nutzt diese Images standardmäßig (`TEAMVAULT_IMAGE` in `.env`).
@@ -220,7 +176,7 @@ Vorlage: [`.env.example`](.env.example). Der Key entsperrt nur die **verschlüss
 
 ## Überblick
 
-TeamVault umfasst Setup-Wizard, Zero-Knowledge-Vault, Sharing mit Envelope-Rotation, Import/Export und verschlüsselte Sicherung, Admin (User/LDAP/SMTP/Policy/Escrow/API-Keys/Instanz-Backup), Passkeys (nur Login), OpenAPI, CLI und Browser-Extension.
+TeamVault umfasst Setup-Wizard, Zero-Knowledge-Vault, Sharing mit Envelope-Rotation, Import/Export und verschlüsselte Sicherung, Admin (User/LDAP/SMTP/Policy/Escrow/API-Keys/Instanz-Backup), Passkeys (nur Login), OpenAPI, CLI und Desktop-App.
 
 Betriebs-Checkliste: [`SECURITY-REVIEW-CHECKLIST.md`](SECURITY-REVIEW-CHECKLIST.md) · Installation: [`docs/install-guide.md`](docs/install-guide.md)
 

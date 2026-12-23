@@ -22,3 +22,11 @@ func TestFormatErrorKeepsTextAndCode(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusErrorKeepsSetupInstructions(t *testing.T) {
+	const msg = "2FA ist jetzt Pflicht. Bitte zuerst im Browser 2FA einrichten."
+	err := statusError("/api/secrets", http.StatusForbidden, []byte(`{"error":"`+msg+`","code":"totp_setup_required"}`))
+	if err.Error() != msg {
+		t.Fatal(err)
+	}
+}

@@ -181,57 +181,10 @@ jobs:
           name: teamvault-desktop-windows-amd64
           path: dist/teamvault-desktop-*
 
-  extension-stores:
-    name: extension store packages (Chrome + Firefox)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22"
-
-      - name: Install Playwright (Chromium)
-        run: |
-          set -euo pipefail
-          npm install --prefix scripts --no-audit --no-fund
-          npx --prefix scripts playwright install --with-deps chromium
-
-      - name: Capture store screenshots (synthetic demo data only)
-        run: node scripts/capture-extension-screenshots.mjs
-
-      - name: Build Chrome + Firefox store packages
-        run: |
-          set -euo pipefail
-          ver="$(node -p 'require("./clients/extension/manifest.json").version')"
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            ver="${GITHUB_REF_NAME#v}"
-          fi
-          node scripts/pack-extension-stores.mjs \
-            --version "${ver}" \
-            --screenshots dist/extension-store-screenshots
-
-      - name: Verify Firefox package with web-ext lint
-        run: |
-          set -euo pipefail
-          ver="${GITHUB_REF_NAME#v}"
-          if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
-            ver="$(node -p 'require("./clients/extension/manifest.json").version')"
-          fi
-          npx --yes web-ext@8 lint --source-dir "dist/teamvault-extension-firefox-${ver}.zip" --no-config-discovery
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: teamvault-extension-stores
-          path: dist/teamvault-extension-*.zip
-
   publish:
     name: Publish release assets
     if: github.event_name == 'release' && startsWith(github.ref, 'refs/tags/')
-    needs: [server, tvcli, desktop-linux, desktop-windows, extension-stores]
+    needs: [server, tvcli, desktop-linux, desktop-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -328,48 +281,6 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
 
-      - name: Extension signing key
-        id: extkey
-        env:
-          KEY: ${{ secrets.TV_EXTENSION_SIGNING_KEY }}
-        run: |
-          set -euo pipefail
-          pem="${RUNNER_TEMP}/tv_extension.pem"
-          : > "$pem"
-          has_key=false
-
-          if [ -z "${KEY}" ]; then
-            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-              echo "::error::Set repository secret TV_EXTENSION_SIGNING_KEY (PKCS#8 PEM) for release image builds. Never commit the private key."
-              exit 1
-            fi
-            echo "::warning::TV_EXTENSION_SIGNING_KEY not set — building image with ephemeral extension key (CRX ID will not match committed manifest)."
-          else
-            if echo "${KEY}" | base64 -d 2>/dev/null | openssl pkey -noout 2>/dev/null; then
-              echo "${KEY}" | base64 -d > "$pem"
-            else
-              printf '%s' "${KEY}" | tr -d '\r' | sed 's/\\n/\n/g' > "$pem"
-            fi
-
-            if [ -s "$pem" ] && [ "$(tail -c1 "$pem" | wc -l)" -eq 0 ]; then
-              printf '\n' >> "$pem"
-            fi
-
-            if grep -q 'BEGIN .*PRIVATE KEY' "$pem" && openssl pkey -in "$pem" -noout 2>/dev/null; then
-              has_key=true
-            else
-              : > "$pem"
-              if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-                echo "::error::TV_EXTENSION_SIGNING_KEY is not a valid PKCS#8/PEM private key (openssl pkey failed). Fix the secret and re-run."
-                exit 1
-              fi
-              echo "::warning::TV_EXTENSION_SIGNING_KEY is set but not a valid PEM — building with ephemeral extension key. Update the secret to a PKCS#8 private key matching clients/extension/[...]"
-            fi
-          fi
-
-          echo "has_key=${has_key}" >> "$GITHUB_OUTPUT"
-          echo "pem_path=${pem}" >> "$GITHUB_OUTPUT"
-
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -391,8 +302,5 @@ jobs:
           build-args: |
             VERSION=${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'dev' }}
             COMMIT=${{ github.sha }}
-            REQUIRE_EXTENSION_KEY=${{ steps.extkey.outputs.has_key == 'true' && '1' || '0' }}
-          secret-files: |
-            tv_extension_pem=${{ steps.extkey.outputs.pem_path }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

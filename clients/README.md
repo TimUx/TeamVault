@@ -1,21 +1,20 @@
 # TeamVault Clients
 
-**Endnutzer-Anleitungen:** [CLI](../docs/cli-guide.md) · [Extension](../docs/extension-guide.md) · [Desktop](../docs/desktop-guide.md) · [User Guide](../docs/user-guide.md)  
+**Endnutzer-Anleitungen:** [CLI](../docs/cli-guide.md) · [Desktop](../docs/desktop-guide.md) · [User Guide](../docs/user-guide.md)  
 **Server-Installation:** [Installationsanleitung](../docs/install-guide.md)  
-Auf der laufenden Instanz: **`/help`**, **`/help/cli`**, **`/help/extension`**, **`/help/desktop`**.
+Auf der laufenden Instanz: **`/help`**, **`/help/cli`**, **`/help/desktop`**.
 
 ## Crypto (geteilt)
 
 | Client | Modul |
 |--------|--------|
 | WebUI | `web/static/cryptocore.js` |
-| Extension | `clients/extension/cryptocore.js` (= Kopie von `clients/js/cryptocore.js`) |
 | CLI | `internal/cryptocore` (Go, Phase 2) |
 | Desktop | `internal/cryptocore` (Go, direkt referenziert via nested Go-Modul, kein JS-Crypto) |
 
-Keine eigene Kryptologik in Extension/CLI/Desktop — nur die Phase-2-Primitive.
+Keine eigene Kryptologik in CLI/Desktop — nur die Phase-2-Primitive.
 
-Bei Änderungen an der JS-Crypto: `web/static/cryptocore.js` ist die Quelle; nach `clients/js/` und `clients/extension/` kopieren. CI prüft die SHA-256-Gleichheit der drei Dateien.
+Bei Änderungen an der JS-Crypto: `web/static/cryptocore.js` ist die Quelle; nach `clients/js/` kopieren. CI prüft die SHA-256-Gleichheit beider Dateien.
 
 ## CLI (`tvcli`)
 
@@ -75,42 +74,6 @@ Eigenes, nested Go-Modul (`clients/desktop/go.mod`, `replace … => ../..`), ref
 
 CI (Tag `v*`): `.github/workflows/release.yml`, Jobs `desktop-linux` / `desktop-windows` bauen und veröffentlichen die Artefakte am GitHub-Release.
 
-## Extension (MV3)
-
-### Chrome / Edge
-
-1. Extensions → Entwicklermodus → „Entpackt laden“
-2. Ordner `clients/extension` wählen
-3. Server-URL setzen, Login, Master-Passwort → Secrets listen / Passwort kopieren / **Ausfüllen**
-4. Filter **Alle / Privat / Geteilt**; Badge zeigt Sichtbarkeit. **Ausfüllen** und **Kopieren** laufen über Icon+Text-Buttons: ohne URL immer; mit URL nur bei **exakter Origin-Match** (Schema+Host+Port — Phishing-Schutz)
-
-`host_permissions` decken localhost ab. Für HTTPS-Server: optional_host_permissions (`https://*/*`) über die Extension-Details freigeben (oder beim ersten Zugriff erlauben).
-
-### Firefox
-
-1. `about:debugging` → This Firefox → „Load Temporary Add-on…“
-2. `clients/extension/manifest.json` wählen
-3. Gleicher Popup-Flow wie Chrome
-
-Firefox nutzt `browser_specific_settings.gecko` und die `browser`-API (Polyfill in `popup.js` / `content.js`: `const api = typeof browser !== "undefined" ? browser : chrome`). Das Manifest nennt `background.service_worker` (Chrome/Edge) und `background.scripts` (Firefox); beide laden `background.js`. Die Berechtigung `offscreen` kennt nur Chrome/Edge, Firefox ignoriert sie.
-
-Session-Cookies gelten für die Server-Origin (host_permissions / optional hosts).
-
-### CRX-Signatur (Maintainer)
-
-Der Chrome/Edge-Signing-Key liegt **nicht** im Repo. Er bestimmt die stabile Extension-ID.
-
-| Umgebung | Quelle |
-|----------|--------|
-| Lokal | gitignored `clients/extension/teamvault.pem` (legt `go run ./cmd/pack-extension` bei Bedarf an) |
-| CI / Image-Push | GitHub Actions Secret **`TV_EXTENSION_SIGNING_KEY`** (vollständiges PKCS#8-PEM) |
-
-`manifest.json` `"key"` ist der **öffentliche** Schlüssel und darf versioniert werden; er muss zum privaten Key passen.
-
-Release-Images (`main`, Tags) **scheitern ohne Secret** — es wird kein offizielles CRX mit Wegwerf-ID gebaut. PRs und Docs-Screenshots dürfen einen ephemeren Key erzeugen.
-
-Secret setzen (PEM nie in Tickets/Chat): GitHub → Settings → Secrets and variables → Actions → `TV_EXTENSION_SIGNING_KEY`. Lokal dieselbe Datei behalten und im Firmen-Secret-Store sichern. Rotation: neuen Key erzeugen, Secret ersetzen, öffentlichen `key` im Manifest committen (neue Extension-ID → Policy-Rollout anpassen).
-
 ## Shamir Escrow
 
 ```powershell
@@ -120,12 +83,3 @@ go run ./cmd/tvcli escrow-combine share1.hex share2.hex share3.hex
 ```
 
 Browser: Admin-UI „Escrow-Keypair + Shares“ (vendored `secrets.js-grempe`).
-
-## Extension Autofill
-
-Nach Unlock listet das Popup Secrets; Einträge mit passender URL-Host zur aktiven Tab-Domain stehen oben.
-
-- **Ausfüllen** — Username/Passwort (und TOTP-Feld, falls erkannt) im aktiven Tab via Content-Script; Keys bleiben nur im Popup.
-- **Kopieren** — Passwort in die Zwischenablage; ebenfalls nur bei Origin-Match (wie Ausfüllen). Nach der Policy-Frist (Standard 12 s) wird die Zwischenablage geleert, auch bei geschlossenem Popup.
-- Origin-Match: `scheme://host:port` der Secret-URL vs. Tab-Origin (kein Subdomain-Fallback über Port/Schema hinweg).
-- Form-Heuristik in `content.js`: username/email, password, otp/totp/mfa; React-freundliches Value-Setzen.

@@ -21,7 +21,7 @@ const (
 
 var accountStepErrors = map[string]string{
 	stepPassword: "Bitte zuerst im Browser ein eigenes Login-Passwort festlegen.",
-	stepTOTP:     "totp setup required",
+	stepTOTP:     "2FA ist jetzt Pflicht. Bitte zuerst im Browser 2FA einrichten.",
 	stepPasskey:  "Bitte zuerst im Browser einen Passkey einrichten.",
 }
 
@@ -44,7 +44,7 @@ func (a *API) pendingAccountStep(ctx context.Context, sess session.Session, u *s
 	// API keys wait as well, or a password reset by an admin would not stop them.
 	case u.MustChangePassword && (sess.NeedsPasswordChange || isAPIKeySession(sess)):
 		return stepPassword
-	case userNeedsTOTPSetup(sess, u):
+	case a.needsTOTPSetup(ctx, sess, u):
 		return stepTOTP
 	case a.needsPasskeySetup(ctx, sess, u):
 		return stepPasskey
@@ -54,8 +54,19 @@ func (a *API) pendingAccountStep(ctx context.Context, sess session.Session, u *s
 
 func (a *API) addPendingSteps(ctx context.Context, out map[string]any, sess session.Session, u *store.UserRecord) {
 	out["needs_password_change"] = sess.NeedsPasswordChange && u.MustChangePassword
-	out["needs_totp_setup"] = userNeedsTOTPSetup(sess, u)
+	out["needs_totp_setup"] = a.needsTOTPSetup(ctx, sess, u)
 	out["needs_passkey_setup"] = a.needsPasskeySetup(ctx, sess, u)
+}
+
+// needsTOTPSetup asks the current policy, not the one at login, so that a new
+// 2FA requirement also reaches sessions that are remembered for months. API
+// keys have no second factor.
+func (a *API) needsTOTPSetup(ctx context.Context, sess session.Session, u *store.UserRecord) bool {
+	if isAPIKeySession(sess) || u.TotpEnabled {
+		return false
+	}
+	tenant, err := a.App.Vault.GetTenant(ctx, u.TenantID)
+	return err != nil || a.effectiveTOTPRequired(ctx, tenant) // unknown policy: stay closed
 }
 
 func (a *API) needsPasskeySetup(ctx context.Context, sess session.Session, u *store.UserRecord) bool {
