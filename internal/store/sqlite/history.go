@@ -330,7 +330,7 @@ func (s *Store) ListUserKeyEnvelopes(ctx context.Context, tenant store.TenantID,
 	return userEnvelopes(ctx, s.db, tenant, user)
 }
 
-func (s *Store) ReplaceUserKeys(ctx context.Context, u store.UserRecord, envelopes, keep []store.KeyEnvelope, audit *store.AuditEvent) error {
+func (s *Store) ReplaceUserKeys(ctx context.Context, before, u store.UserRecord, envelopes, keep []store.KeyEnvelope, audit *store.AuditEvent) error {
 	if err := requireTenant(u.TenantID); err != nil {
 		return err
 	}
@@ -357,7 +357,7 @@ WHERE tenant_id = ? AND secret_id = ? AND user_id = ? AND key_version = ?`,
 			return err
 		}
 	}
-	if err := upsertUser(ctx, tx, u); err != nil {
+	if err := (&Store{db: s.db, q: tx}).mergeUser(ctx, before, u); err != nil {
 		return err
 	}
 	if err := insertAuditTx(ctx, tx, audit); err != nil {

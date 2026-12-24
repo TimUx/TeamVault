@@ -116,7 +116,7 @@ func deleteStatus(t *testing.T, url string, jar *cookieJar) int {
 
 func putJSONCookieStatus(t *testing.T, url string, body any, jar *cookieJar) (int, map[string]any) {
 	t.Helper()
-	b, _ := json.Marshal(body)
+	b, _ := json.Marshal(withRevision(t, url, body, jar))
 	req, _ := http.NewRequest(http.MethodPut, url, bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
 	setTestOrigin(req)

@@ -88,6 +88,7 @@ func (a *API) requirePerson(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (a *API) saveRecovery(r *http.Request, u *store.UserRecord, q *recoveryRequest) error {
+	before := *u
 	u.RecoveryRequestJSON = ""
 	if q != nil {
 		raw, err := json.Marshal(q)
@@ -96,7 +97,7 @@ func (a *API) saveRecovery(r *http.Request, u *store.UserRecord, q *recoveryRequ
 		}
 		u.RecoveryRequestJSON = string(raw)
 	}
-	return a.App.Vault.UpsertUser(r.Context(), *u)
+	return a.App.Vault.UpdateUser(r.Context(), before, *u)
 }
 
 func (a *API) handleRecoveryStatus(w http.ResponseWriter, r *http.Request) {

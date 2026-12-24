@@ -77,13 +77,6 @@ func (a *API) bundle() instcfg.Bundle {
 	return instcfg.Load(a.App.Config)
 }
 
-func (a *API) saveBundle(b instcfg.Bundle) error {
-	a.configMu.Lock()
-	defer a.configMu.Unlock()
-	b.Policy = instcfg.Load(a.App.Config).Policy
-	return instcfg.Save(a.App.Config, a.App.ConfigStore, b)
-}
-
 func (a *API) savePolicy(p instcfg.Policy) (instcfg.Policy, error) {
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
@@ -174,18 +167,18 @@ func (a *API) handlePutLDAP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) putGlobalLDAP(w http.ResponseWriter, r *http.Request, sess session.Session, cfg ldapauth.Config) {
-	b := a.bundle()
-	if !keepBindPassword(w, &cfg, b.LDAP) {
-		return
-	}
-	cfg.CACertPEM = ""
-	if err := ldapauth.ValidateTLS(cfg); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	b.LDAP = cfg
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+		if !keepBindPassword(w, &cfg, b.LDAP) {
+			return false
+		}
+		cfg.CACertPEM = ""
+		if err := ldapauth.ValidateTLS(cfg); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return false
+		}
+		b.LDAP = cfg
+		return true
+	}) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{
@@ -198,47 +191,47 @@ func (a *API) putGlobalLDAP(w http.ResponseWriter, r *http.Request, sess session
 }
 
 func (a *API) putTenantLDAP(w http.ResponseWriter, r *http.Request, sess session.Session, cfg ldapauth.Config) {
-	b := a.bundle()
-	tid := string(sess.TenantID)
-	var connID string
-	var stored ldapauth.Config
-	for _, c := range b.LDAPConnections {
-		if c.TenantID == tid {
-			connID = c.ID
-			stored = c.Config
-			break
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+		tid := string(sess.TenantID)
+		var connID string
+		var stored ldapauth.Config
+		for _, c := range b.LDAPConnections {
+			if c.TenantID == tid {
+				connID = c.ID
+				stored = c.Config
+				break
+			}
 		}
-	}
-	if !keepBindPassword(w, &cfg, stored) {
-		return
-	}
-	cfg.CACertPEM = ""
-	if err := ldapauth.ValidateTLS(cfg); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if connID == "" {
-		connID = newID("ldap")
-	}
-	conn := instcfg.LDAPConnection{
-		ID:       connID,
-		TenantID: tid,
-		Name:     "default",
-		Config:   cfg,
-	}
-	found := false
-	for i := range b.LDAPConnections {
-		if b.LDAPConnections[i].ID == connID {
-			b.LDAPConnections[i] = conn
-			found = true
-			break
+		if !keepBindPassword(w, &cfg, stored) {
+			return false
 		}
-	}
-	if !found {
-		b.LDAPConnections = append(b.LDAPConnections, conn)
-	}
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		cfg.CACertPEM = ""
+		if err := ldapauth.ValidateTLS(cfg); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return false
+		}
+		if connID == "" {
+			connID = newID("ldap")
+		}
+		conn := instcfg.LDAPConnection{
+			ID:       connID,
+			TenantID: tid,
+			Name:     "default",
+			Config:   cfg,
+		}
+		found := false
+		for i := range b.LDAPConnections {
+			if b.LDAPConnections[i].ID == connID {
+				b.LDAPConnections[i] = conn
+				found = true
+				break
+			}
+		}
+		if !found {
+			b.LDAPConnections = append(b.LDAPConnections, conn)
+		}
+		return true
+	}) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{
@@ -272,14 +265,15 @@ func (a *API) handlePutTrust(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	b := a.bundle()
-	b.CACertPEM = strings.TrimSpace(body.CACertPEM)
-	b.LDAP.CACertPEM = ""
-	for i := range b.LDAPConnections {
-		b.LDAPConnections[i].CACertPEM = ""
-	}
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	pem := strings.TrimSpace(body.CACertPEM)
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+		b.CACertPEM = pem
+		b.LDAP.CACertPEM = ""
+		for i := range b.LDAPConnections {
+			b.LDAPConnections[i].CACertPEM = ""
+		}
+		return true
+	}) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{
@@ -289,9 +283,9 @@ func (a *API) handlePutTrust(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ca_cert_pem": b.CACertPEM,
-		"present":     b.CACertPEM != "",
-		"cert_count":  tlsutil.CertCount(b.CACertPEM),
+		"ca_cert_pem": pem,
+		"present":     pem != "",
+		"cert_count":  tlsutil.CertCount(pem),
 	})
 }
 
@@ -401,13 +395,13 @@ func (a *API) handlePutMail(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	b := a.bundle()
-	if cfg.Password == "***" || cfg.Password == "" {
-		cfg.Password = b.Mail.Password
-	}
-	b.Mail = cfg
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+		if cfg.Password == "***" || cfg.Password == "" {
+			cfg.Password = b.Mail.Password
+		}
+		b.Mail = cfg
+		return true
+	}) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{
@@ -474,10 +468,7 @@ func (a *API) handlePutCrypto(w http.ResponseWriter, r *http.Request) {
 	if !checkSealParams(w, p) {
 		return
 	}
-	b := a.bundle()
-	b.Argon2 = p
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool { b.Argon2 = p; return true }) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{
@@ -642,9 +633,9 @@ func (a *API) setTenantStatus(w http.ResponseWriter, r *http.Request, status, ac
 		return
 	}
 	wasDisabled := t.Status == "disabled"
+	before := *t
 	t.Status = status
-	if err := a.App.Vault.PutTenant(r.Context(), *t); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.storeOK(w, a.App.Vault.UpdateTenant(r.Context(), before, *t)) {
 		return
 	}
 	// Also when enabling: a login that was under way while the tenant got disabled
@@ -868,10 +859,7 @@ func (a *API) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		expires := rec.CreatedAt.AddDate(0, 0, days)
 		rec.ExpiresAt = &expires
 	}
-	b := a.bundle()
-	b.APIKeys = append(b.APIKeys, rec)
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool { b.APIKeys = append(b.APIKeys, rec); return true }) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{
@@ -889,21 +877,16 @@ func (a *API) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleRevokeAPIKey(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := r.PathValue("id")
-	b := a.bundle()
-	found := false
-	for i := range b.APIKeys {
-		if b.APIKeys[i].ID == id {
-			b.APIKeys[i].Revoked = true
-			found = true
-			break
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+		for i := range b.APIKeys {
+			if b.APIKeys[i].ID == id {
+				b.APIKeys[i].Revoked = true
+				return true
+			}
 		}
-	}
-	if !found {
 		writeErr(w, http.StatusNotFound, "api key not found")
-		return
-	}
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		return false
+	}) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{
@@ -965,8 +948,11 @@ func (a *API) handleMigrateStorage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = dst.Close()
+	a.configMu.Lock()
 	a.App.Config.Storage = target
-	if err := a.App.ConfigStore.Save(a.App.Config); err != nil {
+	err = a.App.ConfigStore.Save(a.App.Config)
+	a.configMu.Unlock()
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "save config: "+err.Error())
 		return
 	}

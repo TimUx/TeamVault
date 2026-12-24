@@ -1,0 +1,29 @@
+package store
+
+import (
+	"fmt"
+	"reflect"
+)
+
+// Merge applies the edit from before to after to the current record. Fields
+// the edit left alone keep their current value, so changes made meanwhile
+// survive. If someone else changed one of the edited fields to something
+// different, the result is ErrConflict.
+func Merge[T Tenant | UserRecord](current, before, after T) (T, error) {
+	c, b, a := reflect.ValueOf(&current).Elem(), reflect.ValueOf(before), reflect.ValueOf(after)
+	for i := range c.NumField() {
+		name := c.Type().Field(i).Name
+		if name == "CreatedAt" || name == "UpdatedAt" {
+			continue
+		}
+		cur, old, next := c.Field(i), b.Field(i).Interface(), a.Field(i).Interface()
+		if reflect.DeepEqual(old, next) || reflect.DeepEqual(cur.Interface(), next) {
+			continue
+		}
+		if !reflect.DeepEqual(cur.Interface(), old) {
+			return current, fmt.Errorf("%s was changed meanwhile: %w", name, ErrConflict)
+		}
+		cur.Set(a.Field(i))
+	}
+	return current, nil
+}

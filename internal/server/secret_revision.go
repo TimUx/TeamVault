@@ -20,9 +20,16 @@ func secretRevision(meta *store.SecretMeta, blob *store.CiphertextBlob) string {
 }
 
 // checkBaseRevision refuses to overwrite changes the caller has not seen.
-// Clients up to 1.5.42 send no revision and keep the old behaviour.
+// Clients up to 1.5.42 send no revision and must be updated.
 func checkBaseRevision(w http.ResponseWriter, base string, meta *store.SecretMeta, blob *store.CiphertextBlob) bool {
-	if base == "" || base == secretRevision(meta, blob) {
+	if base == "" {
+		writeJSON(w, http.StatusPreconditionRequired, map[string]string{
+			"error": "Es wurde nichts gespeichert: Dieser Client nennt nicht, auf welchem Stand die Änderung beruht (base_revision). Bitte den Client aktualisieren.",
+			"code":  "base_revision_required",
+		})
+		return false
+	}
+	if base == secretRevision(meta, blob) {
 		return true
 	}
 	writeJSON(w, http.StatusConflict, map[string]string{

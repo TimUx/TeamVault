@@ -49,14 +49,24 @@ func restrictFiles(db *sql.DB) error {
 	return nil
 }
 
+// withSettings adds the settings to the DSN, because the driver applies them to
+// every connection it opens; a PRAGMA statement reaches only one of them.
+func withSettings(dsn string) string {
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	return dsn + sep + "_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+}
+
 func Open(dsn string) (*Store, error) {
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sql.Open("sqlite", withSettings(dsn))
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(4)
 	db.SetMaxIdleConns(4)
-	if _, err := db.Exec(`PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`); err != nil {
+	if err := db.Ping(); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -211,42 +221,35 @@ CREATE TABLE IF NOT EXISTS secret_group_shares (
 	if err != nil {
 		return err
 	}
-	// Best-effort upgrades from v1…v5.
-	for _, q := range []string{
-		`ALTER TABLE tenants ADD COLUMN escrow_public_key BLOB`,
-		`ALTER TABLE tenants ADD COLUMN totp_required INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE users ADD COLUMN escrow_envelope BLOB`,
-		`ALTER TABLE users ADD COLUMN totp_secret_enc BLOB`,
-		`ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0`,
-		`CREATE TABLE IF NOT EXISTS webauthn_credentials (
-  id TEXT NOT NULL, tenant_id TEXT NOT NULL, user_id TEXT NOT NULL,
-  credential_id BLOB NOT NULL, public_key BLOB NOT NULL,
-  attestation TEXT NOT NULL DEFAULT '', transport TEXT NOT NULL DEFAULT '[]',
-  sign_count INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL DEFAULT '',
-  aaguid BLOB, created_at TEXT NOT NULL,
-  PRIMARY KEY (tenant_id, id)
-)`,
-		`CREATE UNIQUE INDEX IF NOT EXISTS idx_webauthn_cred ON webauthn_credentials(tenant_id, credential_id)`,
-		`CREATE TABLE IF NOT EXISTS secret_direct_shares (
-  tenant_id TEXT NOT NULL, secret_id TEXT NOT NULL, user_id TEXT NOT NULL,
-  capability TEXT NOT NULL DEFAULT 'write',
-  PRIMARY KEY (tenant_id, secret_id, user_id)
-)`,
-		`CREATE TABLE IF NOT EXISTS secret_group_shares (
-  tenant_id TEXT NOT NULL, secret_id TEXT NOT NULL, group_id TEXT NOT NULL,
-  capability TEXT NOT NULL DEFAULT 'write',
-  PRIMARY KEY (tenant_id, secret_id, group_id)
-)`,
-		`ALTER TABLE secrets ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private'`,
-		`ALTER TABLE users ADD COLUMN kdf_params_json TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE users ADD COLUMN preferences_json TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE secret_direct_shares ADD COLUMN capability TEXT NOT NULL DEFAULT 'write'`,
-		`ALTER TABLE secret_group_shares ADD COLUMN capability TEXT NOT NULL DEFAULT 'write'`,
-	} {
-		_, _ = s.db.Exec(q)
-	}
-	if err := s.ensureOfflinePolicyColumn(); err != nil {
+	// Columns added since v1.
+	if err := s.addColumns("tenants", []column{
+		{"escrow_public_key", "BLOB"},
+		{"totp_required", "INTEGER NOT NULL DEFAULT 0"},
+		{"offline_key_requirement", "TEXT NOT NULL DEFAULT ''"},
+	}); err != nil {
 		return err
+	}
+	if err := s.addColumns("users", []column{
+		{"escrow_envelope", "BLOB"},
+		{"totp_secret_enc", "BLOB"},
+		{"totp_enabled", "INTEGER NOT NULL DEFAULT 0"},
+		{"kdf_params_json", "TEXT NOT NULL DEFAULT ''"},
+		{"preferences_json", "TEXT NOT NULL DEFAULT ''"},
+		{"must_change_password", "INTEGER NOT NULL DEFAULT 0"},
+		{"key_changed_at", "TEXT NOT NULL DEFAULT ''"},
+		{"recovery_request_json", "TEXT NOT NULL DEFAULT ''"},
+		{"escrow_envelope_key", "BLOB"},
+		{"escrow_shares_json", "TEXT NOT NULL DEFAULT ''"},
+	}); err != nil {
+		return err
+	}
+	if err := s.addColumns("secrets", []column{{"visibility", "TEXT NOT NULL DEFAULT 'private'"}}); err != nil {
+		return err
+	}
+	for _, table := range []string{"secret_direct_shares", "secret_group_shares"} {
+		if err := s.addColumns(table, []column{{"capability", "TEXT NOT NULL DEFAULT 'write'"}}); err != nil {
+			return err
+		}
 	}
 	if err := s.migrateHistory(); err != nil {
 		return err
@@ -254,11 +257,8 @@ CREATE TABLE IF NOT EXISTS secret_group_shares (
 	if err := s.migrateSSO(); err != nil {
 		return err
 	}
-	if err := s.migrateUserColumns(); err != nil {
-		return err
-	}
 	// v6: mark existing shared secrets (explicit shares or extra envelopes).
-	_, _ = s.db.Exec(`
+	if _, err := s.db.Exec(`
 UPDATE secrets SET visibility = 'shared'
 WHERE visibility = 'private' AND (
   EXISTS (
@@ -274,7 +274,9 @@ WHERE visibility = 'private' AND (
     WHERE e.tenant_id = secrets.tenant_id AND e.secret_id = secrets.id
       AND e.revoked = 0 AND e.user_id != secrets.created_by
   )
-)`)
+)`); err != nil {
+		return fmt.Errorf("migrate visibility: %w", err)
+	}
 	var n int
 	if err := s.db.QueryRow(`SELECT COUNT(1) FROM schema_migrations WHERE version = ?`, schemaVersion).Scan(&n); err != nil {
 		return err
@@ -302,54 +304,20 @@ func (s *Store) migrateSSO() error {
 	return nil
 }
 
-// migrateUserColumns adds the columns of v13 and later.
-func (s *Store) migrateUserColumns() error {
-	for _, c := range []struct{ name, def string }{
-		{"must_change_password", "INTEGER NOT NULL DEFAULT 0"},
-		{"key_changed_at", "TEXT NOT NULL DEFAULT ''"},
-		{"recovery_request_json", "TEXT NOT NULL DEFAULT ''"},
-		{"escrow_envelope_key", "BLOB"},
-		{"escrow_shares_json", "TEXT NOT NULL DEFAULT ''"},
-	} {
-		var n int
-		if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = ?`, c.name).Scan(&n); err != nil {
-			return fmt.Errorf("inspect users: %w", err)
-		}
-		if n == 0 {
-			if _, err := s.db.Exec(`ALTER TABLE users ADD COLUMN ` + c.name + ` ` + c.def); err != nil {
-				return fmt.Errorf("migrate users.%s: %w", c.name, err)
-			}
-		}
-	}
-	return nil
-}
+type column struct{ name, def string }
 
-func (s *Store) ensureOfflinePolicyColumn() error {
-	rows, err := s.db.Query(`PRAGMA table_info(tenants)`)
-	if err != nil {
-		return fmt.Errorf("inspect tenant offline policy schema: %w", err)
-	}
-	found := false
-	for rows.Next() {
-		var id, notNull, primaryKey int
-		var name, columnType string
-		var defaultValue sql.NullString
-		if err := rows.Scan(&id, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
-			_ = rows.Close()
-			return fmt.Errorf("inspect tenant offline policy schema: %w", err)
+// addColumns adds what an older database lacks.
+func (s *Store) addColumns(table string, columns []column) error {
+	for _, c := range columns {
+		var n int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, table, c.name).Scan(&n); err != nil {
+			return fmt.Errorf("inspect %s: %w", table, err)
 		}
-		found = found || name == "offline_key_requirement"
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return fmt.Errorf("inspect tenant offline policy schema: %w", err)
-	}
-	if err := rows.Close(); err != nil {
-		return fmt.Errorf("inspect tenant offline policy schema: %w", err)
-	}
-	if !found {
-		if _, err := s.db.Exec(`ALTER TABLE tenants ADD COLUMN offline_key_requirement TEXT NOT NULL DEFAULT ''`); err != nil {
-			return fmt.Errorf("migrate tenant offline policy: %w", err)
+		if n > 0 {
+			continue
+		}
+		if _, err := s.db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + c.name + ` ` + c.def); err != nil {
+			return fmt.Errorf("migrate %s.%s: %w", table, c.name, err)
 		}
 	}
 	return nil
@@ -414,7 +382,7 @@ func (s *Store) GetTenant(ctx context.Context, id store.TenantID) (*store.Tenant
 	if err := requireTenant(id); err != nil {
 		return nil, err
 	}
-	return s.scanTenant(s.db.QueryRowContext(ctx, `
+	return s.scanTenant(s.q.QueryRowContext(ctx, `
 SELECT id, name, slug, recovery_mode, escrow_allowed, totp_required, offline_key_requirement, escrow_public_key, status, created_at, updated_at
 FROM tenants WHERE id = ?`, id))
 }
@@ -459,6 +427,51 @@ func (s *Store) scanTenant(row scanner) (*store.Tenant, error) {
 	t.CreatedAt, _ = time.Parse(time.RFC3339Nano, cAt)
 	t.UpdatedAt, _ = time.Parse(time.RFC3339Nano, uAt)
 	return &t, nil
+}
+
+// atomically runs f with a store bound to one transaction. Transactions take
+// the write lock at once (see withSettings), so nothing changes between
+// reading and writing.
+func (s *Store) atomically(ctx context.Context, f func(t *Store) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := f(&Store{db: s.db, q: tx}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) UpdateTenant(ctx context.Context, before, after store.Tenant) error {
+	return s.atomically(ctx, func(t *Store) error {
+		current, err := t.GetTenant(ctx, before.ID)
+		if err != nil {
+			return err
+		}
+		merged, err := store.Merge(*current, before, after)
+		if err != nil {
+			return err
+		}
+		return t.PutTenant(ctx, merged)
+	})
+}
+
+func (s *Store) UpdateUser(ctx context.Context, before, after store.UserRecord) error {
+	return s.atomically(ctx, func(t *Store) error { return t.mergeUser(ctx, before, after) })
+}
+
+func (s *Store) mergeUser(ctx context.Context, before, after store.UserRecord) error {
+	current, err := s.GetUser(ctx, before.TenantID, before.ID)
+	if err != nil {
+		return err
+	}
+	merged, err := store.Merge(*current, before, after)
+	if err != nil {
+		return err
+	}
+	return s.UpsertUser(ctx, merged)
 }
 
 func (s *Store) UpsertUser(ctx context.Context, u store.UserRecord) error {
@@ -554,7 +567,7 @@ func (s *Store) GetUser(ctx context.Context, tenant store.TenantID, id store.Use
 	if err := requireTenant(tenant); err != nil {
 		return nil, err
 	}
-	row := s.db.QueryRowContext(ctx, `
+	row := s.q.QueryRowContext(ctx, `
 SELECT id, tenant_id, username, display_name, email, auth_backend, local_password_hash, status, roles_json,
   public_key, encrypted_private_key, encrypted_private_key_recovery, escrow_envelope, totp_secret_enc, totp_enabled,
   kdf_params_json, preferences_json, sso_subject, must_change_password, key_changed_at, recovery_request_json, escrow_envelope_key, escrow_shares_json, onboarded_at, created_at, updated_at

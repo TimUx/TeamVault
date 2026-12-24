@@ -234,7 +234,7 @@ func (s *Store) ListUserKeyEnvelopes(_ context.Context, tenant store.TenantID, u
 	return s.userEnvelopesLocked(tenant, user), nil
 }
 
-func (s *Store) ReplaceUserKeys(_ context.Context, u store.UserRecord, envelopes, keep []store.KeyEnvelope, audit *store.AuditEvent) error {
+func (s *Store) ReplaceUserKeys(_ context.Context, before, u store.UserRecord, envelopes, keep []store.KeyEnvelope, audit *store.AuditEvent) error {
 	if err := requireTenant(u.TenantID); err != nil {
 		return err
 	}
@@ -245,6 +245,14 @@ func (s *Store) ReplaceUserKeys(_ context.Context, u store.UserRecord, envelopes
 	defer s.mu.Unlock()
 	if !store.SameEnvelopes(s.userEnvelopesLocked(u.TenantID, u.ID), envelopes, keep) {
 		return store.ErrConflict
+	}
+	current, ok := s.data.Users[userKey(u.TenantID, u.ID)]
+	if !ok {
+		return store.ErrNotFound
+	}
+	u, err := store.Merge(current, before, u)
+	if err != nil {
+		return err
 	}
 	wrapped := map[store.EnvelopeID][]byte{}
 	for _, e := range envelopes {

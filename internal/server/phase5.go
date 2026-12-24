@@ -286,18 +286,23 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleDisableUser(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := store.UserID(r.PathValue("id"))
-	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, id)
-	if err != nil {
+	errForbidden := errors.New("cannot modify platform_admin")
+	u, err := a.changeUser(r.Context(), sess.TenantID, id, func(u *store.UserRecord) error {
+		if !actorMayModifyUser(sess.Roles, *u) {
+			return errForbidden
+		}
+		u.Status = "disabled"
+		return nil
+	})
+	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "user not found")
 		return
 	}
-	if !actorMayModifyUser(sess.Roles, *u) {
-		writeErr(w, http.StatusForbidden, "cannot modify platform_admin")
+	if errors.Is(err, errForbidden) {
+		writeErr(w, http.StatusForbidden, err.Error())
 		return
 	}
-	u.Status = "disabled"
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.storeOK(w, err) {
 		return
 	}
 	a.Sessions.DeleteByUser(u.ID)
@@ -331,6 +336,7 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "cannot modify platform_admin")
 		return
 	}
+	before := *u
 	oldRoles := rolesFromJSON(u.RolesJSON)
 	u.DisplayName = strings.TrimSpace(body.DisplayName)
 	u.Email = strings.TrimSpace(body.Email)
@@ -376,8 +382,7 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		!a.confirmAdmin(w, r, sess, body.reauthProof, "Login-Passwort oder Rollen eines Benutzers werden geändert.") {
 		return
 	}
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	if body.Password != "" {
@@ -1525,19 +1530,24 @@ func (a *API) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	var dropErr error
 	for _, uid := range req.DropUserIDs {
 		uid = strings.TrimSpace(uid)
 		if uid == "" {
 			continue
 		}
-		_ = a.App.Vault.DeleteSecretDirectShare(r.Context(), sess.TenantID, id, store.UserID(uid))
+		dropErr = errors.Join(dropErr, a.App.Vault.DeleteSecretDirectShare(r.Context(), sess.TenantID, id, store.UserID(uid)))
 	}
 	for _, gid := range req.DropGroupIDs {
 		gid = strings.TrimSpace(gid)
 		if gid == "" {
 			continue
 		}
-		_ = a.App.Vault.DeleteSecretGroupShare(r.Context(), sess.TenantID, id, store.GroupID(gid))
+		dropErr = errors.Join(dropErr, a.App.Vault.DeleteSecretGroupShare(r.Context(), sess.TenantID, id, store.GroupID(gid)))
+	}
+	if dropErr != nil {
+		writeErr(w, http.StatusInternalServerError, "Das Secret wurde neu verschlüsselt, die Freigabe aber nicht entfernt. Bitte neu öffnen und noch einmal entziehen: "+dropErr.Error())
+		return
 	}
 	if err := a.syncSecretVisibility(r.Context(), sess.TenantID, id, false); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())

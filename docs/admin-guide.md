@@ -328,6 +328,7 @@ Sidebar **Administration → Krypto & Policy**:
 
   - Gesperrte Clients zeigen „Update erforderlich“ mit dem Download vom eigenen Server; die Web-UI bittet um Neuladen. Der Desktop merkt sich die Vorgabe und öffnet dann auch die Offline-Kopie nicht mehr. Clients bis 1.5.41 melden keine Version, gelten immer als veraltet und zeigen nur die Fehlermeldung; ihre Offline-Kopie bleibt bis zum Ablauf der Löschfrist lesbar.
   - **Vor dem Anheben prüfen**, ob die neue Version überall verfügbar ist.
+  - **Secrets ändern oder rotieren** können nur Clients, die den Stand mitsenden, auf dem die Änderung beruht (`base_revision`, aus `revision` beim Lesen). Clients bis 1.5.42 und eigene Skripte ohne diese Angabe erhalten den Fehler 428, gespeichert wird dann nichts.
   - **API-Keys ohne Versionsangabe** (eigene Skripte, CLI bis 1.5.41) bleiben zugelassen und erscheinen je Key einmal täglich als `client.version.missing` im Audit-Log. Mit **Auch API-Keys ohne Versionsangabe sperren** werden sie abgelehnt; Skripte senden dann den Header `X-TeamVault-Client: script/<Version>`.
   - Die Versionsangabe ist nicht fälschungssicher. Die Sperre schützt vor Fehlern in alten Clients, nicht vor Angreifern.
   - Auf einem Server ohne Release-Versionsnummer (`dev`, z. B. das Image `latest` nach einem Push auf `main`) ist die Sperre unwirksam. Produktiv ein Release-Image festlegen (§ 4).

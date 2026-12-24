@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"sync"
@@ -95,47 +96,47 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "tenant mismatch")
 		return
 	}
-	b := a.bundle()
-	if body.ID == "" {
-		body.ID = newID("ldap")
-	}
-	var stored ldapauth.Config
-	for _, existing := range b.LDAPConnections {
-		if existing.ID == body.ID {
-			if !hasRole(sess.Roles, "platform_admin") && existing.TenantID != string(sess.TenantID) {
-				writeErr(w, http.StatusForbidden, "forbidden")
-				return
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+		if body.ID == "" {
+			body.ID = newID("ldap")
+		}
+		var stored ldapauth.Config
+		for _, existing := range b.LDAPConnections {
+			if existing.ID == body.ID {
+				if !hasRole(sess.Roles, "platform_admin") && existing.TenantID != string(sess.TenantID) {
+					writeErr(w, http.StatusForbidden, "forbidden")
+					return false
+				}
+				stored = existing.Config
+				break
 			}
-			stored = existing.Config
-			break
 		}
-	}
-	if !keepBindPassword(w, &body.Config, stored) {
-		return
-	}
-	body.CACertPEM = ""
-	if err := ldapauth.ValidateTLS(body.Config); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	found := false
-	for i := range b.LDAPConnections {
-		if b.LDAPConnections[i].ID == body.ID {
-			b.LDAPConnections[i] = body
-			found = true
-			break
+		if !keepBindPassword(w, &body.Config, stored) {
+			return false
 		}
-	}
-	if !found {
-		b.LDAPConnections = append(b.LDAPConnections, body)
-	}
-	// The legacy field is the fallback for every tenant without its own
-	// connection, so only a platform admin may change it along the way.
-	if hasRole(sess.Roles, "platform_admin") && body.TenantID == string(sess.TenantID) {
-		b.LDAP = body.Config
-	}
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		body.CACertPEM = ""
+		if err := ldapauth.ValidateTLS(body.Config); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return false
+		}
+		found := false
+		for i := range b.LDAPConnections {
+			if b.LDAPConnections[i].ID == body.ID {
+				b.LDAPConnections[i] = body
+				found = true
+				break
+			}
+		}
+		if !found {
+			b.LDAPConnections = append(b.LDAPConnections, body)
+		}
+		// The legacy field is the fallback for every tenant without its own
+		// connection, so only a platform admin may change it along the way.
+		if hasRole(sess.Roles, "platform_admin") && body.TenantID == string(sess.TenantID) {
+			b.LDAP = body.Config
+		}
+		return true
+	}) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.ldapAudit(r, sess, "admin.ldap.connection_save", body.ID, body.Config)) {
@@ -147,29 +148,29 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleDeleteLDAPConn(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := r.PathValue("id")
-	b := a.bundle()
-	next := b.LDAPConnections[:0]
 	var removed ldapauth.Config
-	found := false
-	for _, c := range b.LDAPConnections {
-		if c.ID == id {
-			found = true
-			if !hasRole(sess.Roles, "platform_admin") && c.TenantID != string(sess.TenantID) {
-				writeErr(w, http.StatusForbidden, "forbidden")
-				return
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+		next := b.LDAPConnections[:0]
+		found := false
+		for _, c := range b.LDAPConnections {
+			if c.ID == id {
+				found = true
+				if !hasRole(sess.Roles, "platform_admin") && c.TenantID != string(sess.TenantID) {
+					writeErr(w, http.StatusForbidden, "forbidden")
+					return false
+				}
+				removed = c.Config
+				continue
 			}
-			removed = c.Config
-			continue
+			next = append(next, c)
 		}
-		next = append(next, c)
-	}
-	if !found {
-		writeErr(w, http.StatusNotFound, "not found")
-		return
-	}
-	b.LDAPConnections = next
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		if !found {
+			writeErr(w, http.StatusNotFound, "not found")
+			return false
+		}
+		b.LDAPConnections = next
+		return true
+	}) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.ldapAudit(r, sess, "admin.ldap.connection_delete", id, removed)) {
@@ -205,8 +206,11 @@ func (a *API) handleLDAPSync(w http.ResponseWriter, r *http.Request) {
 		if ok {
 			continue
 		}
-		u.Status = "disabled"
-		if err := a.App.Vault.UpsertUser(r.Context(), u); err != nil {
+		gone, err := a.disableLDAPUser(r.Context(), sess.TenantID, u.ID)
+		if errors.Is(err, errNothingToDo) || errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
 			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -217,12 +221,12 @@ func (a *API) handleLDAPSync(w http.ResponseWriter, r *http.Request) {
 		}) {
 			return
 		}
-		a.maybeMailDisabled(u, sess.TenantID)
+		a.maybeMailDisabled(*gone, sess.TenantID)
 	}
-	b := a.bundle()
 	now := time.Now().UTC()
-	b.LastLDAPSyncAt = &now
-	_ = a.saveBundle(b)
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool { b.LastLDAPSyncAt = &now; return true }) {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"checked": checked, "disabled": disabled, "note": "rotation of secrets remains client-side after revoke (Prinzip 7)",
 	})
@@ -238,10 +242,7 @@ func (a *API) handlePutMailTemplates(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	b := a.bundle()
-	b.MailTemplates = t
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool { b.MailTemplates = t; return true }) {
 		return
 	}
 	writeJSON(w, http.StatusOK, t)
@@ -283,11 +284,11 @@ func (a *API) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// An account created by single sign-on becomes a local one that stays linked.
+	before := *u
 	u.AuthBackend = "local"
 	u.LocalPasswordHash = hash
 	u.MustChangePassword = u.ID != sess.UserID
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	a.Sessions.DeleteByUser(u.ID)
@@ -336,9 +337,9 @@ func (a *API) handleResetTOTP(w http.ResponseWriter, r *http.Request) {
 	if !a.confirmIdentity(w, r, admin, body.Code, body.Password, "2FA eines Benutzers zurücksetzen.") {
 		return
 	}
+	before := *u
 	u.TotpEnabled, u.TotpSecretEnc = false, nil
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	a.forgetTOTP(u)
@@ -394,10 +395,10 @@ func (a *API) handleSetRoles(w http.ResponseWriter, r *http.Request) {
 	if !sameRoles(oldRoles, body.Roles) && !a.confirmAdmin(w, r, sess, body.reauthProof, "Die Rollen eines Benutzers werden geändert.") {
 		return
 	}
+	before := *u
 	raw, _ := json.Marshal(body.Roles)
 	u.RolesJSON = string(raw)
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	a.Sessions.DeleteByUser(u.ID)

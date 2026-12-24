@@ -80,8 +80,18 @@ func TestFindingConcurrentEditIsReported(t *testing.T) {
 				t.Fatalf("%d simultaneous saves succeeded", saved.Load())
 			}
 
-			// Clients that send no revision keep working.
-			putJSONCookie(t, path, edit(e.sealed(1), nil), admin.jar)
+			// Without a revision nobody can tell whether something gets lost.
+			for _, u := range []string{path, path + "/rotate"} {
+				send := putJSONCookieStatus
+				if u != path {
+					send = postJSONCookieStatus
+				}
+				without := e.sealed(2, admin, bob)
+				without["base_revision"] = ""
+				if code, res := send(t, u, without, admin.jar); code != http.StatusPreconditionRequired || res["code"] != "base_revision_required" {
+					t.Fatalf("%s without revision: HTTP %d %v", u, code, res)
+				}
+			}
 			rotation["base_revision"] = revision()
 			postJSONCookie(t, path+"/rotate", rotation, admin.jar)
 		})

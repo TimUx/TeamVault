@@ -371,6 +371,7 @@ Der aktuelle Server bietet keinen dokumentierten automatischen Re-Key-Lauf für 
 
 Unterstützt sind SQLite und JSON-Datei. PostgreSQL ist noch kein angeschlossener produktiver Backend-Pfad.
 
+- Konten, Tenants und Instanzeinstellungen ändert der Server feldweise unter einer Sperre. Ändern zwei Vorgänge gleichzeitig dasselbe Feld, wird der zweite mit 409 abgelehnt oder mit dem neuen Stand wiederholt.
 - SQLite verwendet unter anderem WAL und speichert Vault-Ciphertexte, Hüllen und Metadaten. Es ist **keine SQLCipher-/Voll-Datenbankverschlüsselung** eingebaut.
 - Der JSON-Store schreibt ebenfalls Ciphertexte und Metadaten, nicht eine zusätzlich komplett verschlüsselte Datenbankdatei.
 - Login-Passwort-Hashes und öffentliche Schlüssel bleiben auslesbare Kontodaten. Login-TOTP-Seeds sind separat serverseitig verschlüsselt, soweit nicht ein Legacy-Format vorliegt.
@@ -847,7 +848,7 @@ Dies ist ein **eigener Abgleich** anhand der BSI-Texte und des Quellcodes. Er is
 | Zwischenablage leeren | PM 7.1 Nr. 37 | Umgesetzt | Ab Werk nach 12 Sekunden, im Browser mit Einschränkung |
 | Wiederherstellung ohne Herstellerzugriff | PM 4.7 | Umgesetzt | Recovery-Kit oder geteilter Notfallschlüssel, [Abschnitt 7](#7-recovery-und-schlüsselwechsel) |
 | Über Backups informieren | PM 4.7 | Umgesetzt (neu) | Bei Neuinstallationen täglich vorausgewählt, sonst Hinweis für Plattform-Admins |
-| Schreibkonflikte melden | PM 6.1 | Umgesetzt | Eine veraltete Bearbeitung überschreibt nichts |
+| Schreibkonflikte melden | PM 6.1 | Umgesetzt | Eine veraltete Bearbeitung überschreibt nichts; Änderungen ohne `base_revision` lehnt der Server ab (428) |
 | Zertifikat-Pinning | PM 6.1 | Bewusst nicht | Passt schlecht zu selbst gehosteten Servern mit wechselnden Zertifikaten |
 
 ### 18.5 Entwicklung und Nachweise

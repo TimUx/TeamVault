@@ -8,14 +8,13 @@ import (
 	"github.com/teamvault/teamvault/internal/instcfg"
 )
 
-func TestStaleBundleDoesNotOverwriteOfflinePolicy(t *testing.T) {
+func TestSettingsChangeKeepsOfflinePolicy(t *testing.T) {
 	app, err := bootstrap.Run(bootstrap.Options{DataDir: t.TempDir(), UnlockKey: bytes.Repeat([]byte("s"), 32)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = app.Vault.Close() })
 	api := New(app)
-	stale := api.bundle()
 	requirement := "HARDWARE"
 	allowed := false
 	if _, err := api.savePolicy(instcfg.Policy{
@@ -23,13 +22,12 @@ func TestStaleBundleDoesNotOverwriteOfflinePolicy(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	stale.Mail.Host = "smtp.example.test"
-	if err := api.saveBundle(stale); err != nil {
+	if _, err := api.changeBundle(func(b *instcfg.Bundle) bool { b.Mail.Host = "smtp.example.test"; return true }); err != nil {
 		t.Fatal(err)
 	}
 	policy := api.bundle().Policy
 	if policy.OfflineCacheEnabled() || policy.OfflineKeyRequirementValue() != "HARDWARE" {
-		t.Fatalf("stale config overwrote offline policy: %+v", policy)
+		t.Fatalf("settings change overwrote offline policy: %+v", policy)
 	}
 	if _, err := api.savePolicy(instcfg.Policy{}); err != nil {
 		t.Fatal(err)
