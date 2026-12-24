@@ -2,7 +2,10 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -22,6 +25,7 @@ type groupUser struct {
 
 // groupFixture: owner shares a secret with group Ops, whose only member is reader.
 type groupFixture struct {
+	app                  *bootstrap.Result
 	url, gid, sid        string
 	dk                   []byte
 	owner, reader, admin groupUser
@@ -52,7 +56,7 @@ func newGroupFixture(t *testing.T, backend string) *groupFixture {
 		u.id, _ = getJSONCookie(t, ts.URL+"/api/me", u.jar)["user_id"].(string)
 		return u
 	}
-	f := &groupFixture{url: ts.URL}
+	f := &groupFixture{app: app, url: ts.URL}
 	f.admin = login("root")
 	for _, name := range []string{"owner", "reader"} {
 		postJSONCookie(t, ts.URL+"/api/admin/users", map[string]string{"username": name, "password": pw, "display_name": name}, f.admin.jar)
@@ -112,6 +116,34 @@ func TestDeleteGroupTakesAccessAway(t *testing.T) {
 				t.Errorf("owner after delete: %v / %v", access["my_capability"], access["visibility"])
 			}
 		})
+	}
+}
+
+type noMetaWrites struct{ store.VaultStore }
+
+func (noMetaWrites) PutSecretMeta(context.Context, store.SecretMeta) error {
+	return errors.New("disk full")
+}
+
+// Once access is revoked, the client must learn which keys to renew, even if
+// the visibility cannot be updated: a second delete would no longer find them.
+func TestDeleteGroupReturnsRotationsDespiteLaterFailure(t *testing.T) {
+	f := newGroupFixture(t, "sqlite")
+	f.app.Vault = noMetaWrites{f.app.Vault}
+	req, _ := http.NewRequest(http.MethodDelete, f.url+"/api/admin/groups/"+f.gid, nil)
+	setTestOrigin(req)
+	req.AddCookie(&http.Cookie{Name: "tv_session", Value: f.admin.jar.m["tv_session"]})
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var body struct {
+		IDs []string `json:"rotate_secret_ids"`
+	}
+	_ = json.NewDecoder(res.Body).Decode(&body)
+	if res.StatusCode != http.StatusOK || len(body.IDs) != 1 || body.IDs[0] != f.sid {
+		t.Fatalf("delete: %d, rotate %v, want %s", res.StatusCode, body.IDs, f.sid)
 	}
 }
 

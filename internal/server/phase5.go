@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"slices"
 	"sort"
@@ -593,13 +594,14 @@ func (a *API) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	audit := a.groupAudit(r, sess, "admin.group.delete", gid, nil)
-	rotateIDs, err := a.App.Vault.DeleteGroup(r.Context(), sess.TenantID, gid, &audit)
+	// Before the change: once it is saved, the rotation IDs must reach the client.
+	live, err := a.liveSecrets(r.Context(), sess.TenantID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	live, err := a.liveSecrets(r.Context(), sess.TenantID)
+	audit := a.groupAudit(r, sess, "admin.group.delete", gid, nil)
+	rotateIDs, err := a.App.Vault.DeleteGroup(r.Context(), sess.TenantID, gid, &audit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -611,8 +613,7 @@ func (a *API) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if err := a.syncSecretVisibility(r.Context(), sess.TenantID, sh.SecretID, false); err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
-			return
+			log.Printf("group %s deleted, visibility of secret %s not updated: %v", gid, sh.SecretID, err)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "deleted", "rotate_secret_ids": liveIDs(rotateIDs, live)})
@@ -644,13 +645,14 @@ func (a *API) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	gid := store.GroupID(r.PathValue("id"))
 	uid := store.UserID(r.PathValue("userId"))
-	audit := a.mutationAudit(r, sess, "group.member_remove", "group", string(gid))
-	rotateIDs, err := a.App.Vault.RemoveGroupMemberWithRevoke(r.Context(), sess.TenantID, gid, uid, &audit)
+	// Before the change: once it is saved, the rotation IDs must reach the client.
+	live, err := a.liveSecrets(r.Context(), sess.TenantID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	live, err := a.liveSecrets(r.Context(), sess.TenantID)
+	audit := a.mutationAudit(r, sess, "group.member_remove", "group", string(gid))
+	rotateIDs, err := a.App.Vault.RemoveGroupMemberWithRevoke(r.Context(), sess.TenantID, gid, uid, &audit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
