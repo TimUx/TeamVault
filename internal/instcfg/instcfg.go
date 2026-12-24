@@ -382,8 +382,13 @@ func Save(cfg *configstore.Data, store *configstore.Store, b Bundle) error {
 	if err != nil {
 		return err
 	}
+	old := cfg.Extra
 	cfg.Extra = raw
-	return store.Save(cfg)
+	if err := store.Save(cfg); err != nil {
+		cfg.Extra = old // what is in force is what is stored
+		return err
+	}
+	return nil
 }
 
 func (b Bundle) LDAPForTenant(tenantID string) ldapauth.Config {

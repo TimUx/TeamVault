@@ -94,7 +94,7 @@ func (e *policyEnv) sealed(kv uint32, users ...policyUser) map[string]any {
 
 func (e *policyEnv) post(path string, body any, jar *cookieJar) int {
 	e.t.Helper()
-	raw, _ := json.Marshal(body)
+	raw, _ := json.Marshal(withRevision(e.t, e.url+path, body, jar))
 	req, _ := http.NewRequest(http.MethodPost, e.url+path, bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
 	setTestOrigin(req)

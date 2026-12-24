@@ -8,6 +8,7 @@ import (
 	"errors"
 	"image/png"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -164,8 +165,11 @@ func (a *API) ldapSyncLoop() {
 				if err != nil || ok {
 					continue
 				}
-				u.Status = "disabled"
-				if a.App.Vault.UpsertUser(context.Background(), u) != nil {
+				gone, err := a.disableLDAPUser(context.Background(), t.ID, u.ID)
+				if err != nil {
+					if !errors.Is(err, errNothingToDo) {
+						log.Printf("ldap sync: disable user %s: %v", u.ID, err)
+					}
 					continue
 				}
 				meta, _ := json.Marshal(map[string]string{"actor_username": "LDAP-Sync", "target_username": u.Username})
@@ -173,12 +177,13 @@ func (a *API) ldapSyncLoop() {
 					ID: newID("aud"), TenantID: t.ID, ActorID: "system", Action: "admin.ldap.sync_disable",
 					ResourceType: "user", ResourceID: string(u.ID), Metadata: meta, CreatedAt: time.Now().UTC(),
 				})
-				a.maybeMailDisabled(u, t.ID)
+				a.maybeMailDisabled(*gone, t.ID)
 			}
 		}
 		now := time.Now().UTC()
-		b.LastLDAPSyncAt = &now
-		_ = a.saveBundle(b)
+		if _, err := a.changeBundle(func(b *instcfg.Bundle) bool { b.LastLDAPSyncAt = &now; return true }); err != nil {
+			log.Printf("ldap sync: save time: %v", err)
+		}
 	}
 }
 
@@ -966,10 +971,10 @@ func (a *API) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "user not found")
 		return
 	}
+	before := *u
 	u.DisplayName = strings.TrimSpace(body.DisplayName)
 	u.Email = strings.TrimSpace(body.Email)
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
@@ -1028,9 +1033,9 @@ func (a *API) handleUpdatePreferences(w http.ResponseWriter, r *http.Request) {
 		prefs["accent"] = validAccentPref(body.Accent)
 	}
 	raw, _ := json.Marshal(prefs)
+	before := *u
 	u.PreferencesJSON = string(raw)
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "updated", "preferences": prefs})
@@ -1114,6 +1119,7 @@ func (a *API) handleVaultOnboard(w http.ResponseWriter, r *http.Request) {
 	}
 	// Pack sealed key as salt|nonce|ciphertext for storage simplicity
 	sealed := append(append(append([]byte{}, salt...), nonce...), ct...)
+	before := *u
 	u.PublicKey = pub
 	u.EncryptedPrivateKey = sealed
 
@@ -1136,8 +1142,7 @@ func (a *API) handleVaultOnboard(w http.ResponseWriter, r *http.Request) {
 	u.OnboardedAt = &now
 	u.Status = "active"
 	u.KdfParamsJSON = argonParamsJSON(req.Argon2)
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	meta, _ := json.Marshal(map[string]string{"actor_username": u.Username})
@@ -1208,9 +1213,9 @@ func (a *API) handlePersistKDFParams(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "argon2 params required")
 		return
 	}
+	before := *u
 	u.KdfParamsJSON = js
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "stored": true})
@@ -1302,11 +1307,11 @@ func (a *API) handleChangeMaster(w http.ResponseWriter, r *http.Request) {
 	if q := pendingRecovery(u); q != nil && q.status() == "ready" {
 		action = "recovery.finish"
 	}
+	before := *u
 	if !applySealedKeys(w, u, ten, req) {
 		return
 	}
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	_ = a.App.Vault.AppendAudit(r.Context(), store.AuditEvent{
@@ -1358,10 +1363,10 @@ func (a *API) handleChangeLoginPassword(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	before := *u
 	u.LocalPasswordHash = hash
 	u.MustChangePassword = false
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	a.Sessions.DeleteByUser(sess.UserID)
@@ -1430,10 +1435,10 @@ func (a *API) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	before := *u
 	u.TotpSecretEnc = sealed
 	u.TotpEnabled = true
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	a.finishTOTPSetup(u, counter)
@@ -1486,6 +1491,7 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	before := *ten
 	ten.RecoveryMode = body.RecoveryMode
 	ten.EscrowAllowed = body.EscrowAllowed
 	if body.RecoveryMode == "admin_escrow" {
@@ -1498,8 +1504,7 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 		ten.EscrowPublicKey = nil
 		delete(a.escrowReplace, ten.ID)
 	}
-	if err := a.App.Vault.PutTenant(r.Context(), *ten); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.storeOK(w, a.App.Vault.UpdateTenant(r.Context(), before, *ten)) {
 		return
 	}
 	reOnboarded := 0
@@ -1510,14 +1515,16 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, u := range users {
-			u.OnboardedAt = nil
-			u.Status = "pending_onboarding"
-			u.PublicKey = nil
-			u.EncryptedPrivateKey = nil
-			u.EncryptedPrivateKeyRecovery = nil
-			u.EscrowEnvelope, u.EscrowEnvelopeKey, u.EscrowSharesJSON = nil, nil, ""
-			u.RecoveryRequestJSON = ""
-			if err := a.App.Vault.UpsertUser(r.Context(), u); err != nil {
+			if _, err := a.changeUser(r.Context(), ten.ID, u.ID, func(u *store.UserRecord) error {
+				u.OnboardedAt = nil
+				u.Status = "pending_onboarding"
+				u.PublicKey = nil
+				u.EncryptedPrivateKey = nil
+				u.EncryptedPrivateKeyRecovery = nil
+				u.EscrowEnvelope, u.EscrowEnvelopeKey, u.EscrowSharesJSON = nil, nil, ""
+				u.RecoveryRequestJSON = ""
+				return nil
+			}); err != nil {
 				writeErr(w, http.StatusInternalServerError, "re-onboard user: "+err.Error())
 				return
 			}

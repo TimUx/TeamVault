@@ -81,7 +81,7 @@ components:
           enum: [private, shared]
         base_revision:
           type: string
-          description: Rotation only; same meaning as for PUT /api/secrets/{id}
+          description: Required for rotation; same meaning as for PUT /api/secrets/{id}
         envelopes:
           type: array
           items: { $ref: '#/components/schemas/EnvelopeIn' }
@@ -424,7 +424,7 @@ paths:
                 key_version: { type: integer }
                 base_revision:
                   type: string
-                  description: "`revision` the edit is based on. Omitted = overwrite without check"
+                  description: "`revision` the edit is based on (required)"
                 skip_history:
                   type: boolean
                   description: Do not keep the replaced state as a version (for changes such as the favourite mark)
@@ -433,6 +433,8 @@ paths:
           description: updated
         '409':
           description: "Content changed since base_revision (`code: edit_conflict`); nothing was saved"
+        '428':
+          description: "base_revision missing (`code: base_revision_required`)"
     delete:
       tags: [secrets]
       summary: Delete secret
@@ -574,6 +576,8 @@ paths:
           description: envelopes missing/invalid or key_version not increased
         '409':
           description: "Content changed since base_revision (`code: edit_conflict`)"
+        '428':
+          description: "base_revision missing (`code: base_revision_required`)"
   /api/groups:
     get:
       tags: [secrets]

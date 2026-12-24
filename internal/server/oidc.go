@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -380,8 +381,9 @@ func (a *API) finishSSOLink(w http.ResponseWriter, r *http.Request, f ssoFlow, i
 		fail("", "Die Verknüpfung konnte nicht gespeichert werden.")
 		return
 	}
+	before := *u
 	u.SSOSubject = id.Subject
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
+	if err := a.App.Vault.UpdateUser(r.Context(), before, *u); err != nil {
 		log.Printf("sso: link user %s: %v", u.ID, err)
 		fail("", "Die Verknüpfung konnte nicht gespeichert werden.")
 		return
@@ -458,9 +460,9 @@ func (a *API) handleSSOUnlink(w http.ResponseWriter, r *http.Request) {
 	}
 	a.ssoLinkMu.Lock()
 	defer a.ssoLinkMu.Unlock()
+	before := *u
 	u.SSOSubject = ""
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	a.auditAccount(r, u.TenantID, u, "account.sso_unlink", nil)
@@ -505,21 +507,17 @@ func (a *API) readOIDC(w http.ResponseWriter, r *http.Request, sess session.Sess
 }
 
 func (a *API) saveOIDC(w http.ResponseWriter, r *http.Request, sess session.Session, cfg *oidc.Config, action string) bool {
-	b := a.bundle()
-	next := make([]instcfg.OIDCConnection, 0, len(b.OIDCConnections)+1)
-	for _, c := range b.OIDCConnections {
-		if c.TenantID != string(sess.TenantID) {
-			next = append(next, c)
-		}
-	}
 	e := store.AuditEvent{TenantID: sess.TenantID, ActorID: string(sess.UserID), Action: action, ResourceType: "config", ResourceID: "oidc"}
 	if cfg != nil {
-		next = append(next, instcfg.OIDCConnection{TenantID: string(sess.TenantID), Config: *cfg})
 		e.Metadata, _ = json.Marshal(map[string]any{"issuer": cfg.Issuer, "enabled": cfg.Enabled, "auto_provision": cfg.AutoProvision})
 	}
-	b.OIDCConnections = next
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+		b.OIDCConnections = slices.DeleteFunc(b.OIDCConnections, func(c instcfg.OIDCConnection) bool { return c.TenantID == string(sess.TenantID) })
+		if cfg != nil {
+			b.OIDCConnections = append(b.OIDCConnections, instcfg.OIDCConnection{TenantID: string(sess.TenantID), Config: *cfg})
+		}
+		return true
+	}) {
 		return false
 	}
 	return a.appendAuditStrict(w, r, e)

@@ -270,6 +270,39 @@ func (s *Store) ListTenants(_ context.Context) ([]store.Tenant, error) {
 	return out, nil
 }
 
+func (s *Store) UpdateTenant(_ context.Context, before, after store.Tenant) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, ok := s.data.Tenants[string(before.ID)]
+	if !ok {
+		return store.ErrNotFound
+	}
+	merged, err := store.Merge(current, before, after)
+	if err != nil {
+		return err
+	}
+	merged.UpdatedAt = time.Now().UTC()
+	s.data.Tenants[string(before.ID)] = merged
+	return s.flush()
+}
+
+func (s *Store) UpdateUser(_ context.Context, before, after store.UserRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := userKey(before.TenantID, before.ID)
+	current, ok := s.data.Users[key]
+	if !ok {
+		return store.ErrNotFound
+	}
+	merged, err := store.MergeUser(current, before, after)
+	if err != nil {
+		return err
+	}
+	merged.UpdatedAt = time.Now().UTC()
+	s.data.Users[key] = merged
+	return s.flush()
+}
+
 func (s *Store) UpsertUser(_ context.Context, u store.UserRecord) error {
 	if err := requireTenant(u.TenantID); err != nil {
 		return err

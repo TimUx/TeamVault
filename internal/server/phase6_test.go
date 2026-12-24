@@ -248,7 +248,7 @@ func TestTenantTOTPPolicyAndMiniOnboarding(t *testing.T) {
 
 func putJSONCookie(t *testing.T, url string, body any, jar *cookieJar) map[string]any {
 	t.Helper()
-	b, err := json.Marshal(body)
+	b, err := json.Marshal(withRevision(t, url, body, jar))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -29,6 +29,8 @@ type Server struct {
 	// SizeLimited ends every search with "size limit exceeded", as directories
 	// do when more entries match than the client asked for.
 	SizeLimited bool
+	// OnSearch runs before a search is answered. Set it before the first request.
+	OnSearch func()
 }
 
 func New(t *testing.T, entries map[string]ldapauth.DirectoryUser) *Server {
@@ -89,6 +91,9 @@ func (f *Server) serve(c net.Conn) {
 			}
 			reply(id, ldap.ApplicationBindResponse, result(code)...)
 		case ldap.ApplicationSearchRequest:
+			if f.OnSearch != nil {
+				f.OnSearch()
+			}
 			filter, _ := ldap.DecompileFilter(op.Children[6])
 			for name, e := range f.Entries {
 				if !regexp.MustCompile(`(?i)\([a-z]+=`+regexp.QuoteMeta(name)+`\)`).MatchString(filter) &&

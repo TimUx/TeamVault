@@ -87,6 +87,7 @@ func (a *API) handleRenewKeys(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "new public key required")
 		return
 	}
+	before := *u
 	if !applySealedKeys(w, u, ten, req.onboardReq) {
 		return
 	}
@@ -135,7 +136,7 @@ func (a *API) handleRenewKeys(w http.ResponseWriter, r *http.Request) {
 	audit := a.userAudit(r, sess, "vault.renew_keys", *u, map[string]any{
 		"fingerprint": publicKeyFingerprint(pub), "envelopes": len(envs), "unreadable": len(keep),
 	})
-	err = a.App.Vault.ReplaceUserKeys(r.Context(), *u, envs, keep, &audit)
+	err = a.App.Vault.ReplaceUserKeys(r.Context(), before, *u, envs, keep, &audit)
 	if errors.Is(err, store.ErrConflict) {
 		writeJSON(w, http.StatusConflict, map[string]string{
 			"code":  "envelopes_changed",

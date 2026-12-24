@@ -353,7 +353,9 @@ func ValidateAudit(e *AuditEvent) error {
 type VaultStore interface {
 	Close() error
 
-	// PutTenant preserves an existing offline key requirement. Change that
+	// UpdateTenant is UpdateUser for tenants.
+	UpdateTenant(ctx context.Context, before, after Tenant) error
+	// PutTenant writes the whole record: for new tenants only. It preserves an existing offline key requirement. Change that
 	// requirement through SetTenantSecurityPolicy instead.
 	PutTenant(ctx context.Context, t Tenant) error
 	// SetTenantSecurityPolicy changes the TOTP setting and, when non-nil,
@@ -363,7 +365,13 @@ type VaultStore interface {
 	GetTenantBySlug(ctx context.Context, slug string) (*Tenant, error)
 	ListTenants(ctx context.Context) ([]Tenant, error)
 
+	// UpsertUser writes the whole record: for new accounts only. Existing ones
+	// change through UpdateUser, which keeps what others changed meanwhile.
 	UpsertUser(ctx context.Context, u UserRecord) error
+	// UpdateUser stores the fields that differ between before (as read) and
+	// after, see MergeUser. ErrConflict: someone else changed one of them or
+	// the roles.
+	UpdateUser(ctx context.Context, before, after UserRecord) error
 	GetUser(ctx context.Context, tenant TenantID, id UserID) (*UserRecord, error)
 	GetUserByUsername(ctx context.Context, tenant TenantID, username string) (*UserRecord, error)
 	// GetUserBySSOSubject finds the account linked to a single sign-on identity.
@@ -412,7 +420,7 @@ type VaultStore interface {
 	// ReplaceUserKeys stores u with its new key pair together with the envelopes
 	// sealed again for it. Envelopes in keep stay as they are. ErrConflict: the
 	// user's envelopes changed since the caller read them; nothing is stored.
-	ReplaceUserKeys(ctx context.Context, u UserRecord, envelopes, keep []KeyEnvelope, audit *AuditEvent) error
+	ReplaceUserKeys(ctx context.Context, before, u UserRecord, envelopes, keep []KeyEnvelope, audit *AuditEvent) error
 	PutSecretCiphertext(ctx context.Context, tenant TenantID, id SecretID, blob CiphertextBlob) error
 	GetSecretCiphertext(ctx context.Context, tenant TenantID, id SecretID) (*CiphertextBlob, error)
 

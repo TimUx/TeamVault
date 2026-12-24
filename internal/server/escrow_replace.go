@@ -155,7 +155,8 @@ func (a *API) storeEscrowKey(w http.ResponseWriter, r *http.Request, ten *store.
 	if in.K < 2 || n < in.K || n > 255 {
 		return fail(http.StatusBadRequest, "Es sind mindestens zwei Shares nötig, und nicht mehr, als es Verwahrer gibt.")
 	}
-	holders := make([]*store.UserRecord, 0, n)
+	type holder struct{ before, after store.UserRecord }
+	holders := make([]holder, 0, n)
 	names := make([]string, 0, n)
 	seen := map[string]bool{}
 	for _, s := range in.Shares {
@@ -174,18 +175,20 @@ func (a *API) storeEscrowKey(w http.ResponseWriter, r *http.Request, ten *store.
 		if err != nil || len(sealed) <= 32+24+16 || len(sealed) > maxSealedShare {
 			return fail(http.StatusBadRequest, "invalid share")
 		}
+		before := *u
 		setEscrowShares(u, append(escrowShares(u), escrowShare{Key: pub, K: in.K, N: n, Sealed: sealed}))
-		holders = append(holders, u)
+		holders = append(holders, holder{before, *u})
 		names = append(names, u.Username)
 	}
 	// Shares first: without the key they are harmless, the key without them is not.
-	for _, u := range holders {
-		if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
+	for _, h := range holders {
+		if err := a.App.Vault.UpdateUser(r.Context(), h.before, h.after); err != nil {
 			return fail(http.StatusInternalServerError, err.Error())
 		}
 	}
+	before := *ten
 	ten.EscrowPublicKey = pub
-	if err := a.App.Vault.PutTenant(r.Context(), *ten); err != nil {
+	if err := a.App.Vault.UpdateTenant(r.Context(), before, *ten); err != nil {
 		return fail(http.StatusInternalServerError, err.Error())
 	}
 	return names, true
@@ -216,12 +219,10 @@ func (a *API) pruneEscrowShares(ctx context.Context, ten *store.Tenant) error {
 		if len(keep(&users[i])) == len(escrowShares(&users[i])) {
 			continue
 		}
-		u, err := a.App.Vault.GetUser(ctx, ten.ID, users[i].ID)
-		if err != nil {
-			return err
-		}
-		setEscrowShares(u, keep(u))
-		if err := a.App.Vault.UpsertUser(ctx, *u); err != nil {
+		if _, err := a.changeUser(ctx, ten.ID, users[i].ID, func(u *store.UserRecord) error {
+			setEscrowShares(u, keep(u))
+			return nil
+		}); err != nil {
 			return err
 		}
 	}
@@ -608,8 +609,7 @@ func (a *API) handleShareRelease(w http.ResponseWriter, r *http.Request) {
 			q.Releases = map[store.UserID][]byte{}
 		}
 		q.Releases[u.ID] = sealed
-		if err := a.saveRecovery(r, t, q); err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+		if !a.storeOK(w, a.saveRecovery(r, t, q)) {
 			return
 		}
 	}
@@ -652,9 +652,9 @@ func (a *API) handleEscrowDeposit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "no new escrow copy needed")
 		return
 	}
+	before := *u
 	u.EscrowEnvelope, u.EscrowEnvelopeKey = env, ten.EscrowPublicKey
-	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.saveUser(w, r, before, u) {
 		return
 	}
 	if err := a.pruneEscrowShares(r.Context(), ten); err != nil {

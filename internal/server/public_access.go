@@ -158,10 +158,7 @@ func (a *API) handlePutPublicAccess(w http.ResponseWriter, r *http.Request) {
 	}
 	body.BasePath = web.NormalizeBasePath(body.BasePath)
 	body.PublicURL = pubURL
-	b := a.bundle()
-	b.PublicAccess = body
-	if err := a.saveBundle(b); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.editBundle(w, func(b *instcfg.Bundle) bool { b.PublicAccess = body; return true }) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{

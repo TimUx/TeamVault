@@ -88,6 +88,7 @@ func (a *API) requirePerson(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (a *API) saveRecovery(r *http.Request, u *store.UserRecord, q *recoveryRequest) error {
+	before := *u
 	u.RecoveryRequestJSON = ""
 	if q != nil {
 		raw, err := json.Marshal(q)
@@ -96,7 +97,7 @@ func (a *API) saveRecovery(r *http.Request, u *store.UserRecord, q *recoveryRequ
 		}
 		u.RecoveryRequestJSON = string(raw)
 	}
-	return a.App.Vault.UpsertUser(r.Context(), *u)
+	return a.App.Vault.UpdateUser(r.Context(), before, *u)
 }
 
 func (a *API) handleRecoveryStatus(w http.ResponseWriter, r *http.Request) {
@@ -182,8 +183,7 @@ func (a *API) handleRecoveryRequest(w http.ResponseWriter, r *http.Request) {
 		PublicKey: pub, SealedKey: append(append(append([]byte{}, salt...), nonce...), ct...), Argon2: body.Argon2,
 		RequestedAt: now, ExpiresAt: now.Add(recoveryTTL),
 	}
-	if err := a.saveRecovery(r, u, q); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.storeOK(w, a.saveRecovery(r, u, q)) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "recovery.request", *u, nil)) {
@@ -204,8 +204,7 @@ func (a *API) handleRecoveryCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if u.RecoveryRequestJSON != "" {
-		if err := a.saveRecovery(r, u, nil); err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+		if !a.storeOK(w, a.saveRecovery(r, u, nil)) {
 			return
 		}
 		if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "recovery.cancel", *u, nil)) {
@@ -340,8 +339,7 @@ func (a *API) handleRecoveryApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.ApprovedBy, q.ApprovedByName, q.ApprovedKey = sess.UserID, sess.Username, admin.PublicKey
-	if err := a.saveRecovery(r, u, q); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.storeOK(w, a.saveRecovery(r, u, q)) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "recovery.approve", *u, nil)) {
@@ -394,8 +392,7 @@ func (a *API) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.Transfer, q.Releases = transfer, nil
-	if err := a.saveRecovery(r, u, q); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.storeOK(w, a.saveRecovery(r, u, q)) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "recovery.complete", *u, map[string]any{"approved_by": q.ApprovedByName})) {
@@ -414,8 +411,7 @@ func (a *API) handleRecoveryReject(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	if err := a.saveRecovery(r, u, nil); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	if !a.storeOK(w, a.saveRecovery(r, u, nil)) {
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "recovery.reject", *u, nil)) {
