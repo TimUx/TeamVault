@@ -55,6 +55,7 @@ func TestRestoreIsSafe(t *testing.T) {
 
 		res := postJSONCookie(t, e.url+"/api/admin/backup/restore", map[string]any{"confirm": "RESTORE", "snapshot": old}, e.admin)
 		saved, _ := res["previous_state"].(string)
+		e.relogin("admin", e.admin)
 		if got := names(); len(got) != 1 || got[0] != saved {
 			t.Fatalf("backups = %v, reported %q", got, saved)
 		}
@@ -69,6 +70,7 @@ func TestRestoreIsSafe(t *testing.T) {
 		if code := e.post("/api/admin/backups/"+saved+"/restore", map[string]any{"confirm": "RESTORE"}, e.admin); code != http.StatusOK {
 			t.Fatalf("undo: %d", code)
 		}
+		e.relogin("admin", e.admin)
 		if !has(second) || len(names()) != 2 || audited("admin.backup.restore") != 2 {
 			t.Fatalf("undo incomplete, backups %v", names())
 		}

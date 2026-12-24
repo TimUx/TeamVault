@@ -337,12 +337,12 @@ function askReauth(message) {
   });
 }
 
-/** POST that repeats itself with a proof of identity when the server asks for one. */
-async function postConfirmed(path, body) {
+/** Request that repeats itself with a proof of identity when the server asks for one. */
+async function postConfirmed(path, body, method = "POST") {
   let proof = {};
   for (;;) {
     try {
-      return await api(path, { method: "POST", body: JSON.stringify({ ...body, ...proof }) });
+      return await api(path, { method, body: JSON.stringify({ ...body, ...proof }) });
     } catch (e) {
       if (e.code !== "reauth_required") throw e;
       proof = await askReauth(e.message);

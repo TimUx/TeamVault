@@ -158,7 +158,7 @@ Topbar-Theme nutzt flache Inline-SVG-Icons (kein externes Icon-CDN). Jeder Unter
 
 - **Benutzer anlegen** öffnet ein **Modal** (nicht mehr am Seitenende): Auth-Backend (lokal / LDAP), Username, Anzeigename, E-Mail; bei **lokal** Login-Passwort (Policy wie Setup-Admin). LDAP-User ohne Passwort in TeamVault.
 - **Ansicht:** Tabelle (Standard), Liste oder Kacheln — Umschalter in der Toolbar
-- **Bearbeiten:** Anzeigename, E-Mail, Rollen (deutsche Bezeichnungen in der UI); für lokale User optional neues Login-Passwort (gleiche Policy)
+- **Bearbeiten:** Anzeigename, E-Mail, Rollen (deutsche Bezeichnungen in der UI); für lokale User optional neues Login-Passwort (gleiche Policy). Neues Passwort oder geänderte Rollen bestätigt der Admin mit dem eigenen 2FA-Code oder Login-Passwort
 - Status und Auth-Backend mit **deutschen Labels** (z. B. *Aktiv*, *Lokal*, *LDAP/AD*)
 - **LDAP-Verzeichnis** (wenn LDAP aktiv): Verzeichnis durchsuchen und User **vor der ersten Anmeldung importieren** — danach Gruppen zuweisen ohne JIT-Login
 
@@ -409,7 +409,7 @@ Beteiligt sind die betroffene Person, **ein Admin** und so viele **Verwahrer**, 
   | `admin` | `/api/admin/*` — zusätzlich müssen die **User-Rollen** Admin erlauben |
 
 - Cookie-Sessions ohne Scope-Einschränkung. **Legacy-Keys ohne Scopes** (`legacy_no_scopes` in der Key-Liste): nur **read-only** GET-Allowlist — keine Schreib- oder Admin-Aktionen. Key mit expliziten Scopes neu ausstellen und alten Key widerrufen.
-- **Sitzungswiderruf:** Cookie-Sessions des Users werden nach Login-Passwortwechsel/-reset, Rollenänderung und User-Disable gelöscht; Tenant-Disable widerruft alle Sessions des Tenants. Jede Cookie-Session wird zusätzlich gegen aktuellen User-/Tenant-Status geprüft (`disabled` → 401). API-Key-Sessions liegen nicht im Cookie-Store.
+- **Sitzungswiderruf:** Cookie-Sessions des Users werden nach Login-Passwortwechsel/-reset, Rollenänderung und User-Disable gelöscht; Tenant-Disable widerruft alle Sessions des Tenants, ein Restore die Sessions aller Benutzer. Jede Cookie-Session wird zusätzlich gegen aktuellen User-/Tenant-Status geprüft (`disabled` → 401). API-Key-Sessions liegen nicht im Cookie-Store.
 - Nach User-Disable: Secrets mit Envelope dieses Users rotieren (Hinweis + Liste `accessible-secrets` in Admin-UI; kein Auto-Rotate wegen ZK)
 - Tenant-Admins sehen standardmäßig in der Secret-Liste **Metadaten** (IDs, Title-Ciphertext) auch ohne eigenen Envelope — optional einschränkbar über Policy (siehe §3.8)
 
@@ -487,7 +487,7 @@ Liegt eine eigene Liste vor, wird der Online-Dienst nie gefragt. Eine unsortiert
 1. Als `platform_admin` anmelden, Vault entsperren.
 2. **Tenants & Migration → Snapshot herunterladen** (`GET /api/admin/backup`).
 3. Unlock-Keyfile und User-Recovery-Kits **nicht** in derselben Ablage wie den Snapshot.
-4. Restore: Snapshot-Datei wählen, `RESTORE` tippen → **Wiederherstellen**. Danach Login prüfen.
+4. Restore: Snapshot-Datei wählen, `RESTORE` tippen → **Wiederherstellen**. Alle Benutzer werden dabei abgemeldet, auch Sie. Danach neu anmelden und prüfen. API-Keys gehören zur Konfiguration und bleiben gültig.
 
 **Automatisch auf dem Server:** In **Krypto & Policy → Policy** den Abstand in Stunden eintragen. Die Dateien liegen unter `<data>/backups/teamvault-auto-<Zeit>.json`, ein anderer Ort lässt sich mit der Umgebungsvariable `TEAMVAULT_BACKUP_DIR` setzen. Unter **Tenants & Migration → Instanz-Backup** lassen sie sich ansehen, sofort anlegen, herunterladen und wiederherstellen; dort steht auch ein Fehler des letzten Laufs.
 

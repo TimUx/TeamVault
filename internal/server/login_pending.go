@@ -92,6 +92,12 @@ func (s *pendingLoginStore) consume(token string) (pendingLogin, bool) {
 	return p, true
 }
 
+func (s *pendingLoginStore) clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.m)
+}
+
 func (s *pendingLoginStore) pruneLocked(now time.Time) {
 	for k, p := range s.m {
 		if now.After(p.Expires) {

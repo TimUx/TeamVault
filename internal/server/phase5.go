@@ -321,6 +321,7 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		Email       string   `json:"email"`
 		Password    string   `json:"password"`
 		Roles       []string `json:"roles"`
+		reauthProof
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -370,6 +371,10 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		raw, _ := json.Marshal(body.Roles)
 		u.RolesJSON = string(raw)
+	}
+	if (body.Password != "" || body.Roles != nil && !sameRoles(oldRoles, body.Roles)) &&
+		!a.confirmAdmin(w, r, sess, body.reauthProof, "Login-Passwort oder Rollen eines Benutzers werden geändert.") {
+		return
 	}
 	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())

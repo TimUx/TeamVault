@@ -27,6 +27,7 @@ const (
 	nonceSize  = 12
 	currentVer = 1
 	hkdfInfo   = "teamvault-config-v1"
+	macInfo    = "teamvault-mac-v1"
 )
 
 // Data is the plaintext configuration held only in process memory after unlock.
@@ -45,8 +46,9 @@ type StorageConfig struct {
 }
 
 type Store struct {
-	path string
-	aead cipher.AEAD
+	path   string
+	aead   cipher.AEAD
+	macKey []byte
 }
 
 // Open derives the AEAD key from unlockKey and prepares the store at dir.
@@ -66,7 +68,11 @@ func Open(dir string, unlockKey []byte) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{path: filepath.Join(dir, fileName), aead: aead}, nil
+	macKey, err := hkdfSHA256(unlockKey, nil, []byte(macInfo), 32)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{path: filepath.Join(dir, fileName), aead: aead, macKey: macKey}, nil
 }
 
 func deriveKey(unlockKey []byte) ([]byte, error) {
@@ -196,4 +202,12 @@ func (s *Store) OpenBlob(blob []byte) ([]byte, error) {
 	nonce := blob[1 : 1+nonceSize]
 	ct := blob[1+nonceSize:]
 	return s.aead.Open(nil, nonce, ct, []byte(blobAAD))
+}
+
+// MAC returns a value for data that stays the same across restarts and cannot be
+// predicted without the unlock key.
+func (s *Store) MAC(data string) []byte {
+	m := hmac.New(sha256.New, s.macKey)
+	m.Write([]byte(data))
+	return m.Sum(nil)
 }

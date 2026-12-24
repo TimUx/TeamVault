@@ -108,7 +108,7 @@ func TestOneTimePassword(t *testing.T) {
 		t.Fatalf("%v", res)
 	}
 	// A reset by an admin starts over, a new own password does not.
-	putJSONCookie(t, url+"/api/admin/users/"+id, map[string]any{"display_name": "Berta", "password": password.TestLocalPassword}, admin)
+	putJSONCookie(t, url+"/api/admin/users/"+id, map[string]any{"reauth_password": testPW, "display_name": "Berta", "password": password.TestLocalPassword}, admin)
 	if _, res := login(password.TestLocalPassword); res["needs_password_change"] != true {
 		t.Fatalf("%v", res)
 	}
@@ -194,7 +194,7 @@ func TestPasskeyPolicy(t *testing.T) {
 	if st, body := login("berta"); st != http.StatusOK || body["needs_passkey_setup"] != false {
 		t.Fatalf("members are not covered: %d %v", st, body)
 	}
-	putJSONCookie(t, url+"/api/admin/users/"+id, map[string]any{"display_name": "Berta", "roles": []string{"tenant_admin"}}, admin)
+	putJSONCookie(t, url+"/api/admin/users/"+id, map[string]any{"reauth_password": testPW, "display_name": "Berta", "roles": []string{"tenant_admin"}}, admin)
 	jar := &cookieJar{m: map[string]string{}}
 	res := postJSON(t, url+"/api/auth/login", map[string]string{"tenant_slug": "acme", "username": "berta", "password": password.TestLocalPassword}, jar)
 	if res["needs_passkey_setup"] != true {

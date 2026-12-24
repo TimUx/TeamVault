@@ -225,7 +225,7 @@ Davon getrennt sind die ausschließlich lokal verwendeten **Offline-FIDO2-PRF-Cr
 - „Angemeldet bleiben“ verwendet 90 Tage und überspringt die serverseitige Idle-Ablaufprüfung. Dies ist eine Sicherheits-/Komfortentscheidung, kein Fortbestehen des entschlüsselten Vaults.
 - Nicht gemerkte Sitzungen unterliegen zusätzlich dem konfigurierten Idle-Timeout; es folgt der Policy, beträgt aber mindestens 15 Minuten.
 - Parallele Sitzungen auf mehreren Geräten sind erlaubt.
-- Eine Sitzung allein genügt nicht, um eine aktive 2FA zu ersetzen, das Master-Passwort neu zu setzen oder einen Passkey zu registrieren: Dafür verlangt der Server den aktuellen 2FA-Code oder das Login-Passwort.
+- Eine Sitzung allein genügt nicht, um eine aktive 2FA zu ersetzen, das Master-Passwort neu zu setzen, einen Passkey zu registrieren oder als Admin Login-Passwort und Rollen anderer zu ändern: Dafür verlangt der Server den aktuellen 2FA-Code oder das Login-Passwort.
 - Logout entfernt die betreffende Sitzung. Login-Passwort- oder Rollenänderungen widerrufen Benutzersitzungen in den dafür vorgesehenen Pfaden. Bei API-Zugriffen wird außerdem auf deaktivierte Benutzer/Tenants geprüft.
 
 Der Server hält Sitzungen im RAM und zusätzlich in `<data-dir>/sessions.json`. **Die Datei enthält nur SHA-256-Hashes der Sitzungstoken;** eine Kopie reicht daher nicht, um Sitzungen zu übernehmen. Metadaten wie Benutzer, Rollen und Ablaufzeit stehen dort unverschlüsselt, der Dateimodus ist `0600`. Dateien aus Version 1.5.42 oder älter enthalten verwendbare Token und werden beim ersten Start umgeschrieben; ältere Backups davon bleiben bis zum Ablauf der Sitzungen (höchstens 90 Tage) schützenswert.
@@ -259,7 +259,7 @@ Der aktuelle Server begrenzt im Prozessspeicher:
 | Zweiter TOTP-Login-Schritt | 30 Requests pro Minute und Remote-IP |
 | WebAuthn-Login-Beginn | 20 Requests pro Minute und Remote-IP |
 
-**Wachsende Wartezeit je Konto:** Nach 5 Fehlversuchen wartet das Konto 30 Sekunden, danach jeweils doppelt so lange, höchstens 15 Minuten. Eine Dauersperre gibt es nicht. Adressen, von denen sich das Konto schon angemeldet hat, zählen getrennt, damit Fremde den Inhaber nicht aussperren. Unbekannte Benutzernamen verhalten sich gleich. Bei der nächsten Anmeldung erfährt der Inhaber Anzahl und Zeitpunkt der Fehlversuche (`login-failures.json`).
+**Wachsende Wartezeit je Konto:** Nach 5 Fehlversuchen wartet das Konto 30 Sekunden, danach jeweils doppelt so lange, höchstens 15 Minuten. Eine Dauersperre gibt es nicht. Adressen, von denen sich das Konto schon angemeldet hat, zählen getrennt, damit Fremde den Inhaber nicht aussperren. Unbekannte Benutzernamen verhalten sich gleich: gleiche Antwort, gleiche Wartezeit und ähnliche Dauer; auch der Passkey-Start antwortet für jeden Namen. Ist LDAP aktiv, kann die Dauer noch zeigen, ob ein Name zu einem lokalen Konto gehört. Bei der nächsten Anmeldung erfährt der Inhaber Anzahl und Zeitpunkt der Fehlversuche (`login-failures.json`).
 
 Diese Grenzen sind pfadbezogen, nicht als universeller Schutz aller API-Endpunkte zu verstehen. Sie sind nicht zwischen Replicas synchronisiert und gehen bei Neustart verloren. Hinter einem Proxy kann `RemoteAddr` dessen Adresse sein; dann teilen sich Benutzer ein IP-Limit. Ergänzende Edge-Rate-Limits, Monitoring und eine passende Proxy-Topologie sind erforderlich. Gegen Offline-Passwortversuche an gestohlenen Key-Blobs wirken diese Limits nicht; dort ist Argon2id maßgeblich.
 

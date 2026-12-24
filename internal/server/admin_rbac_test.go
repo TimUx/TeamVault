@@ -51,7 +51,8 @@ func TestTenantAdminCannotAccessPlatformConfig(t *testing.T) {
 		t.Fatal("orgadmin not created")
 	}
 	postJSONCookie(t, ts.URL+"/api/admin/users/"+orgID+"/roles", map[string]any{
-		"roles": []string{"tenant_admin", "member"},
+		"reauth_password": testPW,
+		"roles":           []string{"tenant_admin", "member"},
 	}, platJar)
 
 	orgJar := &cookieJar{m: map[string]string{}}

@@ -8,12 +8,14 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/teamvault/teamvault/internal/store"
 )
 
@@ -141,7 +143,7 @@ func TestRegisterAndLogin(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m, a := NewManager(), newAuthenticator(t, flags)
 			u := register(t, m, a)
-			opts, key, err := m.BeginLogin(rpID, origins, u)
+			opts, key, err := m.BeginLogin(rpID, origins, u, []byte("seed"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -184,7 +186,7 @@ func TestLoginRejects(t *testing.T) {
 		"other challenge":    func([]byte) []byte { return a.get(t, make([]byte, 32)) },
 		"no JSON":            func([]byte) []byte { return []byte("x") },
 	} {
-		opts, key, err := m.BeginLogin(rpID, origins, u)
+		opts, key, err := m.BeginLogin(rpID, origins, u, []byte("seed"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -197,7 +199,7 @@ func TestLoginRejects(t *testing.T) {
 func TestChallengesExpire(t *testing.T) {
 	m, a := NewManager(), newAuthenticator(t, flagUV)
 	u := register(t, m, a)
-	opts, key, err := m.BeginLogin(rpID, origins, u)
+	opts, key, err := m.BeginLogin(rpID, origins, u, []byte("seed"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +210,7 @@ func TestChallengesExpire(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	m.challenges.data["old"] = c
-	if _, _, err := m.BeginLogin(rpID, origins, u); err != nil {
+	if _, _, err := m.BeginLogin(rpID, origins, u, []byte("seed")); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := m.challenges.data["old"]; ok {
@@ -218,9 +220,6 @@ func TestChallengesExpire(t *testing.T) {
 
 func TestIncompleteInput(t *testing.T) {
 	m := NewManager()
-	if _, _, err := m.BeginLogin(rpID, origins, newUser()); err == nil {
-		t.Error("login without passkeys")
-	}
 	if _, _, err := m.BeginRegistration("", origins, newUser()); err == nil {
 		t.Error("registration without relying party")
 	}
@@ -229,5 +228,55 @@ func TestIncompleteInput(t *testing.T) {
 	}
 	if _, err := m.FinishRegistration(rpID, origins, newUser(), "missing", nil); err == nil {
 		t.Error("registration without a challenge")
+	}
+}
+
+// The answer to "who is this?" has the same shape for everybody, contains the
+// real passkeys and stays the same when asked again.
+func TestLoginAnswersLookAlike(t *testing.T) {
+	m := NewManager()
+	list := func(u *User, seed string) (ids []string) {
+		t.Helper()
+		opts, _, err := m.BeginLogin(rpID, origins, u, []byte(seed))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range opts.Response.AllowedCredentials {
+			if c.Type != "public-key" || len(c.Transport) != 0 || slices.Contains(ids, string(c.CredentialID)) {
+				t.Errorf("telling or repeated entry: %+v", c)
+			}
+			ids = append(ids, string(c.CredentialID))
+		}
+		return ids
+	}
+	for n, want := range map[int]int{0: 8, 1: 8, 3: 8, 8: 8, 9: 16} {
+		u := newUser()
+		for i := range n {
+			u.Credentials = append(u.Credentials, webauthn.Credential{
+				ID: append(make([]byte, 31), byte(i)), Transport: []protocol.AuthenticatorTransport{protocol.USB},
+			})
+		}
+		ids := list(u, "a")
+		if len(ids) != want || !slices.Equal(ids, list(u, "a")) {
+			t.Errorf("%d passkeys: %d entries, or not the same again", n, len(ids))
+		}
+		for _, c := range u.Credentials {
+			if !slices.Contains(ids, string(c.ID)) {
+				t.Errorf("%d passkeys: a real one is missing", n)
+			}
+		}
+	}
+	if slices.Equal(list(nil, "a"), list(nil, "b")) {
+		t.Error("two names share their placeholders")
+	}
+	// A placeholder does not let anybody in.
+	a := newAuthenticator(t, flagUV)
+	opts, key, err := m.BeginLogin(rpID, origins, nil, []byte("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.id = opts.Response.AllowedCredentials[0].CredentialID
+	if _, err := m.FinishLogin(rpID, origins, newUser(), key, a.get(t, opts.Response.Challenge)); err == nil {
+		t.Error("placeholder accepted")
 	}
 }

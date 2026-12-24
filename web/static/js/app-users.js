@@ -490,10 +490,7 @@ function setupUsers(ui) {
           if (pwErr) throw new Error(pwErr);
           body.password = pw;
         }
-        await api("/api/admin/users/" + encodeURIComponent(editingUser.id), {
-          method: "PUT",
-          body: JSON.stringify(body),
-        });
+        await postConfirmed("/api/admin/users/" + encodeURIComponent(editingUser.id), body, "PUT");
         closeUserEditor();
         await ui.refreshAdmin();
       } catch (e) {

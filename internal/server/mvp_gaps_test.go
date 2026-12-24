@@ -103,10 +103,12 @@ func TestMVPGapsLDAPConnPolicyRateLimitShamir(t *testing.T) {
 	}, jar)
 	bobID := created["id"].(string)
 	postJSONCookie(t, ts.URL+"/api/admin/users/"+bobID+"/roles", map[string]any{
-		"roles": []string{"member", "tenant_admin"},
+		"reauth_password": testPW,
+		"roles":           []string{"member", "tenant_admin"},
 	}, jar)
 	postJSONCookie(t, ts.URL+"/api/admin/users/"+bobID+"/password", map[string]string{
-		"password": "Vq8!sNw2-Hr5tKd0",
+		"reauth_password": testPW,
+		"password":        "Vq8!sNw2-Hr5tKd0",
 	}, jar)
 
 	// Shamir roundtrip (vendored HashiCorp)

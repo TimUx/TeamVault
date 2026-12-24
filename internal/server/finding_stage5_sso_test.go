@@ -550,7 +550,7 @@ func TestSSOAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code := e.post("/api/admin/users/"+string(anna.ID)+"/password", map[string]string{"password": testPW}, e.admin); code != http.StatusOK {
+	if code := e.post("/api/admin/users/"+string(anna.ID)+"/password", map[string]string{"reauth_password": testPW, "password": testPW}, e.admin); code != http.StatusOK {
 		t.Fatal(code)
 	}
 	if e.post("/api/auth/login", map[string]string{"tenant_slug": "tenant", "username": "anna", "password": testPW}, newJar()) != http.StatusOK {
