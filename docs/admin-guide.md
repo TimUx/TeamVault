@@ -87,12 +87,13 @@ New-Item -ItemType Directory -Force secrets | Out-Null
 | `TEAMVAULT_MASTER_UNLOCK_KEY` | Nur Dev/Test-Fallback (Key-Bytes in Env) |
 | `TEAMVAULT_PUBLISH_PORT` / `TEAMVAULT_UNLOCK_KEY_HOST` | Docker Compose via `.env` |
 | `TEAMVAULT_IMAGE` | GHCR-Image, z. B. `ghcr.io/timux/teamvault:1.6.5` |
-| `TEAMVAULT_PULL_POLICY` | Default `always` |
+| `TEAMVAULT_PUBLISH_BIND` | Host-Adresse des Ports, Default `127.0.0.1` (nur dieser Rechner) |
+| `TEAMVAULT_PULL_POLICY` | Default `missing` (Update nur mit `docker compose pull`) |
 
 ### 2.4 Start
 
 ```bash
-# Docker: immer zuerst pullen (CI-Images)
+# Docker
 docker compose pull && docker compose up -d
 
 # Go: .env laden
@@ -426,7 +427,9 @@ Siehe [Installationsanleitung](install-guide.md) und Root-[README](../README.md#
 - Volume `/data` — Vault/Config
 - Unlock-Datei → `/run/secrets/teamvault_unlock` (read-only), Host-Pfad über `TEAMVAULT_UNLOCK_KEY_HOST`
 
-Default-Image: `ghcr.io/timux/teamvault:latest` (`TEAMVAULT_IMAGE`) — von CI nach Push auf `main` / Tags `v*` veröffentlicht. Compose hat **keinen** lokalen `build:`-Schritt; nur Pull (`pull_policy: always`).
+Default-Image: `ghcr.io/timux/teamvault:latest` (`TEAMVAULT_IMAGE`) — das neueste Release. Pushes auf `main` erscheinen nur als `:main`. Compose hat **keinen** lokalen `build:`-Schritt. Updates kommen erst mit `docker compose pull`, ein Neustart ändert die Version nicht.
+
+Der Container läuft ohne Root, mit schreibgeschütztem Dateisystem, ohne Capabilities und mit eigenem Healthcheck (`docker ps` zeigt `healthy`). Der Port liegt nur auf `127.0.0.1`; siehe [Installationsanleitung](install-guide.md#env-und-unlock-key) für den HTTPS-Proxy und Server ohne Internet.
 
 ```bash
 docker compose pull && docker compose up -d
@@ -521,7 +524,7 @@ Liegt eine eigene Liste vor, wird der Online-Dienst nie gefragt. Eine unsortiert
 
 ### 6.3 Unterpfad, Domain & Reverse Proxy
 
-TeamVault passt sich pro Installation an — **Standalone** (direkt auf `:8080`), **Subdomain** (`https://vault.firma.de/`) oder **Unterpfad** (`https://storage.firma.de/vault/`). Domain und Subdomain erfordern keine Sonderkonfiguration; nur ein URL-Pfad-Präfix und ggf. Proxy-Header.
+TeamVault passt sich pro Installation an — **Standalone** (direkt auf `:8080`, nur lokal), **Subdomain** (`https://vault.firma.de/`) oder **Unterpfad** (`https://storage.firma.de/vault/`). Domain und Subdomain erfordern keine Sonderkonfiguration; nur ein URL-Pfad-Präfix und ggf. Proxy-Header.
 
 **Wichtig:** Am Proxy **kein** `uri strip_prefix` — der volle Pfad muss bei TeamVault ankommen.
 

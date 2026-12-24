@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -243,4 +245,46 @@ func open(t *testing.T) *sqlite.Store {
 		t.Fatal(err)
 	}
 	return s
+}
+
+func TestDatabaseReadableByOwnerOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no file modes")
+	}
+	for name, spell := range map[string]func(string) string{
+		"path":         func(p string) string { return p },
+		"with options": func(p string) string { return p + "?_pragma=foreign_keys(1)" },
+		"URI":          func(p string) string { return "file:" + p + "?mode=rwc" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "t.db")
+			check := func(when string) {
+				t.Helper()
+				s, err := sqlite.Open(spell(path))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer s.Close()
+				files, _ := filepath.Glob(path + "*")
+				if len(files) == 0 {
+					t.Fatalf("%s: no database at %s", when, path)
+				}
+				for _, f := range files {
+					if st, err := os.Stat(f); err != nil || st.Mode().Perm() != 0o600 {
+						t.Errorf("%s: %s: %v, %v", when, filepath.Base(f), st, err)
+					}
+				}
+			}
+			check("new")
+			if err := os.Chmod(path, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			check("from an older version")
+		})
+	}
+	mem, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = mem.Close()
 }

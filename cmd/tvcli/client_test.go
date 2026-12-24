@@ -39,3 +39,15 @@ func TestRequestsStateVersionAndOrigin(t *testing.T) {
 		t.Fatalf("outdated: %v", err)
 	}
 }
+
+func TestPlainHTTPWarnsOnlyForNetworkAddresses(t *testing.T) {
+	for base, want := range map[string]bool{
+		"http://vault.firma.local": true, "HTTP://10.0.0.5:8080": true,
+		"https://vault.firma.local": false, "http://localhost:8080": false,
+		"http://127.0.0.1:8080": false, "http://[::1]:8080": false,
+	} {
+		if got := plainHTTP(base); got != want {
+			t.Errorf("plainHTTP(%q) = %v", base, got)
+		}
+	}
+}

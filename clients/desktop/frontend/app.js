@@ -627,7 +627,17 @@
     }
   });
 
+  function plainHTTP(address) {
+    try {
+      const u = new URL(address);
+      return u.protocol === "http:" && !/^(localhost|127(\.\d+){3}|\[::1\])$/.test(u.hostname);
+    } catch (_) {
+      return false;
+    }
+  }
+
   function showLogin(message) {
+    $("lInsecure").hidden = !plainHTTP(state.serverURL);
     state.unlockOffline = false;
     $("lUser").value = state.username || "";
     setError("lError", message);

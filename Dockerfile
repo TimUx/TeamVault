@@ -75,4 +75,6 @@ EXPOSE 8080
 VOLUME ["/data"]
 
 USER nonroot:nonroot
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
+  CMD ["/usr/local/bin/teamvault", "-healthcheck"]
 ENTRYPOINT ["/usr/local/bin/teamvault"]

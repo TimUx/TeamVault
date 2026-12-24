@@ -452,6 +452,12 @@ function brandMark(cls) {
 }
 
 /** Info callout with icon — for explanatory hints (not status lines or inline labels). */
+// Shown where passwords are entered; localhost counts as secure.
+function insecureConnectionHtml() {
+  if (window.isSecureContext !== false) return "";
+  return `<p class="error" role="alert">Diese Verbindung ist nicht verschlüsselt. Passwörter sind im Netzwerk mitlesbar, und der Vault funktioniert so nur eingeschränkt. Bitte TeamVault über https:// öffnen oder die IT informieren.</p>`;
+}
+
 function hintBox(bodyHtml, opts = {}) {
   const { id, hidden, className } = opts;
   let cls = "hint-box";

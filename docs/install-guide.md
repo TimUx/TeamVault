@@ -123,12 +123,24 @@ docker compose pull && docker compose up -d
 | Variable | Rolle |
 |----------|--------|
 | `TEAMVAULT_PUBLISH_PORT` | Host-Port (Compose) |
+| `TEAMVAULT_PUBLISH_BIND` | Host-Adresse, auf der der Port erreichbar ist, Default `127.0.0.1` |
 | `TEAMVAULT_UNLOCK_KEY_HOST` | Host-Pfad zum Keyfile (Compose-Mount) |
-| `TEAMVAULT_IMAGE` | CI-Image, Default `ghcr.io/timux/teamvault:latest` |
-| `TEAMVAULT_PULL_POLICY` | Compose-Pull, Default `always` |
+| `TEAMVAULT_IMAGE` | Image, Default `ghcr.io/timux/teamvault:latest` (neuestes Release) |
+| `TEAMVAULT_PULL_POLICY` | Compose-Pull, Default `missing`: Updates nur mit `docker compose pull` |
 | `TEAMVAULT_MASTER_UNLOCK_KEY_FILE` | Pfad für den Go-Prozess (`.env` sourcen) |
 | `TEAMVAULT_ADDR` / `TEAMVAULT_DATA_DIR` | Bind-Adresse / Datenverzeichnis (Go) |
 | `TEAMVAULT_BASE_PATH` / `TEAMVAULT_TRUST_FORWARDED` | Optional: Unterpfad / Proxy-Header (überschreibt Admin-UI); siehe [Admin Guide §6.3](admin-guide.md#63-unterpfad-domain--reverse-proxy) |
+
+TeamVault spricht selbst nur HTTP. Der Container veröffentlicht den Port deshalb nur auf `127.0.0.1`; davor gehört ein Reverse Proxy mit HTTPS auf demselben Rechner, z. B. Caddy mit interner CA:
+
+```caddy
+vault.firma.local {
+    tls internal            # oder: tls /pfad/cert.pem /pfad/key.pem
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Danach Administration → **Zugriff & Proxy → Proxy-Header vertrauen** einschalten. Läuft der Proxy auf einem anderen Rechner, `TEAMVAULT_PUBLISH_BIND` auf die Adresse dieses Rechners setzen und den Port per Firewall auf den Proxy beschränken.
 
 **Image pinnen (empfohlen für Prod):**
 
@@ -137,12 +149,22 @@ docker compose pull && docker compose up -d
 TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:1.6.5
 ```
 
-CI-Tags (Workflow `.github/workflows/docker.yml`):
+**Ohne Internet:** Image auf einem Rechner mit Internet holen und übertragen:
+
+```bash
+docker pull ghcr.io/timux/teamvault:<version>
+docker save ghcr.io/timux/teamvault:<version> -o teamvault.tar
+# auf dem Server:
+docker load -i teamvault.tar     # Version in .env eintragen, dann:
+docker compose up -d
+```
+
+CI-Tags:
 
 | Event | Beispiel-Tags |
 |-------|----------------|
-| Push `main` | `latest`, `main`, `sha-…` |
-| Tag `v1.6.5` | `1.6.5`, `1.6` |
+| Push `main` (`docker.yml`) | `main`, `sha-…` — Entwicklungsstand, nicht für den Betrieb |
+| Release `v1.6.5` (`release.yml`) | `1.6.5`, `1.6`, `latest` — mit Cosign signiert, siehe [release-verification.md](release-verification.md#container-image) |
 
 **Prod:** Unlock immer als Keyfile/Secret-Mount. Die Env-Variable `TEAMVAULT_MASTER_UNLOCK_KEY` (Key-Bytes direkt) ist nur Dev/Test-Fallback — die Install-Skripte setzen sie bewusst nicht.
 
@@ -206,7 +228,8 @@ Für **Offline-Lesen** im Browser (verschlüsselte lokale Kopie, Löschfrist per
 | GHCR-Pull fehlgeschlagen | `docker login ghcr.io`; Package öffentlich/sichtbar? Sonst `TEAMVAULT_BUILD=1` / `docker-compose.build.yml` |
 | Go zu alt | Go 1.25+ von [go.dev/dl](https://go.dev/dl/) |
 | Setup erscheint erneut | Anderes Data-Dir oder anderes Unlock-Keyfile |
-| Altes Image | `docker compose pull` — `TEAMVAULT_PULL_POLICY=always` ist Default |
+| Altes Image | `docker compose pull && docker compose up -d`; bei fester Version zuerst `TEAMVAULT_IMAGE` in `.env` anheben |
+| Von anderen Rechnern nicht erreichbar | Gewollt: Port liegt auf `127.0.0.1`. Reverse Proxy mit HTTPS davorschalten oder `TEAMVAULT_PUBLISH_BIND` setzen |
 
 ## Verwandte Doku
 
