@@ -52,14 +52,14 @@ Nach dem Login (oder nach Onboarding) erscheint **Vault entsperren**:
 Beim ersten Vault-Zugriff führt ein **zweistufiger Assistent** durch die Einrichtung:
 
 1. **Schritt 1 — Master-Passwort:** mindestens 16 Zeichen, mit Groß- und Kleinbuchstaben, Ziffer und Sonderzeichen; **Umlaute und Leerzeichen sind erlaubt** → **Schlüssel erzeugen** (läuft lokal im Browser)
-2. **Schritt 2 — Recovery-Kit** (bei Modus *User Recovery-Kit*): Kit **kopieren** oder **herunterladen**, Checkliste abarbeiten, Häkchen **Ich habe das Recovery-Kit gesichert** setzen → **Weiter zur App**
+2. **Schritt 2 — Recovery-Kit** (bei Modus *User Recovery-Kit*): Kit **kopieren** oder **herunterladen**, Checkliste abarbeiten, Häkchen **Ich habe das Recovery-Kit außerhalb von TeamVault gesichert** setzen → **Weiter zur App**
 3. Bei **Admin-Escrow** entfällt das Kit — nach der Schlüsselerzeugung direkt **Weiter zur App**
 
 ![Onboarding Schritt 1](images/onboard.png)
 
 ![Recovery-Kit](images/onboard-recovery-kit.png)
 
-Ohne Master-Passwort **und** ohne Recovery-Kit (bzw. ohne Admin-Escrow-Prozess) sind Ihre Secrets **nicht wiederherstellbar**.
+Ohne Master-Passwort **und** ohne Recovery-Kit (bzw. ohne Admin-Escrow-Prozess) sind Ihre Secrets **nicht wiederherstellbar**. Bewahren Sie das Kit außerhalb von TeamVault auf, am besten ausgedruckt an einem verschlossenen Ort.
 
 ## 4. Vault entsperren
 
@@ -138,7 +138,7 @@ Hat jemand anderes das Secret in der Zwischenzeit geändert, warnt TeamVault bei
 
 ### Teilen
 
-Im Secret-Detail unter **Zugriff** verfügbare User und Gruppen per Klick oder Drag & Drop hinzufügen. Entfernen rotiert den Datenschlüssel (alter Schlüssel wird ungültig).  
+Im Secret-Detail unter **Zugriff** verfügbare User und Gruppen auswählen (Klick, Leertaste oder nach rechts ziehen), die Rechte prüfen und mit **Mit … teilen** bestätigen. Erst dann wird geteilt. Entfernen rotiert den Datenschlüssel (alter Schlüssel wird ungültig).  
 Jeder Empfänger erhält einen eigenen Umschlag um den Datenschlüssel (kein gemeinsames Gruppenpasswort). Empfänger müssen im gleichen Tenant **onboarded** sein.
 
 Ein privates Secret wird durch Teilen zum **geteilten** Secret und wandert in die Liste **Geteilte Secrets**. Entfernen aller Freigaben macht es wieder privat.
@@ -159,7 +159,7 @@ Wird ein User **neu in eine Gruppe** aufgenommen oder später erst onboardet, er
 
 **Import** legt Secrets immer als **privat** an.
 
-**Nur lesen:** Ist dieses Recht vom Plattform-Admin erlaubt, können Empfänger das Secret ansehen und kopieren, aber nicht ändern, teilen oder löschen. Das Passwort selbst kennen sie trotzdem.
+**Nur lesen:** Ist dieses Recht vom Plattform-Admin erlaubt, können Empfänger das Secret ansehen und kopieren, aber nicht ändern, teilen oder löschen. Es ist dann für neue Freigaben vorausgewählt. Das Passwort selbst kennen sie trotzdem.
 
 ### Tags & Suche
 

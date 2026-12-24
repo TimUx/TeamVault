@@ -30,9 +30,9 @@ function stepView(repaint) {
   if (state.step === 1) {
     const n = el(`<div>
       <h1>Storage</h1>
-      <label>Backend</label>
+      <label for="backend">Backend</label>
       <select id="backend"><option value="sqlite">SQLite</option><option value="json">JSON-File</option></select>
-      <label>Pfad / DSN (optional)</label>
+      <label for="dsn">Pfad / DSN (optional)</label>
       <input id="dsn" placeholder="Standard unter data/" />
       <div class="row">
         <button class="btn-ghost" type="button" data-b>Zurück</button>
@@ -52,13 +52,13 @@ function stepView(repaint) {
   if (state.step === 2) {
     const n = el(`<div>
       <h1>Tenant & lokaler Admin</h1>
-      <label>Tenant-Name</label><input id="tname" />
-      <label>Slug</label><input id="tslug" placeholder="mein-team" />
-      <label>Admin-Username</label><input id="user" />
-      <label>Anzeigename</label><input id="disp" />
-      <label>E-Mail</label><input id="email" type="email" />
-      <label>Login-Passwort (${PASSWORD_POLICY})</label><input id="pw" type="password" autocomplete="new-password" minlength="16" data-strength data-strength-names="user,disp,email,tname,tslug" />
-      <label>Passwort wiederholen</label><input id="pw2" type="password" />
+      <label for="tname">Tenant-Name</label><input id="tname" />
+      <label for="tslug">Slug</label><input id="tslug" placeholder="mein-team" />
+      <label for="user">Admin-Username</label><input id="user" />
+      <label for="disp">Anzeigename</label><input id="disp" />
+      <label for="email">E-Mail</label><input id="email" type="email" />
+      <label for="pw">Login-Passwort (${PASSWORD_POLICY})</label><input id="pw" type="password" autocomplete="new-password" minlength="16" data-strength data-strength-names="user,disp,email,tname,tslug" />
+      <label for="pw2">Passwort wiederholen</label><input id="pw2" type="password" />
       <div class="error" id="err" hidden></div>
       <div class="row">
         <button class="btn-ghost" type="button" data-b>Zurück</button>
@@ -91,9 +91,9 @@ function stepView(repaint) {
     const n = el(`<div>
       <h1>Argon2id-Parameter</h1>
       ${hintBox("Clientseitige Vault-KDF (Master-Passwort). Login-Hash ist getrennt.")}
-      <label>Memory (KiB)</label><input id="mem" type="number" min="19456" />
-      <label>Time (Iterationen)</label><input id="time" type="number" min="2" />
-      <label>Parallelism</label><input id="par" type="number" min="1" />
+      <label for="mem">Memory (KiB)</label><input id="mem" type="number" min="19456" />
+      <label for="time">Time (Iterationen)</label><input id="time" type="number" min="2" />
+      <label for="par">Parallelism</label><input id="par" type="number" min="1" />
       <p id="argErr" class="error" role="alert" hidden></p>
       <div class="row">
         <button class="btn-ghost" type="button" data-b>Zurück</button>
@@ -121,7 +121,7 @@ function stepView(repaint) {
   if (state.step === 4) {
     const n = el(`<div>
       <h1>Key-Recovery</h1>
-      <label>Modus</label>
+      <label for="mode">Modus</label>
       <select id="mode">
         <option value="user_kit">Recovery-Kit pro Benutzer</option>
         <option value="admin_escrow">Admin-Escrow</option>
@@ -150,7 +150,7 @@ function stepView(repaint) {
     <pre class="hint" id="sum"></pre>
     <label class="inline"><input id="require2fa" type="checkbox" /> 2FA für alle Benutzer verlangen (empfohlen)</label>
     <label class="inline"><input id="autoBackup" type="checkbox" /> Täglich automatisch ein Backup auf dem Server anlegen (empfohlen)</label>
-    <label>Setup-Token</label>
+    <label for="setup_token">Setup-Token</label>
     <input id="setup_token" type="password" autocomplete="off" />
     <div class="error" id="err" hidden></div>
     <div class="ok" id="ok" hidden></div>
@@ -260,23 +260,23 @@ function ssoErrorText(code) {
 function renderLogin(app) {
   const n = el(`<div class="panel">
     <h1>Login</h1>
-    <div id="loginStep1">
+    <form id="loginStep1" method="post">
       ${insecureConnectionHtml()}
       ${hintBox("Login-Passwort oder Passkey. Zum Entschlüsseln des Vaults brauchen Sie weiterhin Ihr Master-Passwort.")}
       ${hintBox("Für die Wiederherstellung per Recovery-Kit ist eine Online-Anmeldung erforderlich. Danach öffnet sich im Entsperrbildschirm direkt der Recovery-Bereich.", { id: "loginRecoverHint", hidden: true })}
       <div id="tenantChoice">
-        <label>Organisation</label>
+        <label for="slug">Organisation</label>
         <select id="slug" autocomplete="organization" disabled>
           <option value="">Lade Organisationen…</option>
         </select>
         ${hintBox("Bestehende Mandanten — Auswahl für diesen Login.")}
       </div>
-      <label>Username</label><input id="user" autocomplete="username" />
-      <label>Passwort</label><input id="pw" type="password" autocomplete="current-password" />
+      <label for="user">Username</label><input id="user" autocomplete="username" />
+      <label for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password" />
       <label class="inline"><input id="rememberLogin" type="checkbox" /> Login merken (max. 90 Tage, Master-Passwort bleibt erforderlich)</label>
       <div class="error login-err" hidden></div>
       <div class="row">
-        <button class="btn-accent" type="button" id="doLogin">Anmelden</button>
+        <button class="btn-accent" type="submit" id="doLogin">Anmelden</button>
         <button class="btn-ghost" type="button" id="doPasskey">Passkey</button>
         <button class="btn-ghost" type="button" id="doSSO" hidden></button>
       </div>
@@ -286,7 +286,7 @@ function renderLogin(app) {
         <p class="error" id="offlineExpired" hidden role="alert"></p>
         <button class="btn-ghost btn-with-ico" type="button" id="doOffline">${btnLabel("unlock", "Offline entsperren")}</button>
       </div>
-    </div>
+    </form>
     <div id="loginStep2" hidden>
       <p class="login-step-title">Zwei-Faktor-Authentifizierung</p>
       ${hintBox("Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein.")}
@@ -408,7 +408,8 @@ function renderLogin(app) {
     try { localStorage.setItem("tv-tenant-slug", slugSel.value); } catch (_) {}
     location.href = tvPath("/api/auth/oidc/start") + "?" + q;
   };
-  n.querySelector("#doLogin").onclick = async () => {
+  step1.onsubmit = async (ev) => {
+    ev.preventDefault();
     setLoginErr("");
     try {
       const tenantSlug = tenantChoice.hidden ? "" : slugSel.value.trim();
@@ -427,11 +428,6 @@ function renderLogin(app) {
       setLoginErr(e.message);
     }
   };
-  ["#pw", "#user", "#slug"].forEach((sel) => {
-    n.querySelector(sel).addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") n.querySelector("#doLogin").click();
-    });
-  });
   n.querySelector("#doPasskey").onclick = async () => {
     setLoginErr("");
     try {
@@ -573,6 +569,13 @@ function credentialToJSON(cred) {
   return out;
 }
 
+function forgottenMasterText(recoveryMode) {
+  const nobody = "Niemand kann dieses Passwort zurücksetzen, auch die IT nicht. ";
+  return nobody + (recoveryMode === "admin_escrow"
+    ? "Haben Sie es vergessen, kommen Sie nur auf Antrag wieder an Ihre Einträge: Die Administration und mehrere Verwahrer müssen zustimmen. Das geht erst, wenn Ihre Organisation dafür einen Escrow-Schlüssel hat."
+    : "Haben Sie es vergessen, hilft nur das Recovery-Kit aus dem nächsten Schritt. Fehlt auch das, sind Ihre Einträge verloren.");
+}
+
 function renderOnboard(app) {
   const wrap = el(`<div class="onboard-wrap">
     <div class="steps" id="obStepper">
@@ -596,19 +599,29 @@ function renderOnboard(app) {
     }).join("");
   }
 
+  /** What happens if the password is forgotten, before it is chosen. */
+  function paintForgottenHint() {
+    const box = panel.querySelector("#obForgotten");
+    if (!box) return;
+    box.hidden = !account; // depends on the organisation
+    if (account) setHintBox(box, forgottenMasterText(account.recovery_mode));
+  }
+
   function renderPasswordStep() {
     setStepper(1, account?.recovery_mode === "admin_escrow");
     panel.innerHTML = `
       <h1>Vault-Onboarding</h1>
-      ${hintBox("Legen Sie Ihr persönliches Master-Passwort fest. Es wird nur im Browser verwendet, der Server sieht es nie. Anforderungen: " + MASTER_PASSWORD_POLICY + ".")}
-      <label>Master-Passwort (${MASTER_PASSWORD_POLICY})</label>
+      ${hintBox("Legen Sie Ihr persönliches Master-Passwort fest. Es ist ein anderes als Ihr Login-Passwort, wird nur im Browser verwendet, und der Server sieht es nie.")}
+      ${hintBox("", { id: "obForgotten" })}
+      <label for="mpw">Master-Passwort (${MASTER_PASSWORD_POLICY})</label>
       <input id="mpw" type="password" autocomplete="new-password" minlength="16" data-strength />
-      <label>Wiederholen</label>
+      <label for="mpw2">Wiederholen</label>
       <input id="mpw2" type="password" autocomplete="new-password" minlength="16" />
       <div class="error" id="err" hidden></div>
       <div class="row onboard-actions">
         <button class="btn-accent" type="button" id="doOnboard">Schlüssel erzeugen</button>
       </div>`;
+    paintForgottenHint();
     panel.querySelector("#doOnboard").onclick = runOnboard;
     panel.querySelector("#mpw2").addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") panel.querySelector("#doOnboard").click();
@@ -661,7 +674,7 @@ function renderOnboard(app) {
         kitB64 = TVCrypto.b64enc(kit);
         kitText =
           "TeamVault Recovery-Kit\n" +
-          "Bewahren Sie diese Datei sicher auf.\n" +
+          "Bewahren Sie diese Datei sicher und außerhalb von TeamVault auf, am besten ausgedruckt.\n" +
           "Ohne Kit und ohne Master-Passwort sind Secrets verloren.\n\n" +
           kitB64 + "\n";
         kit.fill(0);
@@ -684,7 +697,7 @@ function renderOnboard(app) {
       ${hintBox("Dieses Kit wird nur einmal angezeigt. Ohne Kit und ohne Master-Passwort sind Ihre Secrets nicht wiederherstellbar.")}
       <ol class="onboard-checklist">
         <li>Recovery-Kit <strong>kopieren</strong> oder als Datei <strong>herunterladen</strong></li>
-        <li>An einem sicheren Ort aufbewahren (Passwort-Manager, Tresor, …)</li>
+        <li><strong>Außerhalb von TeamVault</strong> aufbewahren, am besten ausgedruckt an einem verschlossenen Ort. In TeamVault selbst kommen Sie im Notfall nicht daran.</li>
         <li>Unten bestätigen und zur App wechseln</li>
       </ol>
       <code class="mono onboard-kit" id="kitval"></code>
@@ -692,7 +705,7 @@ function renderOnboard(app) {
         <button class="btn-ghost" type="button" id="kitCopy">In Zwischenablage kopieren</button>
         <button class="btn-ghost" type="button" id="kitDl">Als .txt herunterladen</button>
       </div>
-      <label class="inline onboard-confirm"><input id="kitSaved" type="checkbox" /> Ich habe das Recovery-Kit gesichert</label>`;
+      <label class="inline onboard-confirm"><input id="kitSaved" type="checkbox" /> Ich habe das Recovery-Kit außerhalb von TeamVault gesichert</label>`;
     panel.innerHTML = `
       <h1>Vault eingerichtet</h1>
       <div class="onboard-success">
@@ -731,6 +744,7 @@ function renderOnboard(app) {
     const page = pendingSetupPage(me);
     if (page && page !== "/onboard") { tvGo(page); return; }
     setStepper(1, me.recovery_mode === "admin_escrow");
+    paintForgottenHint();
   }).catch(() => {});
 
   renderPasswordStep();
@@ -842,7 +856,7 @@ function renderTotpOnboard(app) {
             <pre class="mono" id="otpurl"></pre>
           </div>
         </div>
-        <label>Code bestätigen</label><input id="code" inputmode="numeric" autocomplete="one-time-code" />
+        <label for="code">Code bestätigen</label><input id="code" inputmode="numeric" autocomplete="one-time-code" />
         <div class="row">
           <button class="btn-accent" type="button" id="en">Aktivieren</button>
           <button class="btn-ghost" type="button" id="out">Abmelden</button>
