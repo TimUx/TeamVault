@@ -44,7 +44,7 @@ func TestSetupCommitAndLoginHTTP(t *testing.T) {
 		"storage": map[string]string{"backend": "sqlite", "dsn": filepath.Join(dir, "v.db")},
 		"tenant":  map[string]any{"name": "T", "slug": "t1", "recovery_mode": "user_kit", "escrow_allowed": false},
 		"admin":   map[string]string{"username": "admin", "password": "Tk7#wQz-Lx92mRb4", "display_name": "A"},
-		"argon2":  map[string]any{"Time": 1, "Memory": 8192, "Threads": 1, "KeyLen": 32},
+		"argon2":  map[string]any{"Time": 2, "Memory": 19456, "Threads": 1, "KeyLen": 32},
 	}
 	postJSON(t, ts.URL+"/api/setup/commit", body, nil)
 

@@ -39,6 +39,13 @@ var DefaultArgon2 = Argon2Params{
 	KeyLen:  KeySize,
 }
 
+// MinArgon2Memory and MinArgon2Time are the floor for newly sealed keys (OWASP
+// minimum for Argon2id). Opening keys sealed earlier with less stays possible.
+const (
+	MinArgon2Memory = 19 * 1024 // KiB
+	MinArgon2Time   = 2
+)
+
 type Argon2Params struct {
 	Time    uint32
 	Memory  uint32 // KiB
@@ -79,6 +86,14 @@ var (
 	ErrKeyVersionMismatch = errors.New("cryptocore: key version mismatch")
 	ErrRevokedVersion   = errors.New("cryptocore: key version revoked")
 )
+
+// CheckNew reports whether p is strong enough to seal a key with.
+func (p Argon2Params) CheckNew() error {
+	if p.Memory < MinArgon2Memory || p.Time < MinArgon2Time || p.Threads < 1 || (p.KeyLen != 0 && p.KeyLen != KeySize) {
+		return fmt.Errorf("argon2 parameters too weak (at least memory %d KiB, time %d, threads 1, key_len %d)", MinArgon2Memory, MinArgon2Time, KeySize)
+	}
+	return nil
+}
 
 // DeriveMasterKey runs Argon2id(masterPassword, salt, params) → 32-byte MK.
 func DeriveMasterKey(masterPassword, salt []byte, p Argon2Params) ([]byte, error) {
@@ -148,6 +163,9 @@ func OpenPrivateKey(nonce, ciphertext, masterKey []byte) ([]byte, error) {
 
 // CreateIdentity derives MK, generates keypair, seals SK — onboarding helper.
 func CreateIdentity(masterPassword []byte, p Argon2Params) (kp KeyPair, sealed SealedPrivateKey, err error) {
+	if err := p.CheckNew(); err != nil {
+		return kp, sealed, err
+	}
 	salt, err := RandomSalt()
 	if err != nil {
 		return KeyPair{}, SealedPrivateKey{}, err
@@ -327,6 +345,9 @@ func GenerateRecoveryKitSeed() ([]byte, error) {
 
 // SealPrivateKeyWithRecoveryKey seals SK under a recovery-kit-derived key (also Argon2id over kit secret).
 func SealPrivateKeyWithRecoveryKey(privateKey, recoverySecret []byte, p Argon2Params) (SealedPrivateKey, error) {
+	if err := p.CheckNew(); err != nil {
+		return SealedPrivateKey{}, err
+	}
 	salt, err := RandomSalt()
 	if err != nil {
 		return SealedPrivateKey{}, err

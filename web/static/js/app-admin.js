@@ -219,6 +219,7 @@ function setupAdmin(ui) {
     n.querySelector("#ldap_port").value = ldap.port || "";
     const ldapPort = Number(ldap.port) || 0;
     n.querySelector("#ldap_tls").checked = !(ldap.host && ldapPort === 389 && !ldap.use_tls);
+    paintLdapWarning();
     n.querySelector("#ldap_base").value = ldap.base_dn || "";
     n.querySelector("#ldap_bind").value = ldap.bind_dn || "";
     n.querySelector("#ldap_filter").value = ldap.user_filter || "";
@@ -385,6 +386,10 @@ function setupAdmin(ui) {
       `<div>${escapeHtml(new Date(e.created_at).toLocaleString("de-DE"))} · ${escapeHtml(auditSummary(e))}</div>`
     ).join("") || "<p>Keine Events</p>";
   }
+  function paintLdapWarning() {
+    n.querySelector("#ldap_plain_warn").hidden = n.querySelector("#ldap_tls").checked;
+  }
+  n.querySelector("#ldap_tls").onchange = paintLdapWarning;
   function ldapFormPayload() {
     return {
       enabled: n.querySelector("#ldap_en").checked,
@@ -460,7 +465,7 @@ function setupAdmin(ui) {
       });
       n.querySelector("#ldap_pw").value = "";
       await refreshAdmin();
-    } catch (e) { err.hidden = false; err.textContent = e.message; }
+    } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
   };
   n.querySelector("#ldap_test").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;

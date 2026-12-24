@@ -47,7 +47,15 @@
     return out;
   }
 
+  /** Floor for newly sealed keys, whatever the server suggests (OWASP minimum). */
+  function checkNewParams(params) {
+    const time = params?.Time || params?.time || 0;
+    const mem = params?.Memory || params?.memory || 0;
+    if (time < 2 || mem < 19456) throw new Error("Argon2-Parameter zu schwach. Bitte die IT informieren.");
+  }
+
   async function createIdentity(masterPassword, params) {
+    checkNewParams(params);
     const salt = nacl.randomBytes(16);
     const mk = await argon2id(masterPassword, salt, params);
     const kp = nacl.box.keyPair();
@@ -76,6 +84,7 @@
   }
 
   async function sealPrivateKey(secretKey, masterPassword, params) {
+    checkNewParams(params);
     const salt = nacl.randomBytes(16);
     const mk = await argon2id(masterPassword, salt, params);
     const nonce = nacl.randomBytes(24);
@@ -85,6 +94,7 @@
   }
 
   async function sealWithRecoveryKit(secretKey, kitSecret, params) {
+    checkNewParams(params);
     const salt = nacl.randomBytes(16);
     const rk = await argon2id(kitSecret, salt, params);
     const nonce = nacl.randomBytes(24);

@@ -151,8 +151,11 @@ func (a *API) handleRecoveryRequest(w http.ResponseWriter, r *http.Request) {
 	ct, e2 := b64(body.SealedKey)
 	nonce, e3 := b64(body.Nonce)
 	salt, e4 := b64(body.Salt)
-	if errors.Join(e1, e2, e3, e4) != nil || len(pub) != 32 || len(ct) != 32+16 || len(nonce) != 24 || len(salt) != 16 || argonParamsJSON(body.Argon2) == "" {
+	if errors.Join(e1, e2, e3, e4) != nil || len(pub) != 32 || len(ct) != 32+16 || len(nonce) != 24 || len(salt) != 16 {
 		writeErr(w, http.StatusBadRequest, "invalid recovery key")
+		return
+	}
+	if !checkSealParams(w, body.Argon2) {
 		return
 	}
 	a.recoveryMu.Lock()

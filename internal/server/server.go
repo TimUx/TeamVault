@@ -1059,7 +1059,7 @@ func (a *API) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) handleCryptoParams(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, a.bundle().Argon2)
+	writeJSON(w, http.StatusOK, newKeyParams(a.bundle().Argon2))
 }
 
 type onboardReq struct {
@@ -1097,6 +1097,9 @@ func (a *API) handleVaultOnboard(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if !checkSealParams(w, req.Argon2) {
+		return
+	}
 	pub, err := b64(req.PublicKey)
 	if err != nil || len(pub) != 32 {
 		writeErr(w, http.StatusBadRequest, "invalid public key")
@@ -1132,11 +1135,7 @@ func (a *API) handleVaultOnboard(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	u.OnboardedAt = &now
 	u.Status = "active"
-	if js := argonParamsJSON(req.Argon2); js != "" {
-		u.KdfParamsJSON = js
-	} else if js := argonParamsJSON(a.bundle().Argon2); js != "" {
-		u.KdfParamsJSON = js
-	}
+	u.KdfParamsJSON = argonParamsJSON(req.Argon2)
 	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -1244,6 +1243,9 @@ func setEscrowEnvelope(w http.ResponseWriter, u *store.UserRecord, ten *store.Te
 // applySealedKeys takes over a private key sealed by the client, together with
 // its recovery material. It has answered the request when it returns false.
 func applySealedKeys(w http.ResponseWriter, u *store.UserRecord, ten *store.Tenant, req onboardReq) bool {
+	if !checkSealParams(w, req.Argon2) {
+		return false
+	}
 	ct, err := b64(req.EncryptedPrivateKey)
 	nonce, err2 := b64(req.EncryptedPrivateKeyNonce)
 	salt, err3 := b64(req.Salt)
@@ -1269,9 +1271,7 @@ func applySealedKeys(w http.ResponseWriter, u *store.UserRecord, ten *store.Tena
 			return false
 		}
 	}
-	if js := argonParamsJSON(req.Argon2); js != "" {
-		u.KdfParamsJSON = js
-	}
+	u.KdfParamsJSON = argonParamsJSON(req.Argon2)
 	return true
 }
 

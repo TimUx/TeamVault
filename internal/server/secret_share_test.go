@@ -24,7 +24,7 @@ func TestSecretSharesPersistedNotInferred(t *testing.T) {
 	ts := httptest.NewServer(api.Handler())
 	t.Cleanup(ts.Close)
 
-	argon := cryptocore.Argon2Params{Time: 1, Memory: 8192, Threads: 1, KeyLen: 32}
+	argon := cryptocore.Argon2Params{Time: 2, Memory: 19456, Threads: 1, KeyLen: 32}
 	postJSON(t, ts.URL+"/api/setup/commit", map[string]any{
 		"storage": map[string]string{"backend": "sqlite", "dsn": filepath.Join(dir, "v.db")},
 		"tenant":  map[string]any{"name": "T", "slug": "t1", "recovery_mode": "user_kit"},

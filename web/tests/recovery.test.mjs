@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { webcrypto } from "node:crypto";
 
 const read = (f) => fs.readFileSync(new URL(`../static/${f}`, import.meta.url), "utf8");
-const PARAMS = { Time: 1, Memory: 64, Threads: 1, KeyLen: 32 };
+const PARAMS = { Time: 2, Memory: 19456, Threads: 1, KeyLen: 32 };
 const OLD = "altes Passwort";
 const NEW = "neues Passwort";
 

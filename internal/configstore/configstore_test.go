@@ -3,6 +3,7 @@ package configstore_test
 import (
 	"bytes"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -81,5 +82,32 @@ func TestLoadMissing(t *testing.T) {
 	_, err = s.Load()
 	if !errors.Is(err, configstore.ErrNotExist) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestInterruptedSaveIsRecovered(t *testing.T) {
+	dir := t.TempDir()
+	key := bytes.Repeat([]byte{7}, 32)
+	s, err := configstore.Open(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(&configstore.Data{Initialized: true}); err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "*"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("files=%v err=%v", files, err)
+	}
+	// Up to 1.6.11 a crash could leave only the finished temporary file.
+	if err := os.Rename(files[0], files[0]+".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	s, err = configstore.Open(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.Load(); err != nil || !d.Initialized {
+		t.Fatalf("not recovered: %+v %v", d, err)
 	}
 }

@@ -127,6 +127,8 @@ Browser: `/setup` — solange `initialized=false`. Beim ersten Start schreibt di
 
 ![Krypto / Argon2id](images/setup-crypto.png)
 
+Mindestwerte: 19456 KiB Memory und 2 Iterationen. Schwächere Werte lehnt TeamVault ab.
+
 #### Key-Recovery
 
 ![Recovery](images/setup-recovery.png)
@@ -234,11 +236,11 @@ Sidebar **Administration → LDAP**:
 
 - Optional, **nur Login-Bind** (nie Autorisierung)
 - Felder: Host, Port, Base DN, Bind DN/Passwort, User-Filter
-- **LDAPS / TLS** (üblich Port 636). Der Hostname muss zum Zertifikat (CN/SAN) passen.
+- **LDAPS / TLS** (üblich Port 636). Der Hostname muss zum Zertifikat (CN/SAN) passen. Ohne TLS gehen alle Anmeldepasswörter im Klartext durchs Netz; Plattform-Admins sehen dann einen Hinweis über dem Vault.
 - TLS-Vertrauen über die zentrale Firmen-CA (nicht hier hochladen); Hinweis zeigt, ob eine CA hinterlegt ist
 - **TLS-Zertifikatsfehler ignorieren:** unsichere Notlösung, wenn keine CA hinterlegt werden kann (Hostname und Signatur werden nicht geprüft).
 - Test-Bind (nutzt die aktuellen Formularwerte, auch ungespeicherte), Speichern, LDAP-Sync (fehlende → lokal disabled)
-- **Kein Passwort-Reuse gegen fremde Hosts:** Weicht Host, Port oder Bind-DN vom gespeicherten Tenant-LDAP ab, muss das Bind-Passwort **im Klartext** im Test-Request stehen. Leer oder `***` fällt nicht auf das gespeicherte Passwort zurück. Tenant-LDAP-Save übernimmt nicht das globale Bind-Passwort.
+- **Kein Passwort-Reuse gegen fremde Hosts:** Weicht Host, Port oder Bind-DN vom gespeicherten Stand ab oder wird TLS oder die Zertifikatsprüfung abgeschaltet, muss das Bind-Passwort beim Test **und beim Speichern** neu eingegeben werden. Leer oder `***` fällt dann nicht auf das gespeicherte Passwort zurück. Tenant-LDAP-Save übernimmt nicht das globale Bind-Passwort.
 - **Vorab-Import:** Unter **Benutzer** → Block *LDAP-Verzeichnis* Verzeichnis durchsuchen (`GET /api/admin/ldap/users`) und ausgewählte Accounts importieren (`POST /api/admin/ldap/users/import`) — Gruppenzuweisung ohne vorherigen JIT-Login
 - Just-in-Time bleibt möglich: erster erfolgreicher LDAP-Login legt lokalen User an (`auth_backend=ldap`), falls noch nicht importiert. Die Benutzer-ID wird aus dem vollständigen DN gebildet; ein vorhandenes Konto wird dabei nie überschrieben
 - **Globale Verbindung:** Sie gilt für alle Mandanten ohne eigene Verbindung und ist nur durch `platform_admin` änderbar. Speichert ein `tenant_admin` LDAP-Einstellungen, betrifft das ausschließlich den eigenen Mandanten
@@ -281,7 +283,8 @@ Sidebar **Administration → Krypto & Policy**:
 
 ![Krypto & Policy](images/admin-crypto.png)
 
-- Argon2-Defaults / Presets für neue Onboardings
+- Argon2-Defaults / Presets für neue Onboardings. Mindestens 19456 KiB Memory und 2 Iterationen; ist noch ein schwächerer Wert gespeichert, gilt für neue Schlüssel der Standard (64 MiB, 3 Iterationen).
+- Bestehende Konten mit schwächeren Werten lassen sich weiter entsperren. Sie erhalten die aktuellen Werte, sobald die Person ihr Master-Passwort ändert oder ihre Schlüssel erneuert.
 - TOTP-Pflicht auf **Plattform-Ebene** (erzwingt 2FA für alle Tenants)
 - Wenn Plattform-TOTP aus ist: Tenant-Admins können die 2FA-Pflicht je Tenant unter **Recovery & Escrow** individuell aktivieren/deaktivieren.
 - Die 2FA-Pflicht (Plattform oder Tenant) gilt **sofort, auch für bereits angemeldete User** und gemerkte Anmeldungen. Wer noch kein 2FA hat, sieht beim nächsten Zugriff einen Hinweis und richtet es im Browser ein; bis dahin ist alles andere gesperrt, auch in Desktop und CLI. Nicht gespeicherte Eingaben gehen dabei verloren. API-Keys sind nicht betroffen. Neue User richten zuerst 2FA und danach ihr Master-Passwort ein.
@@ -573,6 +576,7 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 
 | Symptom | Check |
 |---------|--------|
+| Start schlägt fehl „found vault.db but no configuration“ | Der Ordner `config` im Datenverzeichnis fehlt. Aus dem Backup zurückholen, nicht neu einrichten |
 | Start schlägt fehl „missing unlock key“ | `TEAMVAULT_MASTER_UNLOCK_KEY_FILE` / Compose-Mount `TEAMVAULT_UNLOCK_KEY_HOST` gesetzt und lesbar? |
 | Setup erscheint erneut | Falsches Data-Dir/Volume oder anderes Unlock-Keyfile? |
 | Start schlägt fehl „permission denied“ Unlock-Key | Datei von Container-UID lesbar? `chmod 700 secrets && chmod 644 secrets/teamvault_unlock` (Image = nonroot) |

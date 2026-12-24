@@ -34,7 +34,7 @@ func acmeSetup(app *bootstrap.Result) map[string]any {
 		"storage": map[string]string{"backend": "sqlite", "dsn": filepath.Join(app.DataDir, "v.db")},
 		"tenant":  map[string]any{"name": "Acme", "slug": "acme"},
 		"admin":   map[string]string{"username": "admin", "password": password.TestLocalPassword},
-		"argon2":  map[string]any{"Time": 1, "Memory": 8192, "Threads": 1, "KeyLen": 32},
+		"argon2":  map[string]any{"Time": 2, "Memory": 19456, "Threads": 1, "KeyLen": 32},
 	}
 }
 

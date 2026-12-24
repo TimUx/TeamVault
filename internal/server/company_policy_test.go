@@ -40,7 +40,7 @@ func newPolicyEnv(t *testing.T, backend string) (*policyEnv, policyUser) {
 	ts := httptest.NewServer(server.New(app).Handler())
 	t.Cleanup(ts.Close)
 	e := &policyEnv{t: t, app: app, url: ts.URL, admin: &cookieJar{m: map[string]string{}},
-		argon: cryptocore.Argon2Params{Time: 1, Memory: 8192, Threads: 1, KeyLen: 32}}
+		argon: cryptocore.Argon2Params{Time: 2, Memory: 19456, Threads: 1, KeyLen: 32}}
 	postJSON(t, e.url+"/api/setup/commit", map[string]any{
 		"storage": map[string]string{"backend": backend, "dsn": filepath.Join(dir, "vault."+backend)},
 		"tenant":  map[string]any{"name": "Tenant", "slug": "tenant", "recovery_mode": "user_kit"},

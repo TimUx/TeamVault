@@ -21,7 +21,7 @@ func TestOfflineKeyPolicyInheritanceAndLegacyUpdates(t *testing.T) {
 	t.Cleanup(func() { _ = app.Vault.Close() })
 	ts := httptest.NewServer(server.New(app).Handler())
 	t.Cleanup(ts.Close)
-	argon := cryptocore.Argon2Params{Time: 1, Memory: 8192, Threads: 1, KeyLen: 32}
+	argon := cryptocore.Argon2Params{Time: 2, Memory: 19456, Threads: 1, KeyLen: 32}
 	postJSON(t, ts.URL+"/api/setup/commit", map[string]any{
 		"storage": map[string]string{"backend": "sqlite", "dsn": filepath.Join(dir, "vault.db")},
 		"tenant":  map[string]any{"name": "Tenant", "slug": "tenant", "recovery_mode": "user_kit"},

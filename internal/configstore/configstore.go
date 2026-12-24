@@ -72,7 +72,8 @@ func Open(dir string, unlockKey []byte) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{path: filepath.Join(dir, fileName), aead: aead, macKey: macKey}, nil
+	s := &Store{path: filepath.Join(dir, fileName), aead: aead, macKey: macKey}
+	return s, s.recoverTmp()
 }
 
 func deriveKey(unlockKey []byte) ([]byte, error) {
@@ -156,20 +157,56 @@ func (s *Store) Save(d *Data) error {
 	ct := s.aead.Seal(nil, nonce, pt, nil)
 	out := append(append([]byte{}, nonce...), ct...)
 	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, out, 0o600); err != nil {
+	if err := writeSynced(tmp, out); err != nil {
 		return err
 	}
-	// Windows: replace may fail if the destination is briefly locked.
-	var err2 error
-	for i := 0; i < 8; i++ {
-		_ = os.Remove(s.path)
-		err2 = os.Rename(tmp, s.path)
-		if err2 == nil {
-			return nil
+	// The old file stays in place until the new one replaces it. On Windows the
+	// destination may be briefly locked by another program, hence the retries.
+	for i := 0; ; i++ {
+		err := os.Rename(tmp, s.path)
+		if err == nil {
+			break
+		}
+		if i == 7 {
+			return err
 		}
 		time.Sleep(time.Duration(20*(i+1)) * time.Millisecond)
 	}
-	return err2
+	syncDir(filepath.Dir(s.path))
+	return nil
+}
+
+func writeSynced(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	return errors.Join(err, f.Close())
+}
+
+// syncDir makes the rename durable; not every system supports it.
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+}
+
+// recoverTmp puts a complete leftover of an interrupted Save in place. Versions
+// up to 1.6.11 removed the config before renaming the new one.
+func (s *Store) recoverTmp() error {
+	if s.Exists() {
+		return nil
+	}
+	tmp := &Store{path: s.path + ".tmp", aead: s.aead}
+	if _, err := tmp.Load(); err != nil {
+		return nil // none, or incomplete
+	}
+	return os.Rename(tmp.path, s.path)
 }
 
 var ErrNotExist = errors.New("config store does not exist")

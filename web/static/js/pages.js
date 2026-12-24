@@ -91,9 +91,10 @@ function stepView(repaint) {
     const n = el(`<div>
       <h1>Argon2id-Parameter</h1>
       ${hintBox("Clientseitige Vault-KDF (Master-Passwort). Login-Hash ist getrennt.")}
-      <label>Memory (KiB)</label><input id="mem" type="number" />
-      <label>Time (Iterationen)</label><input id="time" type="number" />
-      <label>Parallelism</label><input id="par" type="number" />
+      <label>Memory (KiB)</label><input id="mem" type="number" min="19456" />
+      <label>Time (Iterationen)</label><input id="time" type="number" min="2" />
+      <label>Parallelism</label><input id="par" type="number" min="1" />
+      <p id="argErr" class="error" role="alert" hidden></p>
       <div class="row">
         <button class="btn-ghost" type="button" data-b>Zurück</button>
         <button class="btn-accent" type="button" data-n>Weiter</button>
@@ -107,6 +108,12 @@ function stepView(repaint) {
       d.argon2.Memory = Number(n.querySelector("#mem").value);
       d.argon2.Time = Number(n.querySelector("#time").value);
       d.argon2.Threads = Number(n.querySelector("#par").value);
+      if (d.argon2.Memory < 19456 || d.argon2.Time < 2 || d.argon2.Threads < 1) {
+        const err = n.querySelector("#argErr");
+        err.hidden = false;
+        err.textContent = "Zu schwach: mindestens 19456 KiB Memory, 2 Iterationen und Parallelism 1.";
+        return;
+      }
       state.step = 4; repaint();
     };
     return n;

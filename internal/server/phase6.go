@@ -134,16 +134,17 @@ func (a *API) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 	b := a.bundle()
 	tenants, _ := a.App.Vault.ListTenants(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
-		"initialized":  a.App.Config.Initialized,
-		"storage":      a.App.Config.Storage,
-		"vault_ok":     err == nil && h.OK,
-		"vault_detail": h.Detail,
-		"ldap_enabled": b.LDAP.Enabled,
-		"ldap_host":    b.LDAP.Host,
-		"mail_enabled": b.Mail.Enabled,
-		"tenant_count": len(tenants),
-		"policy":       b.Policy,
-		"argon2":       b.Argon2,
+		"initialized":   a.App.Config.Initialized,
+		"storage":       a.App.Config.Storage,
+		"vault_ok":      err == nil && h.OK,
+		"vault_detail":  h.Detail,
+		"ldap_enabled":  b.LDAP.Enabled,
+		"ldap_host":     b.LDAP.Host,
+		"ldap_insecure": ldapInsecure(b),
+		"mail_enabled":  b.Mail.Enabled,
+		"tenant_count":  len(tenants),
+		"policy":        b.Policy,
+		"argon2":        b.Argon2,
 	})
 }
 
@@ -174,8 +175,8 @@ func (a *API) handlePutLDAP(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) putGlobalLDAP(w http.ResponseWriter, r *http.Request, sess session.Session, cfg ldapauth.Config) {
 	b := a.bundle()
-	if cfg.BindPassword == "***" || cfg.BindPassword == "" {
-		cfg.BindPassword = b.LDAP.BindPassword
+	if !keepBindPassword(w, &cfg, b.LDAP) {
+		return
 	}
 	cfg.CACertPEM = ""
 	if err := ldapauth.ValidateTLS(cfg); err != nil {
@@ -199,18 +200,17 @@ func (a *API) putGlobalLDAP(w http.ResponseWriter, r *http.Request, sess session
 func (a *API) putTenantLDAP(w http.ResponseWriter, r *http.Request, sess session.Session, cfg ldapauth.Config) {
 	b := a.bundle()
 	tid := string(sess.TenantID)
-	var connID, existingPwd string
+	var connID string
+	var stored ldapauth.Config
 	for _, c := range b.LDAPConnections {
 		if c.TenantID == tid {
 			connID = c.ID
-			existingPwd = c.BindPassword
+			stored = c.Config
 			break
 		}
 	}
-	if cfg.BindPassword == "***" || cfg.BindPassword == "" {
-		if existingPwd != "" {
-			cfg.BindPassword = existingPwd
-		}
+	if !keepBindPassword(w, &cfg, stored) {
+		return
 	}
 	cfg.CACertPEM = ""
 	if err := ldapauth.ValidateTLS(cfg); err != nil {
@@ -325,15 +325,66 @@ func (a *API) handleTestLDAP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+// keepBindPassword fills in the stored bind password when the form leaves it
+// blank, but only for the server it was entered for: otherwise an admin could
+// have it sent to a host of their own.
+func keepBindPassword(w http.ResponseWriter, cfg *ldapauth.Config, stored ldapauth.Config) bool {
+	if cfg.BindPassword != "" && cfg.BindPassword != "***" {
+		return true
+	}
+	cfg.BindPassword = ""
+	if stored.BindPassword == "" {
+		return true
+	}
+	if ldapTargetChanged(*cfg, stored) {
+		if strings.TrimSpace(cfg.BindDN) == "" {
+			return true // no service account, nothing to send
+		}
+		writeErr(w, http.StatusBadRequest, "Host, Port, Bind-DN oder TLS-Einstellung wurden geändert. Bitte das Bind-Passwort neu eingeben.")
+		return false
+	}
+	cfg.BindPassword = stored.BindPassword
+	return true
+}
+
+func ldapPort(c ldapauth.Config) int {
+	if c.Port != 0 {
+		return c.Port
+	}
+	if c.UseTLS {
+		return 636
+	}
+	return 389
+}
+
+// ldapInsecure reports whether an active connection sends passwords without
+// encryption or without checking the certificate.
+func ldapInsecure(b instcfg.Bundle) bool {
+	weak := func(c ldapauth.Config) bool { return c.Enabled && c.Host != "" && (!c.UseTLS || c.InsecureSkipVerify) }
+	if weak(b.LDAP) {
+		return true
+	}
+	for _, c := range b.LDAPConnections {
+		if weak(c.Config) {
+			return true
+		}
+	}
+	return false
+}
+
 func ldapTargetChanged(override, stored ldapauth.Config) bool {
 	if !strings.EqualFold(strings.TrimSpace(override.Host), strings.TrimSpace(stored.Host)) {
 		return true
 	}
-	if override.Port != 0 && stored.Port != 0 && override.Port != stored.Port {
+	if ldapPort(override) != ldapPort(stored) {
 		return true
 	}
-	if strings.TrimSpace(override.BindDN) != "" &&
-		!strings.EqualFold(strings.TrimSpace(override.BindDN), strings.TrimSpace(stored.BindDN)) {
+	// Less protection on the way there exposes the password just the same.
+	if (stored.UseTLS && !override.UseTLS) || (stored.UseTLS && !stored.InsecureSkipVerify && override.InsecureSkipVerify) {
+		return true
+	}
+	// Upper and lower case count: a directory may tell two accounts apart by it.
+	if dn := strings.TrimSpace(override.BindDN); dn != "" && dn != strings.TrimSpace(stored.BindDN) {
 		return true
 	}
 	return false
@@ -407,7 +458,7 @@ func (a *API) handleTestMail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) handleGetCrypto(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, a.bundle().Argon2)
+	writeJSON(w, http.StatusOK, newKeyParams(a.bundle().Argon2))
 }
 
 func (a *API) handlePutCrypto(w http.ResponseWriter, r *http.Request) {
@@ -417,8 +468,10 @@ func (a *API) handlePutCrypto(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if p.Memory < 8192 || p.Time < 1 || p.KeyLen != 32 {
-		writeErr(w, http.StatusBadRequest, "invalid argon2 params (min memory 8192, key_len 32)")
+	if p.KeyLen == 0 {
+		p.KeyLen = cryptocore.KeySize
+	}
+	if !checkSealParams(w, p) {
 		return
 	}
 	b := a.bundle()

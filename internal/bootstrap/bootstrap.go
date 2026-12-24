@@ -58,6 +58,13 @@ func Run(opts Options) (*Result, error) {
 	var cfg *configstore.Data
 	firstRun := !cs.Exists()
 	if firstRun {
+		// Starting the setup next to existing data would hide a lost config and
+		// let whoever comes first take over the instance.
+		for _, name := range []string{"vault.db", "vault.json"} {
+			if st, err := os.Stat(filepath.Join(dataDir, name)); err == nil && st.Size() > 0 {
+				return nil, fmt.Errorf("found %s but no configuration in %s: restore the config directory from a backup, or move %s away to start a new installation", name, filepath.Join(dataDir, "config"), name)
+			}
+		}
 		cfg = &configstore.Data{
 			Initialized: false,
 			Storage: configstore.StorageConfig{

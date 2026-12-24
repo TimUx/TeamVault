@@ -807,9 +807,10 @@ function appShellHTML() {
                   <label>Host</label><input id="ldap_host" />
                   <label>Port</label><input id="ldap_port" type="number" placeholder="636 bei LDAPS" />
                   <label class="inline"><input id="ldap_tls" type="checkbox" checked /> LDAPS / TLS</label>
+                  <p class="error" id="ldap_plain_warn" role="status" hidden>Ohne TLS gehen alle Anmeldepasswörter und das Bind-Passwort im Klartext durchs Netz. Bitte LDAPS verwenden.</p>
                   <label>Base DN</label><input id="ldap_base" />
                   <label>Bind DN</label><input id="ldap_bind" />
-                  <label>Bind-Passwort</label><input id="ldap_pw" type="password" placeholder="unverändert lassen = behalten" />
+                  <label>Bind-Passwort</label><input id="ldap_pw" type="password" placeholder="leer = behalten; bei neuem Server neu eingeben" />
                   <label>Benutzer-Filter</label><input id="ldap_filter" placeholder="(uid=%s)" />
                   <p class="hint" id="ldap_trust_hint"></p>
                   <label class="inline"><input id="ldap_skip_tls" type="checkbox" /> TLS-Zertifikatsfehler ignorieren</label>
@@ -864,8 +865,8 @@ function appShellHTML() {
                   <div class="panel-tab-pane active" role="tabpanel" data-panel-pane="kdf">
                     ${hintBox("Argon2id-Presets (Vault-KDF):")}
                     <div class="preset-row" id="presetRow"></div>
-                    <label>Argon2 Memory (KiB)</label><input id="arg_mem" type="number" />
-                    <label>Argon2 Time</label><input id="arg_time" type="number" />
+                    <label>Argon2 Memory (KiB)</label><input id="arg_mem" type="number" min="19456" />
+                    <label>Argon2 Time</label><input id="arg_time" type="number" min="2" />
                     <label>Argon2 Threads</label><input id="arg_threads" type="number" value="1" />
                     <div class="row">
                       <button class="btn-accent" type="button" id="crypto_save">Krypto speichern</button>
