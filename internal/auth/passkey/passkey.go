@@ -6,8 +6,10 @@ package passkey
 
 import (
 	"bytes"
+	"crypto/sha512"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -157,32 +159,60 @@ func (m *Manager) FinishRegistration(rpID string, origins []string, user *User, 
 	return wa.CreateCredential(user, sess, parsed)
 }
 
-func (m *Manager) BeginLogin(rpID string, origins []string, user *User) (*protocol.CredentialAssertion, string, error) {
+// BeginLogin starts a login. The answer is public, so it must not tell whether
+// the account exists or how many passkeys it has: every list is filled up with
+// placeholders to the same length, without transports and in no telling order.
+// seed is secret and belongs to the login name; it keeps the answer the same
+// when asked again. user is nil or has no credentials if nobody can log in.
+func (m *Manager) BeginLogin(rpID string, origins []string, user *User, seed []byte) (*protocol.CredentialAssertion, string, error) {
 	wa, err := m.webauthn(rpID, origins)
 	if err != nil {
 		return nil, "", err
 	}
-	if len(user.Credentials) == 0 {
-		return nil, "", fmt.Errorf("no passkeys registered")
+	var allowed []protocol.CredentialDescriptor
+	if user != nil {
+		for _, c := range user.Credentials {
+			allowed = append(allowed, protocol.CredentialDescriptor{Type: protocol.PublicKeyCredentialType, CredentialID: c.ID})
+		}
 	}
+	if len(allowed) == 0 {
+		user = &User{
+			Record:      store.UserRecord{ID: "decoy", Username: "decoy"},
+			Credentials: []webauthn.Credential{{ID: placeholderID(seed, 0)}},
+		}
+	}
+	// The session keeps the real credentials only; go-webauthn checks them.
 	assertion, sess, err := wa.BeginLogin(user)
 	if err != nil {
 		return nil, "", err
 	}
+	for i := 0; len(allowed) == 0 || len(allowed)%loginListStep != 0; i++ {
+		allowed = append(allowed, protocol.CredentialDescriptor{Type: protocol.PublicKeyCredentialType, CredentialID: placeholderID(seed, i)})
+	}
+	slices.SortFunc(allowed, func(a, b protocol.CredentialDescriptor) int {
+		x, y := seeded(seed, "order", a.CredentialID), seeded(seed, "order", b.CredentialID)
+		return bytes.Compare(x[:], y[:])
+	})
+	assertion.Response.AllowedCredentials = allowed
 	key := "login:" + string(sess.Challenge) // public: must not name the account
 	m.challenges.put(key, *sess)
 	return assertion, key, nil
 }
 
-// Decoy stands in for an account that does not exist or has no passkey, so that
-// BeginLogin answers like for any other. No credential matches it.
-func Decoy(credentialID []byte) *User {
-	return &User{
-		Record: store.UserRecord{ID: "decoy", Username: "decoy"},
-		Credentials: []webauthn.Credential{{
-			ID: credentialID, Transport: []protocol.AuthenticatorTransport{protocol.Internal, protocol.Hybrid},
-		}},
-	}
+// loginListStep is the length login lists are filled up to (or a multiple).
+const loginListStep = 8
+
+// placeholderID looks like a credential ID, in one of the lengths that common
+// authenticators use.
+func placeholderID(seed []byte, i int) []byte {
+	lengths := []int{16, 20, 32, 32, 48, 64}
+	n := []byte{byte(i)}
+	id, size := seeded(seed, "id", n), seeded(seed, "length", n)
+	return id[:lengths[int(size[0])%len(lengths)]]
+}
+
+func seeded(seed []byte, label string, data []byte) [sha512.Size]byte {
+	return sha512.Sum512(slices.Concat(seed, []byte(label+"/"), data))
 }
 
 func (m *Manager) FinishLogin(rpID string, origins []string, user *User, challengeKey string, body []byte) (*webauthn.Credential, error) {

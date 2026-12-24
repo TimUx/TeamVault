@@ -139,30 +139,36 @@ func TestUnknownNamesLookLikeKnownOnes(t *testing.T) {
 	})
 
 	e, admin := setup(t)
-	// Passkeys: one account has one, one has none, one does not exist.
-	if err := e.app.Vault.PutWebAuthnCredential(t.Context(), store.WebAuthnCredential{
-		ID: "wak", TenantID: e.tenant(), UserID: store.UserID(admin.id), CredentialID: make([]byte, 32),
-		PublicKey: []byte{9}, Name: "key", Transport: `["internal","hybrid"]`,
-	}); err != nil {
-		t.Fatal(err)
+	// Passkeys: one account has several, one has none, one does not exist.
+	for i, transport := range []string{`["internal","hybrid"]`, `["usb"]`} {
+		if err := e.app.Vault.PutWebAuthnCredential(t.Context(), store.WebAuthnCredential{
+			ID: "wak" + string(rune('0'+i)), TenantID: e.tenant(), UserID: store.UserID(admin.id), CredentialID: append(make([]byte, 31), byte(i)),
+			PublicKey: []byte{9}, Name: "key", Transport: transport,
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	begin := func(name string) (shape []string, id string) {
 		code, out := postJSONCookieStatus(t, e.url+"/api/webauthn/login/begin", map[string]string{"tenant_slug": "tenant", "username": name}, &cookieJar{m: map[string]string{}})
 		pk, _ := out["publicKey"].(map[string]any)
 		allow, _ := pk["allowCredentials"].([]any)
-		if code != http.StatusOK || len(allow) != 1 {
+		if code != http.StatusOK || len(allow) != 8 {
 			t.Fatalf("%s: %d %v", name, code, out)
 		}
-		cred := allow[0].(map[string]any)
 		for k := range pk {
 			shape = append(shape, k)
 		}
-		for k := range cred {
-			shape = append(shape, "cred."+k)
+		for _, c := range allow {
+			for k, v := range c.(map[string]any) {
+				shape = append(shape, "cred."+k)
+				if k == "id" {
+					id += v.(string) + " "
+				}
+			}
 		}
 		slices.Sort(shape)
 		key, _ := out["challenge_key"].(string)
-		return append(shape, key[:6]), cred["id"].(string)
+		return append(shape, key[:6]), id
 	}
 	want, _ := begin("admin")
 	seen := map[string]bool{}
