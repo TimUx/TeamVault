@@ -181,7 +181,7 @@ func TestFindingTenantAdminCannotRedirectGlobalLDAP(t *testing.T) {
 	putJSONCookie(t, e.url+"/api/admin/ldap", good.config("dc=corp"), e.admin)
 	postJSONCookie(t, e.url+"/api/admin/tenants", map[string]string{"name": "Other", "slug": "other"}, e.admin)
 	org := e.user("orgadmin")
-	postJSONCookie(t, e.url+"/api/admin/users/"+org.id+"/roles", map[string]any{"roles": []string{"tenant_admin"}}, e.admin)
+	postJSONCookie(t, e.url+"/api/admin/users/"+org.id+"/roles", map[string]any{"reauth_password": testPW, "roles": []string{"tenant_admin"}}, e.admin)
 	orgJar, _ := e.signIn("orgadmin", testPW)
 
 	conn := postJSONCookie(t, e.url+"/api/admin/ldap/connections", evil.config("dc=evil"), orgJar)
@@ -294,10 +294,10 @@ func TestFindingAccountChangesAreAudited(t *testing.T) {
 	fail("tenant", "TEST_ONLY_typed_password", "x")
 
 	path := e.url + "/api/admin/users/" + u.id
-	postJSONCookie(t, path+"/roles", map[string]any{"roles": []string{"auditor"}}, e.admin)
-	putJSONCookie(t, path, map[string]any{"display_name": "Nina", "roles": []string{"auditor"}}, e.admin)
-	putJSONCookie(t, path, map[string]any{"display_name": "Nina", "roles": []string{"member"}, "password": testPW}, e.admin)
-	postJSONCookie(t, path+"/password", map[string]string{"password": testPW}, e.admin)
+	postJSONCookie(t, path+"/roles", map[string]any{"reauth_password": testPW, "roles": []string{"auditor"}}, e.admin)
+	putJSONCookie(t, path, map[string]any{"reauth_password": testPW, "display_name": "Nina", "roles": []string{"auditor"}}, e.admin)
+	putJSONCookie(t, path, map[string]any{"reauth_password": testPW, "display_name": "Nina", "roles": []string{"member"}, "password": testPW}, e.admin)
+	postJSONCookie(t, path+"/password", map[string]string{"reauth_password": testPW, "password": testPW}, e.admin)
 	g := postJSONCookie(t, e.url+"/api/admin/groups", map[string]string{"name": "Ops"}, e.admin)
 	gpath := e.url + "/api/admin/groups/" + g["id"].(string)
 	postJSONCookie(t, gpath+"/members", map[string]string{"user_id": u.id}, e.admin)

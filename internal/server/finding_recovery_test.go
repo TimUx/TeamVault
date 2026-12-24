@@ -94,7 +94,7 @@ func TestAdminRecovery(t *testing.T) {
 		second, _ := join("berta")
 		alice, aliceSK := join("alice")
 		bob, _ := join("bob")
-		if code, out := e.as("", "", first.jar, http.MethodPost, "/api/admin/users/"+second.id+"/roles", map[string]any{"roles": []string{"member", "tenant_admin"}}); code != http.StatusOK {
+		if code, out := e.as("", "", first.jar, http.MethodPost, "/api/admin/users/"+second.id+"/roles", map[string]any{"reauth_password": testPW, "roles": []string{"member", "tenant_admin"}}); code != http.StatusOK {
 			t.Fatalf("second admin: %d %v", code, out)
 		}
 		postJSON(t, e.url+"/api/auth/login", map[string]string{"tenant_slug": "tenant", "username": "berta", "password": pw}, second.jar)

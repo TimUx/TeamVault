@@ -831,7 +831,7 @@ paths:
       summary: Replace vault store from snapshot; confirm=RESTORE
       responses:
         '200':
-          description: Restore applied; `previous_state` names the server backup of the replaced data
+          description: Restore applied and every session ended; `previous_state` names the server backup of the replaced data
         '400':
           description: confirm missing or snapshot invalid
   /api/admin/backups:
@@ -872,7 +872,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: Restore applied; `previous_state` names the server backup of the replaced data
+          description: Restore applied and every session ended; `previous_state` names the server backup of the replaced data
         '400':
           description: confirm missing or snapshot invalid
   /api/admin/users/{id}/passkeys/reset:
@@ -944,7 +944,7 @@ paths:
       summary: Begin Passkey login
       responses:
         '200':
-          description: publicKey assertion options
+          description: publicKey assertion options; also for unknown accounts and accounts without a passkey
   /api/webauthn/login/finish:
     post:
       tags: [auth]

@@ -66,7 +66,7 @@ func TestEscrowCustodians(t *testing.T) {
 			id := getJSONCookie(t, e.url+"/api/me", jar)["user_id"].(string)
 			sks[id] = sk
 			if name == "berta" {
-				postJSONCookie(t, e.url+"/api/admin/users/"+id+"/roles", map[string]any{"roles": []string{"member", "tenant_admin"}}, e.admin)
+				postJSONCookie(t, e.url+"/api/admin/users/"+id+"/roles", map[string]any{"reauth_password": testPW, "roles": []string{"member", "tenant_admin"}}, e.admin)
 				login()
 			}
 			return policyUser{id: id, jar: jar, pub: pub}

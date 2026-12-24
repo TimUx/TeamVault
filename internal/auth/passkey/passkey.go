@@ -169,9 +169,20 @@ func (m *Manager) BeginLogin(rpID string, origins []string, user *User) (*protoc
 	if err != nil {
 		return nil, "", err
 	}
-	key := "login:" + string(user.Record.ID) + ":" + string(sess.Challenge)
+	key := "login:" + string(sess.Challenge) // public: must not name the account
 	m.challenges.put(key, *sess)
 	return assertion, key, nil
+}
+
+// Decoy stands in for an account that does not exist or has no passkey, so that
+// BeginLogin answers like for any other. No credential matches it.
+func Decoy(credentialID []byte) *User {
+	return &User{
+		Record: store.UserRecord{ID: "decoy", Username: "decoy"},
+		Credentials: []webauthn.Credential{{
+			ID: credentialID, Transport: []protocol.AuthenticatorTransport{protocol.Internal, protocol.Hybrid},
+		}},
+	}
 }
 
 func (m *Manager) FinishLogin(rpID string, origins []string, user *User, challengeKey string, body []byte) (*webauthn.Credential, error) {

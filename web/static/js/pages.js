@@ -449,7 +449,10 @@ function renderLogin(app) {
       });
       await finishAuth(res, tenant);
     } catch (e) {
-      setLoginErr(e.message);
+      // The server does not tell whether the account has a passkey.
+      setLoginErr(e.name === "NotAllowedError" || e.message === "passkey verification failed"
+        ? "Passkey-Anmeldung abgebrochen, oder für dieses Konto gibt es auf diesem Gerät keinen Passkey. Sie können sich mit dem Login-Passwort anmelden."
+        : e.message);
     }
   };
   n.querySelector("#doTotpLogin").onclick = async () => {

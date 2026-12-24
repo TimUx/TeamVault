@@ -197,15 +197,12 @@ func (a *API) handleWALoginBegin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
-	u, err := a.App.Vault.GetUserByUsername(r.Context(), tenant.ID, body.Username)
-	if err != nil || u.Status == "disabled" {
-		writeErr(w, http.StatusUnauthorized, "invalid credentials")
-		return
-	}
-	user, err := a.loadPasskeyUser(r, tenant.ID, u.ID)
-	if err != nil {
-		writeErr(w, http.StatusUnauthorized, "invalid credentials")
-		return
+	// Same answer whether or not the account exists and has a passkey.
+	user := passkey.Decoy(a.App.ConfigStore.MAC("passkey-decoy/" + guardKey(tenant.ID, body.Username)))
+	if u, err := a.App.Vault.GetUserByUsername(r.Context(), tenant.ID, body.Username); err == nil && u.Status != "disabled" {
+		if known, err := a.loadPasskeyUser(r, tenant.ID, u.ID); err == nil && len(known.Credentials) > 0 {
+			user = known
+		}
 	}
 	rpID, origins := a.rpFromRequest(r)
 	assertion, key, err := a.Passkeys.BeginLogin(rpID, origins, user)
@@ -248,12 +245,12 @@ func (a *API) handleWALoginFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := a.App.Vault.GetUserByUsername(r.Context(), tenant.ID, body.Username)
 	if err != nil || u.Status == "disabled" {
-		writeErr(w, http.StatusUnauthorized, "invalid credentials")
+		writeErr(w, http.StatusUnauthorized, "passkey verification failed")
 		return
 	}
 	user, err := a.loadPasskeyUser(r, tenant.ID, u.ID)
 	if err != nil {
-		writeErr(w, http.StatusUnauthorized, "invalid credentials")
+		writeErr(w, http.StatusUnauthorized, "passkey verification failed")
 		return
 	}
 	rpID, origins := a.rpFromRequest(r)

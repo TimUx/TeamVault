@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -248,6 +249,7 @@ func (a *API) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	var body struct {
 		Password string `json:"password"`
+		reauthProof
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -268,6 +270,9 @@ func (a *API) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.checkNewPassword(body.Password, u.Username, u.DisplayName, u.Email); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !a.confirmAdmin(w, r, sess, body.reauthProof, "Das Login-Passwort eines Benutzers wird neu gesetzt.") {
 		return
 	}
 	hash, err := password.Hash(body.Password, password.Default)
@@ -342,10 +347,21 @@ func (a *API) handleResetTOTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+// sameRoles ignores order and repetition.
+func sameRoles(a, b []string) bool {
+	norm := func(in []string) []string {
+		out := slices.Clone(in)
+		slices.Sort(out)
+		return slices.Compact(out)
+	}
+	return slices.Equal(norm(a), norm(b))
+}
+
 func (a *API) handleSetRoles(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	var body struct {
 		Roles []string `json:"roles"`
+		reauthProof
 	}
 	if err := readJSON(r, &body); err != nil || len(body.Roles) == 0 {
 		writeErr(w, http.StatusBadRequest, "roles required")
@@ -373,6 +389,9 @@ func (a *API) handleSetRoles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	oldRoles := rolesFromJSON(u.RolesJSON)
+	if !sameRoles(oldRoles, body.Roles) && !a.confirmAdmin(w, r, sess, body.reauthProof, "Die Rollen eines Benutzers werden geändert.") {
+		return
+	}
 	raw, _ := json.Marshal(body.Roles)
 	u.RolesJSON = string(raw)
 	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {

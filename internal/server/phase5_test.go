@@ -280,9 +280,10 @@ func TestAdminUserGroupEdit(t *testing.T) {
 	gid, _ := grp["id"].(string)
 
 	putJSONCookie(t, ts.URL+"/api/admin/users/"+bobID, map[string]any{
-		"display_name": "Robert",
-		"email":        "bob@example.com",
-		"roles":        []string{"member", "auditor"},
+		"display_name":    "Robert",
+		"email":           "bob@example.com",
+		"roles":           []string{"member", "auditor"},
+		"reauth_password": testPW,
 	}, jar)
 
 	putJSONCookie(t, ts.URL+"/api/admin/groups/"+gid, map[string]string{
