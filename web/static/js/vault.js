@@ -410,7 +410,7 @@ async function recoverVaultWithKit(recoveryKitB64, newMasterPassword) {
       paramsCandidates
     );
     sk = opened.sk;
-    params = opened.params;
+    params = await api("/api/vault/crypto-params"); // the new seal does not keep weaker old values
     const sealed = await TVCrypto.sealPrivateKey(sk, newMasterPassword, params);
     const rec = await TVCrypto.sealWithRecoveryKit(sk, kit, params);
     await postConfirmed("/api/vault/change-master", {

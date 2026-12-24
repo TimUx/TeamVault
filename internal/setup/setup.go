@@ -169,6 +169,11 @@ func validate(req CommitRequest) error {
 	if err := password.ValidateLocal(req.Admin.Password, req.Admin.Username, req.Admin.DisplayName, req.Admin.Email, req.Tenant.Name, req.Tenant.Slug); err != nil {
 		return err
 	}
+	if req.Argon2.Time != 0 {
+		if err := req.Argon2.CheckNew(); err != nil {
+			return err
+		}
+	}
 	switch req.Tenant.RecoveryMode {
 	case "", "user_kit", "admin_escrow":
 	default:

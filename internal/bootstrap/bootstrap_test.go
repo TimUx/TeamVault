@@ -3,6 +3,7 @@ package bootstrap_test
 import (
 	"bytes"
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -71,5 +72,23 @@ func TestDefaultSqlitePathUnderDataDir(t *testing.T) {
 	want := filepath.Join(dir, "vault.db")
 	if r.Config.Storage.DSN != want {
 		t.Fatalf("dsn=%s want=%s", r.Config.Storage.DSN, want)
+	}
+}
+
+func TestLostConfigDoesNotRestartSetup(t *testing.T) {
+	dir := t.TempDir()
+	key := bytes.Repeat([]byte("k"), 32)
+	r, err := bootstrap.Run(bootstrap.Options{DataDir: dir, UnlockKey: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Vault.Close()
+	if err := os.RemoveAll(filepath.Join(dir, "config")); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the refused start must not create a config either
+		if _, err := bootstrap.Run(bootstrap.Options{DataDir: dir, UnlockKey: key}); err == nil {
+			t.Fatal("setup offered next to an existing database")
+		}
 	}
 }

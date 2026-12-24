@@ -33,7 +33,7 @@ func TestOnboardAndTOTP(t *testing.T) {
 		"storage": map[string]string{"backend": "sqlite", "dsn": filepath.Join(dir, "v.db")},
 		"tenant":  map[string]any{"name": "T", "slug": "t1", "recovery_mode": "user_kit"},
 		"admin":   map[string]string{"username": "admin", "password": "Tk7#wQz-Lx92mRb4"},
-		"argon2":  map[string]any{"Time": 1, "Memory": 8192, "Threads": 1, "KeyLen": 32},
+		"argon2":  map[string]any{"Time": 2, "Memory": 19456, "Threads": 1, "KeyLen": 32},
 	}, nil)
 
 	jar := &cookieJar{m: map[string]string{}}
@@ -43,12 +43,12 @@ func TestOnboardAndTOTP(t *testing.T) {
 
 	// Simulate client onboarding with Go cryptocore
 	pw := []byte("vault-master-pw!")
-	kp, sealed, err := cryptocore.CreateIdentity(pw, cryptocore.Argon2Params{Time: 1, Memory: 8192, Threads: 1, KeyLen: 32})
+	kp, sealed, err := cryptocore.CreateIdentity(pw, cryptocore.Argon2Params{Time: 2, Memory: 19456, Threads: 1, KeyLen: 32})
 	if err != nil {
 		t.Fatal(err)
 	}
 	kit := bytes.Repeat([]byte("r"), 32)
-	rec, err := cryptocore.SealPrivateKeyWithRecoveryKey(kp.Private[:], kit, cryptocore.Argon2Params{Time: 1, Memory: 8192, Threads: 1, KeyLen: 32})
+	rec, err := cryptocore.SealPrivateKeyWithRecoveryKey(kp.Private[:], kit, cryptocore.Argon2Params{Time: 2, Memory: 19456, Threads: 1, KeyLen: 32})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestOnboardAndTOTP(t *testing.T) {
 		"encrypted_private_key_recovery_b64": base64.StdEncoding.EncodeToString(rec.Ciphertext),
 		"recovery_nonce_b64":                 base64.StdEncoding.EncodeToString(rec.Nonce),
 		"recovery_salt_b64":                  base64.StdEncoding.EncodeToString(rec.Salt),
-		"argon2":                             map[string]any{"Time": 1, "Memory": 8192, "Threads": 1, "KeyLen": 32},
+		"argon2":                             map[string]any{"Time": 2, "Memory": 19456, "Threads": 1, "KeyLen": 32},
 	}, jar)
 
 	me := getJSONCookie(t, ts.URL+"/api/me", jar)
@@ -123,7 +123,7 @@ func TestVaultKeysOmitsRecoveryMaterialForAdminEscrow(t *testing.T) {
 		"storage": map[string]string{"backend": "sqlite", "dsn": filepath.Join(dir, "v.db")},
 		"tenant":  map[string]any{"name": "T", "slug": "t1", "recovery_mode": "admin_escrow"},
 		"admin":   map[string]string{"username": "admin", "password": "Tk7#wQz-Lx92mRb4"},
-		"argon2":  map[string]any{"Time": 1, "Memory": 8192, "Threads": 1, "KeyLen": 32},
+		"argon2":  map[string]any{"Time": 2, "Memory": 19456, "Threads": 1, "KeyLen": 32},
 	}, nil)
 
 	jar := &cookieJar{m: map[string]string{}}
@@ -132,7 +132,7 @@ func TestVaultKeysOmitsRecoveryMaterialForAdminEscrow(t *testing.T) {
 	}, jar)
 
 	pw := []byte("vault-master-pw!")
-	kp, sealed, err := cryptocore.CreateIdentity(pw, cryptocore.Argon2Params{Time: 1, Memory: 8192, Threads: 1, KeyLen: 32})
+	kp, sealed, err := cryptocore.CreateIdentity(pw, cryptocore.Argon2Params{Time: 2, Memory: 19456, Threads: 1, KeyLen: 32})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestVaultKeysOmitsRecoveryMaterialForAdminEscrow(t *testing.T) {
 		"encrypted_private_key_nonce_b64": base64.StdEncoding.EncodeToString(sealed.Nonce),
 		"salt_b64":                        base64.StdEncoding.EncodeToString(sealed.Salt),
 		"escrow_envelope_b64":             base64.StdEncoding.EncodeToString([]byte("escrow-envelope")),
-		"argon2":                          map[string]any{"Time": 1, "Memory": 8192, "Threads": 1, "KeyLen": 32},
+		"argon2":                          map[string]any{"Time": 2, "Memory": 19456, "Threads": 1, "KeyLen": 32},
 	}, jar)
 
 	keys := getJSONCookie(t, ts.URL+"/api/vault/keys", jar)

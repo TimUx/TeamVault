@@ -133,7 +133,7 @@ HMAC-SHA-1 kommt hier für das interoperable TOTP-Verfahren zum Einsatz, **nicht
 
 Die administrierbaren Vault-Argon2-Parameter sind von den festen Defaults des **serverseitigen Login-Passwort-Hashings** zu unterscheiden. Die zum privaten Benutzerschlüssel gehörenden KDF-Parameter werden accountbezogen gespeichert und beim Unlock verwendet. Bei älteren Datensätzen bestehen Fallback-Pfade für bekannte Parameterquellen.
 
-Eine administrative Parameteränderung verschlüsselt nicht automatisch alle bestehenden privaten Schlüssel neu. Maßgeblich sind die tatsächlich am Key-Blob gespeicherten beziehungsweise für dessen Erzeugung verwendeten Werte. Für eine Betriebsfreigabe sind reale Konten und Backups zu prüfen, nicht nur der aktuelle Wert der globalen Einstellungsseite. Reduzierte Testparameter sind keine Produktionsempfehlung.
+Eine administrative Parameteränderung verschlüsselt nicht automatisch alle bestehenden privaten Schlüssel neu. Maßgeblich sind die tatsächlich am Key-Blob gespeicherten beziehungsweise für dessen Erzeugung verwendeten Werte. Für eine Betriebsfreigabe sind reale Konten und Backups zu prüfen, nicht nur der aktuelle Wert der globalen Einstellungsseite. Reduzierte Testparameter sind keine Produktionsempfehlung. Neue Schlüssel nehmen Server und Web-Client nur mit mindestens 19 MiB Memory und 2 Iterationen an; ältere, schwächer versiegelte Schlüssel lassen sich noch öffnen und werden beim Wechsel des Master-Passworts angehoben.
 
 ## 4. Passwörter, Anmeldung und Mehrfaktor-Authentifizierung
 

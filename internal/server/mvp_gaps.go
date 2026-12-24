@@ -98,13 +98,19 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 	if body.ID == "" {
 		body.ID = newID("ldap")
 	}
-	if body.BindPassword == "***" || body.BindPassword == "" {
-		for _, existing := range b.LDAPConnections {
-			if existing.ID == body.ID {
-				body.BindPassword = existing.BindPassword
-				break
+	var stored ldapauth.Config
+	for _, existing := range b.LDAPConnections {
+		if existing.ID == body.ID {
+			if !hasRole(sess.Roles, "platform_admin") && existing.TenantID != string(sess.TenantID) {
+				writeErr(w, http.StatusForbidden, "forbidden")
+				return
 			}
+			stored = existing.Config
+			break
 		}
+	}
+	if !keepBindPassword(w, &body.Config, stored) {
+		return
 	}
 	body.CACertPEM = ""
 	if err := ldapauth.ValidateTLS(body.Config); err != nil {
@@ -114,10 +120,6 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 	found := false
 	for i := range b.LDAPConnections {
 		if b.LDAPConnections[i].ID == body.ID {
-			if !hasRole(sess.Roles, "platform_admin") && b.LDAPConnections[i].TenantID != string(sess.TenantID) {
-				writeErr(w, http.StatusForbidden, "forbidden")
-				return
-			}
 			b.LDAPConnections[i] = body
 			found = true
 			break

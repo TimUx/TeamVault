@@ -433,14 +433,14 @@ ${ui.escHtml(apiCmd)}</code>
       const neu = n.querySelector("#mpw_new").value;
       const pwErr = masterPasswordError(neu);
       if (pwErr) throw new Error(pwErr);
-      const params = vault.params || await api("/api/vault/crypto-params");
+      const params = await api("/api/vault/crypto-params"); // for the new seal
       const keys = await api("/api/vault/keys");
       const sk = await TVCrypto.unlockPrivateKey(
         cur,
         TVCrypto.b64dec(keys.salt_b64),
         TVCrypto.b64dec(keys.encrypted_private_key_nonce_b64),
         TVCrypto.b64dec(keys.encrypted_private_key_b64),
-        params
+        keys.argon2 || vault.params || params
       );
       const sealed = await TVCrypto.sealPrivateKey(sk, neu, params);
       const body = {
@@ -456,6 +456,7 @@ ${ui.escHtml(apiCmd)}</code>
       sk.fill(0);
       if (vault.sk) vault.sk.fill(0);
       vault.sk = await TVCrypto.unlockPrivateKey(neu, sealed.salt, sealed.nonce, sealed.sealedPrivateKey, params);
+      vault.params = params;
       n.querySelector("#mpw_cur").value = "";
       n.querySelector("#mpw_new").value = "";
       paintStrength(n.querySelector("#mpw_new"));
@@ -538,10 +539,10 @@ ${ui.escHtml(apiCmd)}</code>
       if (vault.offlineMode || !vault.sk) throw new Error("Vault online entsperren");
       const input = n.querySelector("#rk_pw");
       const keys = await api("/api/vault/keys");
-      const params = vault.params || await api("/api/vault/crypto-params");
+      const params = await api("/api/vault/crypto-params");
       status.textContent = "Neues Schlüsselpaar wird erzeugt…";
       const oldSk = await TVCrypto.unlockPrivateKey(input.value, TVCrypto.b64dec(keys.salt_b64),
-        TVCrypto.b64dec(keys.encrypted_private_key_nonce_b64), TVCrypto.b64dec(keys.encrypted_private_key_b64), keys.argon2 || params)
+        TVCrypto.b64dec(keys.encrypted_private_key_nonce_b64), TVCrypto.b64dec(keys.encrypted_private_key_b64), keys.argon2 || vault.params || params)
         .catch(() => { throw new Error("Master-Passwort falsch"); });
       const id = await TVCrypto.createIdentity(input.value, params);
       const recovery = await recoveryMaterial(id.secretKey, params);
@@ -567,6 +568,7 @@ ${ui.escHtml(apiCmd)}</code>
       if (!vault.sk) throw new Error("Der Vault wurde inzwischen gesperrt.");
       vault.sk.fill(0);
       vault.sk = id.secretKey;
+      vault.params = params;
       await showFingerprint();
       const res = await renewDataKeys(vault.sk, (i, all) => {
         status.textContent = `${done} Secrets werden neu verschlüsselt: ${i}/${all}`;

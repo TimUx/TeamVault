@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/http"
 	"strings"
 
 	"github.com/teamvault/teamvault/internal/cryptocore"
@@ -22,6 +23,24 @@ func argonParamsJSON(p cryptocore.Argon2Params) string {
 		return ""
 	}
 	return string(b)
+}
+
+// newKeyParams are the parameters for newly sealed keys. Settings from before
+// the floor existed are replaced by the default.
+func newKeyParams(p cryptocore.Argon2Params) cryptocore.Argon2Params {
+	if p.CheckNew() != nil {
+		return cryptocore.DefaultArgon2
+	}
+	return p
+}
+
+// checkSealParams answers the request if a key was sealed with too little work.
+func checkSealParams(w http.ResponseWriter, p cryptocore.Argon2Params) bool {
+	if err := p.CheckNew(); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return false
+	}
+	return true
 }
 
 func parseArgonParamsJSON(s string) (cryptocore.Argon2Params, bool) {

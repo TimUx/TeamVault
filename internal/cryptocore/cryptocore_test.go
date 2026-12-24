@@ -9,7 +9,7 @@ import (
 )
 
 // Fast params for unit tests only — production uses DefaultArgon2 / tenant settings.
-var testArgon = cryptocore.Argon2Params{Time: 1, Memory: 8 * 1024, Threads: 1, KeyLen: 32}
+var testArgon = cryptocore.Argon2Params{Time: 2, Memory: 19456, Threads: 1, KeyLen: 32}
 
 func TestCreateUnlockRoundTrip(t *testing.T) {
 	pw := []byte("correct horse battery staple!!")

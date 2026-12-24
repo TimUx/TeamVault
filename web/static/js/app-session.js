@@ -370,6 +370,7 @@ function setupSession(ui) {
     if (!pol.totp_required) open.push("2FA ist nicht für alle Benutzer vorgeschrieben");
     if (!pol.auto_backup_hours) open.push("es sind keine automatischen Backups eingerichtet");
     else if ((await api("/api/admin/backups")).last_error) open.push("das letzte automatische Backup ist fehlgeschlagen");
+    if ((await api("/api/admin/overview")).ldap_insecure) open.push("eine LDAP-Verbindung überträgt Passwörter unverschlüsselt oder ohne Zertifikatsprüfung");
     const text = open.join(", ");
     const key = "tv_admin_hints";
     let seen = {};

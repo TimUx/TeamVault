@@ -27,7 +27,7 @@ func TestPhase6AdminConfigAuditAPIKeysMigrate(t *testing.T) {
 	ts := httptest.NewServer(api.Handler())
 	t.Cleanup(ts.Close)
 
-	argon := cryptocore.Argon2Params{Time: 1, Memory: 8192, Threads: 1, KeyLen: 32}
+	argon := cryptocore.Argon2Params{Time: 2, Memory: 19456, Threads: 1, KeyLen: 32}
 	postJSON(t, ts.URL+"/api/setup/commit", map[string]any{
 		"storage": map[string]string{"backend": "sqlite", "dsn": filepath.Join(dir, "v.db")},
 		"tenant":  map[string]any{"name": "T", "slug": "t1", "recovery_mode": "user_kit"},
@@ -88,7 +88,7 @@ func TestPhase6AdminConfigAuditAPIKeysMigrate(t *testing.T) {
 	}
 
 	putJSONCookie(t, ts.URL+"/api/admin/crypto", map[string]any{
-		"Time": 2, "Memory": 16384, "Threads": 1, "KeyLen": 32,
+		"Time": 2, "Memory": 32768, "Threads": 1, "KeyLen": 32,
 	}, jar)
 	enableTOTP(t, ts.URL, jar) // the requirement reaches the admin as well
 	putJSONCookie(t, ts.URL+"/api/admin/policy", map[string]any{
@@ -164,7 +164,7 @@ func TestTenantTOTPPolicyAndMiniOnboarding(t *testing.T) {
 	ts := httptest.NewServer(api.Handler())
 	t.Cleanup(ts.Close)
 
-	argon := cryptocore.Argon2Params{Time: 1, Memory: 8192, Threads: 1, KeyLen: 32}
+	argon := cryptocore.Argon2Params{Time: 2, Memory: 19456, Threads: 1, KeyLen: 32}
 	postJSON(t, ts.URL+"/api/setup/commit", map[string]any{
 		"storage": map[string]string{"backend": "sqlite", "dsn": filepath.Join(dir, "v.db")},
 		"tenant":  map[string]any{"name": "T", "slug": "t1", "recovery_mode": "user_kit"},

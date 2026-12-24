@@ -181,13 +181,14 @@ async function finishAdminRecovery(newMasterPassword) {
     if (!sameBytes(TVCrypto.publicKeyFromSecret(sk), TVCrypto.b64dec(keys.public_key_b64))) {
       throw new Error("Der wiederhergestellte Schlüssel gehört nicht zu Ihrem Vault. Bitte einen neuen Antrag stellen.");
     }
-    const sealed = await TVCrypto.sealPrivateKey(sk, newMasterPassword, q.argon2);
+    const params = await api("/api/vault/crypto-params");
+    const sealed = await TVCrypto.sealPrivateKey(sk, newMasterPassword, params);
     await postConfirmed("/api/vault/change-master", {
       encrypted_private_key_b64: TVCrypto.b64enc(sealed.sealedPrivateKey),
       encrypted_private_key_nonce_b64: TVCrypto.b64enc(sealed.nonce),
       salt_b64: TVCrypto.b64enc(sealed.salt),
       ...escrowCopy(sk, st.escrow_public_key_b64),
-      argon2: q.argon2,
+      argon2: params,
     });
   } finally {
     once?.fill(0);

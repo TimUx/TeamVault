@@ -39,7 +39,7 @@ async function setupInstance() {
       storage: { backend: "sqlite", dsn },
       tenant: { name: TENANT_NAME, slug: TENANT_SLUG, recovery_mode: "user_kit", escrow_allowed: false },
       admin: { username: LOGIN_USER, password: LOGIN_PW, display_name: "Admin", email: "admin@demo.local" },
-      argon2: { Time: 1, Memory: 8192, Threads: 1, KeyLen: 32 },
+      argon2: { Time: 2, Memory: 19456, Threads: 1, KeyLen: 32 },
       require_2fa: false,
     }),
   });
