@@ -604,12 +604,13 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 
 | Auslöser | Verhalten |
 |----------|-----------|
-| Push auf `main` mit Änderungen unter `web/static/` oder `docs/` | Screenshots neu erzeugen, wenn UI/Online-Hilfe betroffen |
-| Änderungen unter `web/static/help/` (HTML/JS/CSS/**img**) | Automatischer **Patch-Release** (`vX.Y.Z+1`) + Tag-Push |
-| Nur `docs/*.md` (Markdown-Guides) | Kein Release — Hilfe in der App unverändert |
+| Push auf `main` mit Änderungen unter `web/static/` (auch Online-Hilfe) | Screenshots neu erzeugen und committen |
+| Nur `docs/*.md` (Markdown-Guides) | Keine neuen Screenshots |
 | `workflow_dispatch` | Manuell: Screenshots ja/nein |
 
-Nach erfolgreichem Lauf auf GitHub: Commit `docs: refresh screenshots… [skip ci]`, optional neuer Patch-Tag.
+Nach erfolgreichem Lauf auf GitHub: Commit `docs: refresh screenshots… [skip ci]`, falls sich Bilder geändert haben.
+
+**Releases** entstehen nur von Hand: Auf GitHub ein Release mit neuem Tag `vX.Y.Z` auf `main` veröffentlichen. Der Workflow [`release.yml`](../.github/workflows/release.yml) baut und signiert dann Downloads und Container-Image. Der Doku-Workflow legt keine Tags an.
 
 Dokumentations-Screenshots liegen unter `docs/images/` (Spiegel: `web/static/help/img/`). Lokal neu erzeugen (Playwright + Dev-Server):
 
