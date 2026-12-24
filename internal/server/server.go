@@ -1254,6 +1254,14 @@ func applySealedKeys(w http.ResponseWriter, u *store.UserRecord, ten *store.Tena
 
 func (a *API) handleChangeMaster(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
+	var req onboardReq
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// See handleRenewKeys.
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -1261,11 +1269,6 @@ func (a *API) handleChangeMaster(w http.ResponseWriter, r *http.Request) {
 	}
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	var req onboardReq
-	if err := readJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}

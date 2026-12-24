@@ -3,8 +3,11 @@ package server_test
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
+	"io"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/teamvault/teamvault/internal/cryptocore"
 	"github.com/teamvault/teamvault/internal/store"
@@ -198,7 +201,37 @@ func TestEscrowCustodians(t *testing.T) {
 		}
 		finish["challenge_b64"] = enc(proof)
 		do("somebody else finishes", berta, http.MethodPost, replace+"/finish", finish, http.StatusConflict)
+
+		// berta receives her share while her new master password is still uploading.
+		_, _, change := identity()
+		change["reauth_password"], change["escrow_envelope_b64"] = pw, seal(sks[berta.id], next.Public[:])
+		raw, _ = json.Marshal(change)
+		slow, upload := io.Pipe()
+		slowReq, _ := http.NewRequest(http.MethodPost, e.url+"/api/vault/change-master", slow)
+		slowReq.Header.Set("Content-Type", "application/json")
+		setTestOrigin(slowReq)
+		slowReq.AddCookie(&http.Cookie{Name: "tv_session", Value: berta.jar.m["tv_session"]})
+		changed := make(chan int, 1)
+		go func() {
+			res, err := http.DefaultClient.Do(slowReq)
+			if err != nil {
+				changed <- 0
+				return
+			}
+			_ = res.Body.Close()
+			changed <- res.StatusCode
+		}()
+		_, _ = upload.Write(raw[:1])
+		time.Sleep(300 * time.Millisecond)
 		do("finish", admin, http.MethodPost, replace+"/finish", finish, http.StatusOK)
+		_, _ = upload.Write(raw[1:])
+		_ = upload.Close()
+		if code := <-changed; code != http.StatusOK {
+			t.Fatalf("slow change of the master password: %d", code)
+		}
+		if len(own(berta)) != 1 {
+			t.Fatal("share lost with a simultaneous change of the master password")
+		}
 
 		// The former shares stay until no vault depends on them.
 		if len(own(admin)) != 1 || len(own(bob)) != 2 {
