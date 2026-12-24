@@ -700,7 +700,7 @@ paths:
       summary: Replace vault store from snapshot; confirm=RESTORE
       responses:
         '200':
-          description: Restore applied
+          description: Restore applied; `previous_state` names the server backup of the replaced data
         '400':
           description: confirm missing or snapshot invalid
   /api/admin/backups:
@@ -741,7 +741,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: Restore applied
+          description: Restore applied; `previous_state` names the server backup of the replaced data
         '400':
           description: confirm missing or snapshot invalid
   /api/admin/users/{id}/passkeys/reset:

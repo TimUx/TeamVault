@@ -677,7 +677,7 @@ Beim Import werden die Inhalte im Client geöffnet und als neue Secrets verschl�
 
 `GET /api/admin/backup` steht dem Plattform-Admin zur Verfügung und exportiert einen backendneutralen Snapshot über den Vault-Store. Er enthält auch Login-Passwort-Hashes und geschützte Authentifizierungsdaten, nicht nur Secret-Ciphertexte.
 
-Eine SHA-256-Prüfsumme der Records erkennt Beschädigung, ist aber keine kryptografische Herkunftssignatur. Restore verlangt die Bestätigung `RESTORE` und ersetzt den Vault-Store; dies ist eine destruktive administrative Operation.
+Eine SHA-256-Prüfsumme der Records erkennt Beschädigung, ist aber keine kryptografische Herkunftssignatur. Restore verlangt die Bestätigung `RESTORE` und ersetzt den Vault-Store; dies ist eine destruktive administrative Operation. Löschen und Einspielen bilden eine Transaktion (SQLite) beziehungsweise einen einzigen Dateitausch (JSON), ein Fehler lässt den bisherigen Stand unverändert. Vorher sichert der Server den aktuellen Stand als Backup; ohne diese Sicherung findet kein Restore statt.
 
 **Nicht Bestandteil dieses Snapshot-Formats:** das Config-Bundle, Server-Unlock-Keyfile, `sessions.json`, TOTP-Counter-Datei und die vollständige Audit-Historie. Ein reiner Admin-Snapshot plus Unlock-Keyfile ist deshalb **kein vollständiges Backup der Instanzkonfiguration**.
 
@@ -691,7 +691,7 @@ Ein vollständiger Wiederanlauf benötigt je nach Verfahren:
 
 Für SQLite sind WAL-/Konsistenzanforderungen zu beachten. Ein laufendes Kopieren nur der Haupt-DB-Datei ist kein zugesicherter konsistenter Snapshot. Restore regelmäßig isoliert proben, Konten und Entschlüsselung mit synthetischen Testdaten prüfen und wiederhergestellte Sitzungen nicht ungeprüft weiterverwenden.
 
-**Automatische Backups auf dem Server** (Policy; bei Neuinstallationen täglich vorausgewählt, in bestehenden Installationen aus, bis ein Admin sie einschaltet) haben dasselbe Format und denselben Schutz wie der heruntergeladene Snapshot. Sie enthalten weder Konfiguration noch Unlock-Key und kein Audit-Log. Endgültig gelöschte Secrets bleiben in älteren Backups verschlüsselt erhalten, bis diese gelöscht sind. Ein Backup auf demselben Datenträger schützt nicht vor dessen Ausfall. **Ein Restore ersetzt auch das Audit-Log**, danach steht dort zuerst nur der Restore selbst.
+**Automatische Backups auf dem Server** (Policy; bei Neuinstallationen täglich vorausgewählt, in bestehenden Installationen aus, bis ein Admin sie einschaltet) haben dasselbe Format und denselben Schutz wie der heruntergeladene Snapshot. Sie enthalten weder Konfiguration noch Unlock-Key und kein Audit-Log. Endgültig gelöschte Secrets bleiben in älteren Backups verschlüsselt erhalten, bis diese gelöscht sind. Ein Backup auf demselben Datenträger schützt nicht vor dessen Ausfall. Ein Restore lässt das Audit-Log der Instanz stehen und trägt sich dort ein. Bestehende Sitzungen beendet er nicht.
 
 ## 14. Audit, Protokollierung und Nachvollziehbarkeit
 

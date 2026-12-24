@@ -271,38 +271,33 @@ func (s *Store) keepUpdatedAt(ctx context.Context, m store.SecretMeta) error {
 	if m.UpdatedAt.IsZero() {
 		return nil
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE secrets SET updated_at = ? WHERE tenant_id = ? AND id = ?`,
+	_, err := s.q.ExecContext(ctx, `UPDATE secrets SET updated_at = ? WHERE tenant_id = ? AND id = ?`,
 		m.UpdatedAt.Format(time.RFC3339Nano), m.TenantID, m.ID)
 	return err
 }
 
 func (s *Store) importHistory(ctx context.Context, rec store.SnapshotRecords) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
 	for _, t := range rec.Trash {
-		if _, err := tx.ExecContext(ctx, `UPDATE secrets SET deleted_at = ?, deleted_by = ? WHERE tenant_id = ? AND id = ?`,
+		if _, err := s.q.ExecContext(ctx, `UPDATE secrets SET deleted_at = ?, deleted_by = ? WHERE tenant_id = ? AND id = ?`,
 			t.DeletedAt.Format(time.RFC3339Nano), t.DeletedBy, t.Meta.TenantID, t.Meta.ID); err != nil {
 			return err
 		}
 	}
 	for _, v := range rec.Versions {
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO secret_versions(`+versionColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		if _, err := s.q.ExecContext(ctx, `INSERT OR IGNORE INTO secret_versions(`+versionColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 			v.ID, v.TenantID, v.SecretID, v.TitleCiphertext, v.TitleNonce, v.Ciphertext, v.Nonce, v.KeyVersion, v.ContentType,
 			v.SavedAt.Format(time.RFC3339Nano), v.ReplacedAt.Format(time.RFC3339Nano), v.ReplacedBy); err != nil {
 			return err
 		}
 	}
 	for _, e := range rec.ArchivedEnvelopes {
-		if _, err := tx.ExecContext(ctx, `
+		if _, err := s.q.ExecContext(ctx, `
 INSERT OR IGNORE INTO key_envelopes(secret_id, tenant_id, user_id, key_version, wrapped_dk, revoked) VALUES(?,?,?,?,?,1)`,
 			e.SecretID, e.TenantID, e.UserID, e.KeyVersion, e.WrappedDK); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 type queryer interface {

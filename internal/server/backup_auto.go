@@ -91,16 +91,10 @@ func (a *API) writeBackup(ctx context.Context, keep int) (name string, err error
 	if err != nil {
 		return "", err
 	}
+	if name, err = a.saveBackupLocked(snap); err != nil {
+		return "", err
+	}
 	dir := a.backupDir()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	name = "teamvault-auto-" + time.Now().UTC().Format(backupNameLayout) + ".json"
-	if err := writeFileSynced(filepath.Join(dir, name), func(f *os.File) error {
-		return json.NewEncoder(f).Encode(snap)
-	}); err != nil {
-		return "", err
-	}
 	files, err := a.listBackups()
 	if err != nil {
 		return name, err
@@ -111,6 +105,26 @@ func (a *API) writeBackup(ctx context.Context, keep int) (name string, err error
 		}
 	}
 	return name, nil
+}
+
+// saveBackupLocked writes snap under a new name; the caller holds backupMu.
+func (a *API) saveBackupLocked(snap *store.StoreSnapshot) (string, error) {
+	dir := a.backupDir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	for at := time.Now().UTC(); ; at = at.Add(time.Second) {
+		name := "teamvault-auto-" + at.Format(backupNameLayout) + ".json"
+		path := filepath.Join(dir, name)
+		if _, err := os.Lstat(path); err == nil {
+			continue // two backups within a second: keep both
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		return name, writeFileSynced(path, func(f *os.File) error {
+			return json.NewEncoder(f).Encode(snap)
+		})
+	}
 }
 
 // writeFileSynced never leaves a partly written file under the final name.

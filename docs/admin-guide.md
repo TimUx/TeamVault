@@ -446,7 +446,7 @@ Liegt eine eigene Liste vor, wird der Online-Dienst nie gefragt. Eine unsortiert
 
 | Was | Hinweis |
 |-----|---------|
-| **Instanz-Snapshot** (Admin-UI) | Platform-Admin: *Tenants & Migration* → Snapshot herunterladen. Vault-Ciphertexte, Metadaten und Kontodatensätze einschließlich Login-Hashes; kein zusätzlich verschlüsselter Gesamtcontainer. Restore mit Bestätigung `RESTORE` ersetzt den Vault-Store. |
+| **Instanz-Snapshot** (Admin-UI) | Platform-Admin: *Tenants & Migration* → Snapshot herunterladen. Vault-Ciphertexte, Metadaten und Kontodatensätze einschließlich Login-Hashes; kein zusätzlich verschlüsselter Gesamtcontainer. Restore mit Bestätigung `RESTORE` ersetzt den Vault-Store; das Audit-Log bleibt erhalten. |
 | Datenverzeichnis / Volume | Konsistente Sicherung von SQLite/JSON + Config; kann zusätzlich unverschlüsselte Sitzungstoken enthalten. Zugriffsschutz und Backup-Verschlüsselung erforderlich. |
 | Unlock-Keyfile | Separat, streng schützen — ohne Key keine Config |
 | User-`.tvbak` | Clientseitige verschlüsselte Secrets-Sicherung (User-Guide); kein Ersatz für Instanz-Backup |
@@ -463,7 +463,8 @@ Liegt eine eigene Liste vor, wird der Online-Dienst nie gefragt. Eine unsortiert
 
 - Der Ordner sollte auf einem anderen Datenträger liegen oder regelmäßig kopiert werden.
 - Konfiguration, Unlock-Key und Audit-Log sind nicht enthalten und getrennt zu sichern.
-- Ein Restore ersetzt alle Vault-Daten **einschließlich des Audit-Logs**. Dieses vorher bei Bedarf sichern.
+- Ein Restore ersetzt alle Vault-Daten, aber **nicht das Audit-Log**. Er gilt ganz oder gar nicht: Bei einem Fehler bleibt der bisherige Stand erhalten.
+- Vor jedem Restore legt der Server den aktuellen Stand als weiteres Backup in denselben Ordner, auch wenn automatische Backups aus sind. Gelingt das nicht (z. B. Datenträger voll), wird nicht wiederhergestellt. So lässt sich ein falscher Restore rückgängig machen. Die Datei zählt zu den aufbewahrten Backups und wird vom nächsten Backup-Lauf mit aufgeräumt; bei Bedarf vorher herunterladen.
 - Über 64 MiB große Dateien lassen sich nicht hochladen, wohl aber direkt vom Server wiederherstellen.
 - Beim Wechsel zurück auf eine ältere TeamVault-Version erscheinen Einträge aus dem Papierkorb wieder als normale Secrets. Papierkorb vorher leeren.
 

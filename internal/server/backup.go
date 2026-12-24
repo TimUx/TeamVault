@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -75,22 +76,44 @@ func (a *API) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 	a.restoreSnapshot(w, r, sess, snap)
 }
 
-// restoreSnapshot replaces the whole vault store and answers the request.
+// restoreSnapshot replaces the whole vault store and answers the request. The
+// current state is first saved as a server backup, so that a wrong or outdated
+// snapshot can be undone. Old backups are not pruned here: the one being
+// restored could be the oldest.
 func (a *API) restoreSnapshot(w http.ResponseWriter, r *http.Request, sess session.Session, snap store.StoreSnapshot) {
-	a.secretEditMu.Lock()
-	defer a.secretEditMu.Unlock()
-	if err := a.App.Vault.ImportSnapshot(r.Context(), snap, store.ImportReplace); err != nil {
-		writeErr(w, http.StatusInternalServerError, "import: "+err.Error())
+	if _, err := snap.OpenFor(store.ImportReplace); err != nil {
+		writeErr(w, http.StatusBadRequest, "nothing changed: "+err.Error())
 		return
 	}
-	if !a.appendAuditStrict(w, r, store.AuditEvent{
-		TenantID: sess.TenantID, ActorID: string(sess.UserID),
-		Action: "admin.backup.restore", ResourceType: "storage", ResourceID: "snapshot",
-	}) {
+	// Finish, including the audit entry, even if the client hangs up.
+	r = r.WithContext(context.WithoutCancel(r.Context()))
+	a.backupMu.Lock() // same order as writeBackup
+	defer a.backupMu.Unlock()
+	a.secretEditMu.Lock()
+	defer a.secretEditMu.Unlock()
+	current, err := a.App.Vault.ExportSnapshot(r.Context(), nil)
+	var saved string
+	if err == nil {
+		saved, err = a.saveBackupLocked(current)
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "nothing changed, current state could not be backed up: "+err.Error())
+		return
+	}
+	if err := a.App.Vault.ImportSnapshot(r.Context(), snap, store.ImportReplace); err != nil {
+		writeErr(w, http.StatusInternalServerError, "nothing changed, import failed: "+err.Error())
+		return
+	}
+	audit := a.mutationAudit(r, sess, "admin.backup.restore", "storage", "snapshot")
+	audit.Metadata, _ = json.Marshal(map[string]string{
+		"exported_at": snap.ExportedAt.Format(time.RFC3339), "previous_state": saved,
+	})
+	if !a.appendAuditStrict(w, r, audit) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":      "ok",
-		"exported_at": snap.ExportedAt.Format(time.RFC3339),
+		"status":         "ok",
+		"exported_at":    snap.ExportedAt.Format(time.RFC3339),
+		"previous_state": saved,
 	})
 }
