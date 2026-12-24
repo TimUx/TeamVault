@@ -18,9 +18,11 @@ import (
 //
 //  1. The user, signed in but locked, creates a one-time key pair. Its private
 //     half is sealed with the new master password in the browser.
-//  2. A first admin compares the check code with the user and approves.
-//  3. A second admin opens the escrow envelope in the browser with the shares
-//     and seals the user's private key for the one-time key.
+//  2. An admin compares the check code with the user and approves.
+//  3. Custodians compare it too and release their escrow shares to that admin,
+//     who joins them in the browser, opens the escrow envelope and seals the
+//     user's private key for the one-time key. With a legacy escrow key a
+//     second admin does this and types the shares in.
 //  4. The user opens it with the new master password and stores the result
 //     through change-master.
 //
@@ -39,6 +41,8 @@ type recoveryRequest struct {
 	ExpiresAt      time.Time               `json:"expires_at"`
 	ApprovedBy     store.UserID            `json:"approved_by,omitempty"`
 	ApprovedByName string                  `json:"approved_by_name,omitempty"`
+	ApprovedKey    []byte                  `json:"approved_key,omitempty"` // the approving admin's, shares are sealed for it
+	Releases       map[store.UserID][]byte `json:"releases,omitempty"`
 	Transfer       []byte                  `json:"transfer,omitempty"` // private key sealed for PublicKey
 }
 
@@ -108,6 +112,16 @@ func (a *API) handleRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 		out["status"] = q.status()
 		out["public_key_b64"] = enc(q.PublicKey)
 		out["requested_at"], out["expires_at"] = q.RequestedAt, q.ExpiresAt
+		if users, err := a.tenantUsers(r.Context(), sess.TenantID); err == nil {
+			names := []string{}
+			c := custodiansOf(users, u.EscrowEnvelopeKey)
+			for _, h := range c.Holders {
+				if h.ID != u.ID {
+					names = append(names, h.Username)
+				}
+			}
+			out["custodians"], out["k"] = names, c.K
+		}
 		if len(q.Transfer) > 0 {
 			out["salt_b64"] = enc(q.SealedKey[:16])
 			out["encrypted_private_key_nonce_b64"] = enc(q.SealedKey[16:40])
@@ -212,12 +226,16 @@ func (a *API) handleRecoveryList(w http.ResponseWriter, r *http.Request) {
 		if q == nil || u.Status == "disabled" {
 			continue
 		}
+		c := custodiansOf(users, u.EscrowEnvelopeKey)
+		have := c.available(q.ApprovedBy, q.Releases)
+		mine := q.ApprovedBy == sess.UserID
 		items = append(items, map[string]any{
+			"legacy": c.K == 0, "have": have, "need": c.K, "custodians": userNames(c.Holders),
 			"user_id": u.ID, "username": u.Username, "display_name": u.DisplayName,
 			"status": q.status(), "requested_at": q.RequestedAt, "expires_at": q.ExpiresAt,
 			"approved_by": q.ApprovedByName, "public_key_b64": base64.StdEncoding.EncodeToString(q.PublicKey),
 			"can_approve": q.status() == "requested" && u.ID != sess.UserID,
-			"can_open":    q.status() == "approved" && u.ID != sess.UserID && q.ApprovedBy != sess.UserID,
+			"can_open":    q.status() == "approved" && u.ID != sess.UserID && ((c.K == 0 && !mine) || (c.K > 0 && mine && have >= c.K)),
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
@@ -263,9 +281,25 @@ func (a *API) recoveryCase(w http.ResponseWriter, r *http.Request, want string) 
 		writeErr(w, http.StatusConflict, "Der Antrag ist inzwischen in einem anderen Schritt. Bitte die Liste neu laden.")
 		return nil, nil, nil
 	}
-	if want == "approved" && q.ApprovedBy == sess.UserID {
-		writeErr(w, http.StatusForbidden, "Freigabe und Wiederherstellung müssen zwei verschiedene Admins übernehmen.")
-		return nil, nil, nil
+	if want == "approved" {
+		users, err := a.tenantUsers(r.Context(), sess.TenantID)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return nil, nil, nil
+		}
+		c := custodiansOf(users, u.EscrowEnvelopeKey)
+		mine := q.ApprovedBy == sess.UserID
+		switch {
+		case c.K == 0 && mine:
+			writeErr(w, http.StatusForbidden, "Freigabe und Wiederherstellung müssen zwei verschiedene Admins übernehmen.")
+			return nil, nil, nil
+		case c.K > 0 && !mine:
+			writeErr(w, http.StatusForbidden, "Die Shares sind für den Admin bestimmt, der den Antrag freigegeben hat.")
+			return nil, nil, nil
+		case c.K > 0 && c.available(q.ApprovedBy, q.Releases) < c.K:
+			writeErr(w, http.StatusConflict, "Es sind noch nicht genug Shares freigegeben.")
+			return nil, nil, nil
+		}
 	}
 	return u, q, &body
 }
@@ -287,13 +321,34 @@ func (a *API) handleRecoveryApprove(w http.ResponseWriter, r *http.Request) {
 	if u == nil || !a.confirmAdmin(w, r, sess, body.reauthProof, "Die Wiederherstellung wird freigegeben.") {
 		return
 	}
-	q.ApprovedBy, q.ApprovedByName = sess.UserID, sess.Username
+	admin, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
+	if err != nil {
+		writeErr(w, http.StatusUnauthorized, "user missing")
+		return
+	}
+	users, err := a.tenantUsers(r.Context(), sess.TenantID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	c := custodiansOf(users, u.EscrowEnvelopeKey)
+	if c.K > 0 && !canHoldShare(admin) {
+		writeErr(w, http.StatusConflict, "Bitte zuerst den eigenen Vault einrichten.")
+		return
+	}
+	q.ApprovedBy, q.ApprovedByName, q.ApprovedKey = sess.UserID, sess.Username, admin.PublicKey
 	if err := a.saveRecovery(r, u, q); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "recovery.approve", *u, nil)) {
 		return
+	}
+	for _, h := range c.Holders {
+		if h.ID != admin.ID && h.ID != u.ID {
+			a.mailRecovery(h, "TeamVault: Ihr Escrow-Share wird gebraucht",
+				u.Username+" hat das Master-Passwort vergessen und die Wiederherstellung beantragt. Bitte melden Sie sich in TeamVault an und geben Sie Ihren Share frei. Den Prüfcode dafür erfragen Sie persönlich oder am Telefon.")
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": q.status()})
 }
@@ -303,7 +358,7 @@ func (a *API) handleRecoveryOpen(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	a.recoveryMu.Lock()
 	defer a.recoveryMu.Unlock()
-	u, _, body := a.recoveryCase(w, r, "approved")
+	u, q, body := a.recoveryCase(w, r, "approved")
 	if u == nil || !a.confirmAdmin(w, r, sess, body.reauthProof, "Die Escrow-Hülle wird geöffnet.") {
 		return
 	}
@@ -314,9 +369,11 @@ func (a *API) handleRecoveryOpen(w http.ResponseWriter, r *http.Request) {
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "recovery.open", *u, nil)) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{
-		"escrow_envelope_b64": base64.StdEncoding.EncodeToString(u.EscrowEnvelope),
-		"user_public_key_b64": base64.StdEncoding.EncodeToString(u.PublicKey),
+	writeJSON(w, http.StatusOK, map[string]any{
+		"releases":              releaseList(q.Releases),
+		"escrow_public_key_b64": base64.StdEncoding.EncodeToString(u.EscrowEnvelopeKey),
+		"escrow_envelope_b64":   base64.StdEncoding.EncodeToString(u.EscrowEnvelope),
+		"user_public_key_b64":   base64.StdEncoding.EncodeToString(u.PublicKey),
 	})
 }
 
@@ -333,7 +390,7 @@ func (a *API) handleRecoveryComplete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid transfer")
 		return
 	}
-	q.Transfer = transfer
+	q.Transfer, q.Releases = transfer, nil
 	if err := a.saveRecovery(r, u, q); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return

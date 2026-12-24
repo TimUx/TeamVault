@@ -38,7 +38,6 @@ type API struct {
 	loginRL        *rateLimiter
 	pendingLogins  *pendingLoginStore
 	configMu       sync.RWMutex
-	escrowMu       sync.Mutex
 	escrowReplace  map[store.TenantID]escrowReplacePending
 	totpMu         sync.Mutex
 	totpCounters   map[store.UserID]int64
@@ -211,10 +210,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/totp/setup", a.requireAuth(a.handleTOTPSetup))
 	mux.HandleFunc("POST /api/totp/enable", a.requireAuth(a.handleTOTPEnable))
 	mux.HandleFunc("POST /api/admin/tenant/recovery", a.requireAuth(a.handleAdminRecovery))
-	mux.HandleFunc("POST /api/admin/tenant/escrow-pubkey", a.requireAuth(a.requireAdmin(a.handleEscrowPubKey)))
-	mux.HandleFunc("POST /api/admin/tenant/escrow/replace/begin", a.requireAuth(a.requireAdmin(a.handleEscrowReplaceBegin)))
-	mux.HandleFunc("POST /api/admin/tenant/escrow/replace/finish", a.requireAuth(a.requireAdmin(a.handleEscrowReplaceFinish)))
 	a.registerRecovery(mux)
+	a.registerEscrow(mux)
 	a.registerPhase5(mux)
 	a.registerPhase6(mux)
 	a.registerMVPGaps(mux)
@@ -1035,6 +1032,7 @@ func (a *API) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 		out["escrow_allowed"] = ten.EscrowAllowed
 		out["has_escrow_pubkey"] = len(ten.EscrowPublicKey) > 0
 		out["escrow_public_key_b64"] = base64.StdEncoding.EncodeToString(ten.EscrowPublicKey)
+		out["escrow_deposit_needed"] = ten.RecoveryMode == "admin_escrow" && len(ten.EscrowPublicKey) == 32 && u.OnboardedAt != nil && !escrowCurrent(u, ten)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -1052,6 +1050,7 @@ type onboardReq struct {
 	RecoveryNonce               string                  `json:"recovery_nonce_b64"`
 	RecoverySalt                string                  `json:"recovery_salt_b64"`
 	EscrowEnvelope              string                  `json:"escrow_envelope_b64"`
+	EscrowKey                   string                  `json:"escrow_public_key_b64"` // the envelope is sealed for
 	Argon2                      cryptocore.Argon2Params `json:"argon2"`
 	reauthProof                                         // change-master only
 }
@@ -1105,16 +1104,9 @@ func (a *API) handleVaultOnboard(w http.ResponseWriter, r *http.Request) {
 		}
 		u.EncryptedPrivateKeyRecovery = append(append(append([]byte{}, rs...), rn...), rct...)
 	case "admin_escrow":
-		if len(ten.EscrowPublicKey) == 0 {
-			writeErr(w, http.StatusConflict, "tenant escrow public key not configured")
+		if !setEscrowEnvelope(w, u, ten, req) {
 			return
 		}
-		env, e := b64(req.EscrowEnvelope)
-		if e != nil || len(env) == 0 {
-			writeErr(w, http.StatusBadRequest, "escrow envelope required")
-			return
-		}
-		u.EscrowEnvelope = env
 	}
 	now := time.Now().UTC()
 	u.OnboardedAt = &now
@@ -1204,6 +1196,28 @@ func (a *API) handlePersistKDFParams(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "stored": true})
 }
 
+// setEscrowEnvelope takes over the private key sealed for the escrow key. While
+// the tenant has none yet, the client deposits it later.
+func setEscrowEnvelope(w http.ResponseWriter, u *store.UserRecord, ten *store.Tenant, req onboardReq) bool {
+	// A page from before the update does not name the key; its envelope may be
+	// sealed for a former one.
+	if req.EscrowKey != base64.StdEncoding.EncodeToString(ten.EscrowPublicKey) {
+		writeErr(w, http.StatusConflict, "Der Escrow-Schlüssel wurde geändert. Bitte die Seite neu laden und noch einmal versuchen.")
+		return false
+	}
+	u.EscrowEnvelope, u.EscrowEnvelopeKey = nil, nil
+	if len(ten.EscrowPublicKey) == 0 {
+		return true
+	}
+	env, err := b64(req.EscrowEnvelope)
+	if err != nil || len(env) == 0 {
+		writeErr(w, http.StatusBadRequest, "escrow envelope required")
+		return false
+	}
+	u.EscrowEnvelope, u.EscrowEnvelopeKey = env, ten.EscrowPublicKey
+	return true
+}
+
 // handleChangeMaster stores newly sealed private-key material after a client-side master-password change.
 // Public key stays the same; server never sees the master password or plaintext SK.
 // applySealedKeys takes over a private key sealed by the client, together with
@@ -1230,16 +1244,9 @@ func applySealedKeys(w http.ResponseWriter, u *store.UserRecord, ten *store.Tena
 		}
 		u.EncryptedPrivateKeyRecovery = append(append(append([]byte{}, rs...), rn...), rct...)
 	case "admin_escrow":
-		if len(ten.EscrowPublicKey) == 0 {
-			writeErr(w, http.StatusConflict, "tenant escrow public key not configured")
+		if !setEscrowEnvelope(w, u, ten, req) {
 			return false
 		}
-		env, e := b64(req.EscrowEnvelope)
-		if e != nil || len(env) == 0 {
-			writeErr(w, http.StatusBadRequest, "escrow envelope required")
-			return false
-		}
-		u.EscrowEnvelope = env
 	}
 	if js := argonParamsJSON(req.Argon2); js != "" {
 		u.KdfParamsJSON = js
@@ -1249,6 +1256,14 @@ func applySealedKeys(w http.ResponseWriter, u *store.UserRecord, ten *store.Tena
 
 func (a *API) handleChangeMaster(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
+	var req onboardReq
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// See handleRenewKeys.
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -1256,11 +1271,6 @@ func (a *API) handleChangeMaster(w http.ResponseWriter, r *http.Request) {
 	}
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	var req onboardReq
-	if err := readJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -1439,10 +1449,6 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "confirm must be REONBOARD when changing recovery mode")
 		return
 	}
-	if modeChanged && body.RecoveryMode == "admin_escrow" && len(ten.EscrowPublicKey) == 0 {
-		writeErr(w, http.StatusConflict, "Bitte zuerst unter „Escrow / Shamir“ den Escrow-Schlüssel erzeugen. Ohne ihn könnte niemand seinen Vault einrichten.")
-		return
-	}
 	if modeChanged {
 		metas, err := a.App.Vault.ListSecretMetas(r.Context(), ten.ID)
 		if err != nil {
@@ -1464,6 +1470,13 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 	if body.RecoveryMode == "admin_escrow" {
 		ten.EscrowAllowed = true
 	}
+	if modeChanged {
+		// The custodians lose their vault keys, and with them the shares.
+		a.recoveryMu.Lock()
+		defer a.recoveryMu.Unlock()
+		ten.EscrowPublicKey = nil
+		delete(a.escrowReplace, ten.ID)
+	}
 	if err := a.App.Vault.PutTenant(r.Context(), *ten); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -1481,7 +1494,7 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 			u.PublicKey = nil
 			u.EncryptedPrivateKey = nil
 			u.EncryptedPrivateKeyRecovery = nil
-			u.EscrowEnvelope = nil
+			u.EscrowEnvelope, u.EscrowEnvelopeKey, u.EscrowSharesJSON = nil, nil, ""
 			u.RecoveryRequestJSON = ""
 			if err := a.App.Vault.UpsertUser(r.Context(), u); err != nil {
 				writeErr(w, http.StatusInternalServerError, "re-onboard user: "+err.Error())
@@ -1504,44 +1517,6 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "re_onboarded": reOnboarded})
-}
-
-func (a *API) handleEscrowPubKey(w http.ResponseWriter, r *http.Request) {
-	sess, _ := a.sessionFrom(r)
-	if !hasRole(sess.Roles, "tenant_admin") && !hasRole(sess.Roles, "platform_admin") {
-		writeErr(w, http.StatusForbidden, "admin required")
-		return
-	}
-	var body struct {
-		PublicKeyB64 string `json:"public_key_b64"`
-	}
-	if err := readJSON(r, &body); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	pub, err := b64(body.PublicKeyB64)
-	if err != nil || len(pub) != 32 {
-		writeErr(w, http.StatusBadRequest, "invalid public key")
-		return
-	}
-	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if len(ten.EscrowPublicKey) > 0 {
-		writeErr(w, http.StatusConflict, "escrow public key already set; use replace ceremony")
-		return
-	}
-	ten.EscrowPublicKey = pub
-	if err := a.App.Vault.PutTenant(r.Context(), *ten); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "escrow.pubkey_set", "tenant", string(sess.TenantID))) {
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (a *API) ldapConfig() ldapauth.Config {

@@ -351,33 +351,45 @@ Sidebar **Administration → Client-Integrationen** (nur Plattform-Administrator
 
 ### 3.10 Escrow & Shamir
 
-Wenn Recovery-Modus Escrow erlaubt (Wizard-Schritt Recovery bzw. später umschalten mit Bestätigung `REONBOARD`):
+Im Recovery-Modus **Admin-Escrow** (im Wizard gewählt oder später umgeschaltet, Bestätigung `REONBOARD`) liegt der Vault-Schlüssel jedes Benutzers zusätzlich verschlüsselt für den Escrow-Schlüssel auf dem Server. Der Escrow-Schlüssel ist in Shares geteilt. Jeder Share gehört einer Person, dem **Verwahrer**, und liegt verschlüsselt in deren Vault. TeamVault zeigt Shares nicht an und speichert sie nicht als Datei.
 
-1. **Escrow-Keypair + Shares** erzeugen (clientseitig), nur solange noch kein Pubkey gesetzt ist. Wurde Admin-Escrow im Wizard gewählt, fragt TeamVault nach der ersten Anmeldung danach. Bei einem späteren Wechsel zuerst unter **Escrow / Shamir** den Schlüssel erzeugen, sonst lehnt der Server den Wechsel ab.
-2. Server speichert **nur** den Public Key
-3. Private Shares offline verteilen (`k` von `n`); alternativ `tvcli escrow-split` / `escrow-combine`
-4. Der vollständige Escrow-Private-Key wird **nicht** im DOM belassen — nur Shares (Anzeige + Download)
-5. **Ersetzen** eines bestehenden Escrow-Keys: k Shares eingeben → Server versiegelt eine Zufalls-Challenge an den **aktuellen** Pubkey → Client öffnet die Challenge lokal → neuer Pubkey. Ohne k-aus-n (Tenant-Policy `escrow_shamir_k`, Default 3) kein Austausch.
+#### Escrow-Schlüssel erzeugen
+
+1. Zuerst richten die künftigen Verwahrer ihren Vault ein. Das geht auch ohne Escrow-Schlüssel, eine Wiederherstellung ist bis dahin aber nicht möglich.
+2. **Recovery & Escrow → Escrow-Schlüssel:** Verwahrer auswählen und festlegen, wie viele Shares nötig sind (mindestens 2, Vorgabe aus der Plattform-Policy). Verwahrer müssen keine Admins sein.
+3. **Escrow-Schlüssel erzeugen.** Alle Vaults werden beim nächsten Entsperren in der Web-App für diesen Schlüssel hinterlegt. Die Ansicht zeigt, wie viele noch fehlen.
+
+- **Mehr Verwahrer als nötige Shares wählen**, zum Beispiel 3 von 5. Vergisst ein Verwahrer selbst das Master-Passwort oder wird das Konto deaktiviert, fällt dessen Share aus. Sind zu wenige übrig, lässt sich niemand mehr wiederherstellen und der Schlüssel auch nicht mehr ersetzen. TeamVault warnt vorher.
+- Vor dem Deaktivieren oder Löschen eines Verwahrers den Escrow-Schlüssel ersetzen.
+- Den Schlüssel erzeugt der Browser eines Admins. Mit manipulierter Software könnte diese Person ihn abgreifen. Erzeugen Sie ihn deshalb am besten zu zweit an einem vertrauenswürdigen Gerät.
+
+#### Escrow-Schlüssel ersetzen
+
+1. **Ersetzen und Shares anfragen.** TeamVault zeigt einen Prüfcode, die Anfrage gilt 24 Stunden (ein Neustart des Servers beendet sie).
+2. Die Verwahrer sehen nach dem Entsperren einen Hinweis, fragen den Prüfcode persönlich oder am Telefon ab und geben ihren Share frei.
+3. Sind genug Shares da, neue Verwahrer auswählen und **Escrow-Schlüssel ersetzen**.
+
+Alte Shares bleiben in den Vaults der bisherigen Verwahrer, bis kein Konto sie mehr braucht. Danach löscht TeamVault sie.
+
+**Update von einer Version bis 1.6.6:** Der bisherige Schlüssel gilt weiter, seine Shares liegen aber als Datei oder Ausdruck vor. Ersetzen Sie ihn unter **Escrow-Schlüssel**, dafür geben Sie die alten Shares ein letztes Mal ein. Heben Sie sie auf, bis die Ansicht keine ausstehenden Vaults mehr zeigt, und vernichten Sie sie dann. Für alte Backups gilt: Wer ein Backup und genug alte Shares hat, kann die Vaults darin weiterhin öffnen.
 
 ![Escrow / Recovery](images/admin-recovery.png)
 
-**Hinweis:** Mode-Wechsel (`user_kit` ↔ `admin_escrow`) ist **blockiert**, solange der Tenant Secrets hat (kein Key-Wipe mit Datenverlust). Escrow-Flag ohne Mode-Wechsel bleibt möglich.
-
-Der private Escrow-Key darf nie in Logs oder dauerhaft auf dem Server landen.
+**Hinweis:** Mode-Wechsel (`user_kit` ↔ `admin_escrow`) ist **blockiert**, solange der Tenant Secrets hat (kein Key-Wipe mit Datenverlust). Ein Wechsel verwirft auch den Escrow-Schlüssel und alle Shares.
 
 #### Vergessenes Master-Passwort wiederherstellen (Admin-Escrow)
 
-Beteiligt sind die betroffene Person und **zwei verschiedene Admins** desselben Tenants. Den eigenen Antrag kann niemand bearbeiten. Hat ein Admin selbst das Master-Passwort vergessen, braucht es also zwei weitere Admins; richten Sie am besten von Anfang an drei ein.
+Beteiligt sind die betroffene Person, **ein Admin** und so viele **Verwahrer**, wie Shares nötig sind. Der Admin darf selbst Verwahrer sein. Den eigenen Antrag kann niemand bearbeiten: Ein Admin, der sein Master-Passwort vergisst, braucht also einen zweiten Admin.
 
-1. Die Person meldet sich an, öffnet im Entsperrbildschirm **Recovery-Optionen anzeigen**, wählt ein neues Master-Passwort und stellt den Antrag. TeamVault zeigt ihr einen Prüfcode.
-2. **Erster Admin:** **Recovery & Escrow → Anträge → Freigeben**. Den Prüfcode persönlich oder am Telefon erfragen und eingeben. Stimmt er nicht, nicht freigeben: Der Antrag könnte von jemandem stammen, der nur das Login-Passwort kennt.
-3. **Zweiter Admin:** **Mit Shares wiederherstellen**, ebenfalls Prüfcode erfragen und die nötige Anzahl Shares eingeben (Standard 3). Der Browser öffnet die Escrow-Hülle und versiegelt den Schlüssel für die Person. Der Server sieht ihn nicht.
-4. Die Person meldet sich erneut an und schließt mit dem neuen Master-Passwort ab.
+1. Die Person meldet sich an, öffnet im Entsperrbildschirm **Recovery-Optionen anzeigen**, wählt ein neues Master-Passwort und stellt den Antrag. TeamVault zeigt ihr einen Prüfcode und die Namen der Verwahrer.
+2. **Admin:** **Recovery & Escrow → Anträge → Freigeben**. Den Prüfcode persönlich oder am Telefon erfragen und eingeben. Stimmt er nicht, nicht freigeben: Der Antrag könnte von jemandem stammen, der nur das Login-Passwort kennt.
+3. **Verwahrer:** Nach dem Entsperren erscheint ein Hinweis. Ebenfalls den Prüfcode erfragen und **Share freigeben**. Der Share geht verschlüsselt an den Admin aus Schritt 2.
+4. **Admin:** Sind genug Shares da, **Wiederherstellen**. Der Browser öffnet die Escrow-Hülle und versiegelt den Schlüssel für die Person. Der Server sieht ihn nicht.
+5. Die Person meldet sich erneut an und schließt mit dem neuen Master-Passwort ab.
 
-- Ein Antrag gilt 7 Tage. Jeder Schritt steht im Audit-Log. Mit eingerichtetem SMTP bekommt die Person eine E-Mail beim Antrag und wenn die Wiederherstellung bereit ist.
+- Ein Antrag gilt 7 Tage. Jeder Schritt steht im Audit-Log. Mit eingerichtetem SMTP bekommen die Person und die Verwahrer E-Mails, wenn sie etwas tun müssen.
 - Antrag, Freigabe und Öffnen verlangen 2FA-Code oder Login-Passwort. API-Keys sind ausgeschlossen.
-- Der Ablauf verwendet die Shares aus der Web-App. Shares aus `tvcli escrow-split` haben ein anderes Format und funktionieren hier nicht.
-- **Alte Shares nach dem Ersetzen des Escrow-Keys aufbewahren:** Ein Konto ist erst mit dem neuen Schlüssel gesichert, wenn die Person ihr Master-Passwort ändert oder ihre Schlüssel erneuert.
+- Ist ein Konto noch für einen Escrow-Schlüssel aus einer früheren Version hinterlegt, gibt ein zweiter Admin die alten Shares ein. Shares aus `tvcli escrow-split` haben ein anderes Format und funktionieren hier nicht.
 
 ### 3.11 Audit & API-Keys
 
@@ -465,7 +477,7 @@ Liegt eine eigene Liste vor, wird der Online-Dienst nie gefragt. Eine unsortiert
 | Datenverzeichnis / Volume | Konsistente Sicherung von SQLite/JSON + Config; kann zusätzlich unverschlüsselte Sitzungstoken enthalten. Zugriffsschutz und Backup-Verschlüsselung erforderlich. |
 | Unlock-Keyfile | Separat, streng schützen — ohne Key keine Config |
 | User-`.tvbak` | Clientseitige verschlüsselte Secrets-Sicherung (User-Guide); kein Ersatz für Instanz-Backup |
-| Escrow-Shares / User-Recovery-Kits | Offline, nie zusammen mit Unlock-Key lagern |
+| User-Recovery-Kits, Escrow-Shares aus Versionen bis 1.6.6 | Offline, nie zusammen mit Unlock-Key lagern |
 
 ### 5.1 Backup über die Admin-UI
 

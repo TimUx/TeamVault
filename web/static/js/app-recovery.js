@@ -1,4 +1,4 @@
-// Admin recovery (escrow): escrow key and shares, the user's request, the admins' part.
+// Admin recovery (escrow): escrow key and its custodians, the user's request, the admins' part.
 // Classic script: all files in js/ and app.js share one global scope.
 
 function hexToU8(hex) {
@@ -9,7 +9,7 @@ function hexToU8(hex) {
   return out;
 }
 
-/** Rebuilds the escrow key from one share per line. The caller wipes the result. */
+/** Rebuilds the escrow key from one share per line (typed in or released). The caller wipes the result. */
 function combineEscrowShares(text) {
   if (typeof secrets === "undefined" || !secrets.combine) throw new Error("secrets.js fehlt, die Shares können nicht zusammengesetzt werden.");
   const shares = [...new Set(String(text || "").split(/\r?\n/).map((line) => line.replace(/^\s*share_\d+=\s*/i, "").trim()).filter(Boolean))];
@@ -24,43 +24,117 @@ function combineEscrowShares(text) {
   return sk;
 }
 
-/** Shows the shares of a new escrow key once and wipes the key. */
-function showEscrowShares(out, kp, k, nn, title) {
-  const hex = Array.from(kp.secretKey).map((b) => b.toString(16).padStart(2, "0")).join("");
-  let shares = null;
-  let sharesHtml = "";
-  if (typeof secrets !== "undefined" && secrets.share) {
-    shares = secrets.share(hex, nn, k);
-    sharesHtml = `<br/><strong>Shamir-Shares (einzeln verwahren, ${k} von ${nn} sind für eine Wiederherstellung nötig):</strong><ol>` +
-      shares.map((s, i) => `<li><code class="mono">share_${i + 1}=${s}</code></li>`).join("") +
-      "</ol>";
-  } else {
-    sharesHtml = "<br/>secrets.js fehlt — nutze <code>tvcli escrow-split</code>.";
-  }
-  kp.secretKey.fill(0);
-  out.hidden = false;
-  out.innerHTML = "<strong>" + escapeHtml(title) + "</strong> Privater Key wird nicht im DOM gehalten." +
-    sharesHtml +
-    (shares ? "<div class='row'><button class='btn-ghost' type='button' id='escrow_dl'>Shares als Datei speichern</button></div>" : "");
-  const dl = out.querySelector("#escrow_dl");
-  if (dl && shares) {
-    dl.onclick = () => downloadText("teamvault-escrow-shares.txt", shares.map((s, i) => `share_${i + 1}=${s}`).join("\n") + "\n");
-  }
-}
-
-/** Creates the first escrow key of the tenant and shows its shares in out. */
-async function createEscrowKey(out, k, nn) {
+/**
+ * Creates an escrow key and seals one share for each person. Neither the key
+ * nor a share is shown or stored in the clear.
+ */
+function createEscrowKey(k, people) {
   if (typeof secrets === "undefined" || !secrets.share) throw new Error("secrets.js fehlt, es wurde kein Schlüssel erzeugt.");
-  if (!(k >= 2 && nn >= k && nn <= 255)) throw new Error("Ungültige Aufteilung: mindestens 2 Shares nötig, n darf nicht kleiner als k sein.");
+  const nn = people.length;
+  if (nn < 2) throw new Error("Bitte mindestens zwei Verwahrer auswählen.");
+  if (!(k >= 2 && k <= nn && nn <= 255)) throw new Error(`Nötig sind mindestens 2 und höchstens ${nn} Shares.`);
   const kp = TVCrypto.generateBoxKeyPair();
-  await api("/api/admin/tenant/escrow-pubkey", {
-    method: "POST",
-    body: JSON.stringify({ public_key_b64: TVCrypto.b64enc(kp.publicKey) }),
-  });
-  showEscrowShares(out, kp, k, nn, "Escrow Public Key gespeichert.");
+  const pub = TVCrypto.b64enc(kp.publicKey);
+  const hex = Array.from(kp.secretKey).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const shares = secrets.share(hex, nn, k);
+  const check = combineEscrowShares(shares.slice(nn - k).join("\n"));
+  const ok = sameBytes(check, kp.secretKey);
+  check.fill(0);
+  kp.secretKey.fill(0);
+  if (!ok) throw new Error("Die Shares ließen sich nicht prüfen, es wurde nichts gespeichert.");
+  return {
+    public_key_b64: pub,
+    k,
+    shares: people.map((p, i) => ({ user_id: p.id, public_key_b64: p.public_key_b64, sealed_b64: sealShare(shares[i], pub, p.public_key_b64) })),
+  };
 }
 
-/** Short code of a recovery request, read out by the user and typed in by the admins (80 bits). */
+/** The share is sealed together with the escrow key it belongs to. */
+function sealShare(share, escrowPubB64, recipientB64) {
+  const plain = new TextEncoder().encode(JSON.stringify({ key: escrowPubB64, share }));
+  return TVCrypto.b64enc(TVCrypto.sealForEscrow(plain, TVCrypto.b64dec(recipientB64)));
+}
+
+function openShare(sealedB64, escrowPubB64, sk) {
+  let d;
+  try {
+    d = JSON.parse(new TextDecoder().decode(TVCrypto.openEscrowEnvelope(TVCrypto.b64dec(sealedB64), sk)));
+  } catch (_) {
+    throw new Error("Ein Share ließ sich nicht öffnen.");
+  }
+  if (d.key !== escrowPubB64) throw new Error("Ein Share gehört zu einem anderen Escrow-Schlüssel.");
+  return d.share;
+}
+
+/** Opens the caller's own share, null if there is none. */
+async function ownShare(escrowPubB64) {
+  const { shares } = await api("/api/vault/escrow-shares");
+  const own = shares.find((s) => s.escrow_public_key_b64 === escrowPubB64);
+  return own ? openShare(own.sealed_b64, escrowPubB64, vault.sk) : null;
+}
+
+/** Joins released shares with the caller's own. The caller wipes the result. */
+async function joinReleasedShares(releases, escrowPubB64) {
+  const shares = releases.map((r) => openShare(r, escrowPubB64, vault.sk));
+  const own = await ownShare(escrowPubB64);
+  if (own) shares.push(own);
+  const sk = combineEscrowShares(shares.join("\n"));
+  if (!sameBytes(TVCrypto.publicKeyFromSecret(sk), TVCrypto.b64dec(escrowPubB64))) {
+    sk.fill(0);
+    throw new Error("Die freigegebenen Shares ergeben nicht den Escrow-Schlüssel.");
+  }
+  return sk;
+}
+
+/** Passes the caller's share on to the admin in charge. */
+async function releaseEscrowShare(c) {
+  const share = await ownShare(c.escrow_public_key_b64);
+  if (!share) throw new Error("Für diese Anfrage verwahren Sie keinen Share.");
+  await postConfirmed("/api/vault/escrow-shares/release", {
+    kind: c.kind, id: c.id, check_key_b64: c.check_key_b64, recipient_key_b64: c.recipient_key_b64,
+    sealed_b64: sealShare(share, c.escrow_public_key_b64, c.recipient_key_b64),
+  });
+}
+
+/** Moves the caller's shares to a new vault key. An unreadable one is dropped. */
+async function resealOwnShares(oldSk, newPub) {
+  const { shares } = await api("/api/vault/escrow-shares");
+  return shares.map(({ escrow_public_key_b64: key, sealed_b64: sealed }) => {
+    let next = "";
+    try { next = sealShare(openShare(sealed, key, oldSk), key, TVCrypto.b64enc(newPub)); } catch (e) { console.warn("Escrow-Share unlesbar", e); }
+    return { escrow_public_key_b64: key, sealed_b64: next };
+  });
+}
+
+/** The private key sealed for the tenant's escrow key. Empty while there is none, see depositEscrowCopy. */
+function escrowCopy(sk, escrowPubB64) {
+  if (!escrowPubB64) return {};
+  return { escrow_public_key_b64: escrowPubB64, escrow_envelope_b64: TVCrypto.b64enc(TVCrypto.sealForEscrow(sk, TVCrypto.b64dec(escrowPubB64))) };
+}
+
+/** After unlocking: provides the copy if it is missing or belongs to a former escrow key. */
+async function depositEscrowCopy() {
+  const st = await api("/api/vault/status");
+  if (!st.escrow_deposit_needed || !vault.sk) return false;
+  await api("/api/vault/escrow-envelope", { method: "POST", body: JSON.stringify(escrowCopy(vault.sk, st.escrow_public_key_b64)) });
+  return true;
+}
+
+/** Replaces the escrow key: proves that enough shares were joined and stores the new one. */
+async function replaceEscrowKey(oldSk, challenge, k, people) {
+  let opened;
+  try {
+    opened = TVCrypto.openDataKeyEnvelope(TVCrypto.b64dec(challenge.ephemeral_pub_b64), TVCrypto.b64dec(challenge.nonce_b64), TVCrypto.b64dec(challenge.wrapped_dk_b64), oldSk);
+  } catch (_) {
+    throw new Error("Die Shares gehören nicht zum aktuellen Escrow-Schlüssel.");
+  }
+  await api("/api/admin/tenant/escrow/replace/finish", {
+    method: "POST",
+    body: JSON.stringify({ challenge_b64: TVCrypto.b64enc(opened), ...createEscrowKey(k, people) }),
+  });
+}
+
+/** Short code of a key, read out by its owner and typed in by the others (80 bits). */
 async function recoveryCheckCode(publicKeyB64) {
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", TVCrypto.b64dec(publicKeyB64)));
   const hex = [...hash.slice(0, 10)].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
@@ -94,7 +168,6 @@ async function requestAdminRecovery(newMasterPassword) {
 async function finishAdminRecovery(newMasterPassword) {
   const [q, keys, st] = await Promise.all([api("/api/vault/recovery"), api("/api/vault/keys"), api("/api/vault/status")]);
   if (q.status !== "ready") throw new Error("Die Wiederherstellung ist noch nicht freigegeben.");
-  if (!st.escrow_public_key_b64) throw new Error("Escrow-Schlüssel nicht verfügbar. Bitte die Administration informieren.");
   let once = null;
   let sk = null;
   try {
@@ -113,7 +186,7 @@ async function finishAdminRecovery(newMasterPassword) {
       encrypted_private_key_b64: TVCrypto.b64enc(sealed.sealedPrivateKey),
       encrypted_private_key_nonce_b64: TVCrypto.b64enc(sealed.nonce),
       salt_b64: TVCrypto.b64enc(sealed.salt),
-      escrow_envelope_b64: TVCrypto.b64enc(TVCrypto.sealForEscrow(sk, TVCrypto.b64dec(st.escrow_public_key_b64))),
+      ...escrowCopy(sk, st.escrow_public_key_b64),
       argon2: q.argon2,
     });
   } finally {
@@ -123,14 +196,15 @@ async function finishAdminRecovery(newMasterPassword) {
   await unlockVault(newMasterPassword);
 }
 
-/** The second admin's part: opens the escrow envelope and seals the key for the user. */
+/** Opens the escrow envelope and seals the key for the user. sharesText only for keys from before the custodians. */
 async function completeAdminRecovery(item, sharesText) {
   const base = "/api/admin/recovery/" + encodeURIComponent(item.user_id);
   let escrow = null;
   let sk = null;
   try {
-    escrow = combineEscrowShares(sharesText);
+    if (item.legacy) escrow = combineEscrowShares(sharesText);
     const res = await postConfirmed(base + "/open", { public_key_b64: item.public_key_b64 });
+    if (!item.legacy) escrow = await joinReleasedShares(res.releases, res.escrow_public_key_b64);
     try {
       sk = TVCrypto.openEscrowEnvelope(TVCrypto.b64dec(res.escrow_envelope_b64), escrow);
     } catch (_) {
@@ -158,6 +232,8 @@ function setupRecovery(ui) {
   Object.assign(ui, {
     refreshOwnRecovery,
     loadRecoveryRequests,
+    loadEscrow,
+    loadShareCases,
   });
 
   const box = n.querySelector("#escrowRecovery");
@@ -178,8 +254,11 @@ function setupRecovery(ui) {
       n.querySelector("#unlockRecoveryDetails").open = true;
       n.querySelector("#escrowCode").textContent = await recoveryCheckCode(q.public_key_b64);
       n.querySelector("#escrowWaitState").textContent = (q.status === "approved"
-        ? "Eine Person aus der Administration hat zugestimmt, die zweite fehlt noch."
+        ? (q.k ? "Die Administration hat zugestimmt. Es fehlen noch Freigaben der Verwahrer." : "Eine Person aus der Administration hat zugestimmt, die zweite fehlt noch.")
         : "Ihr Antrag wartet auf die Freigabe.") + ` Er gilt bis ${ui.formatTime(q.expires_at)}.`;
+      n.querySelector("#escrowCodeHint").textContent = q.k
+        ? `Nennen Sie diesen Prüfcode persönlich oder am Telefon, nicht per E-Mail: einer Person aus der Administration und ${q.k} dieser Verwahrer: ${q.custodians.join(", ")}. Wer beides ist, zählt für beides.`
+        : "Nennen Sie der Administration diesen Prüfcode persönlich oder am Telefon, nicht per E-Mail:";
     }
   }
 
@@ -222,13 +301,14 @@ function setupRecovery(ui) {
     list.replaceChildren();
     if (!items.length) list.append(el("<p class='hint'>Keine offenen Anträge</p>"));
     for (const it of items) {
-      const state = { requested: "wartet auf Freigabe", approved: `freigegeben von ${it.approved_by}, wartet auf einen zweiten Admin`, ready: "bereit, die Person muss abschließen" }[it.status];
+      const waiting = it.legacy ? "wartet auf einen zweiten Admin" : `${it.have} von ${it.need} Shares freigegeben (Verwahrer: ${it.custodians.join(", ")})`;
+      const state = { requested: "wartet auf Freigabe", approved: `freigegeben von ${it.approved_by}, ${waiting}`, ready: "bereit, die Person muss abschließen" }[it.status];
       const row = el(`<div class="list-row">
         <div class="list-row-main"><strong>${escapeHtml(it.display_name || it.username)}</strong>
           <div class="hint">${escapeHtml(it.username)} · ${escapeHtml(state)} · beantragt am ${escapeHtml(ui.formatTime(it.requested_at))}</div></div>
         <div class="row row-compact">
           ${it.can_approve ? `<button type="button" class="btn-accent btn-sm" data-approve>Freigeben</button>` : ""}
-          ${it.can_open ? `<button type="button" class="btn-accent btn-sm" data-open>Mit Shares wiederherstellen</button>` : ""}
+          ${it.can_open ? `<button type="button" class="btn-accent btn-sm" data-open>${it.legacy ? "Mit Shares wiederherstellen" : "Wiederherstellen"}</button>` : ""}
           ${it.user_id !== vault.me?.user_id ? `<button type="button" class="btn-ghost btn-sm" data-reject>Ablehnen</button>` : ""}
         </div></div>`);
       const bind = (sel, fn) => {
@@ -247,14 +327,20 @@ function setupRecovery(ui) {
         };
       };
       bind("[data-approve]", async () => {
-        if (!(await askCheckCode(it, false))) return "";
+        if (!(await askRequestCode(it, "Wiederherstellung freigeben", "Freigeben"))) return "";
         await postConfirmed(`/api/admin/recovery/${encodeURIComponent(it.user_id)}/approve`, { public_key_b64: it.public_key_b64 });
-        return `Antrag von ${it.username} freigegeben. Jetzt muss ein zweiter Admin die Shares eingeben.`;
+        return it.legacy
+          ? `Antrag von ${it.username} freigegeben. Jetzt muss ein zweiter Admin die Shares eingeben.`
+          : `Antrag von ${it.username} freigegeben. Jetzt müssen die Verwahrer ihre Shares für Sie freigeben, danach schließen Sie hier ab.`;
       });
       bind("[data-open]", async () => {
-        const answer = await askCheckCode(it, true);
-        if (!answer) return "";
-        await completeAdminRecovery(it, answer.shares);
+        let shares = "";
+        if (it.legacy) {
+          const answer = await askRequestCode(it, "Mit Shares wiederherstellen", "Wiederherstellen", true);
+          if (!answer) return "";
+          shares = answer.shares;
+        }
+        await completeAdminRecovery(it, shares);
         return `Wiederherstellung übergeben. ${it.username} kann sie jetzt mit dem neuen Master-Passwort abschließen.`;
       });
       bind("[data-reject]", async () => {
@@ -269,20 +355,27 @@ function setupRecovery(ui) {
     if (todo) {
       ui.addNotice("recoveryNotice", todo === 1 ? "Ein Antrag auf Wiederherstellung wartet auf Sie." : `${todo} Anträge auf Wiederherstellung warten auf Sie.`, {
         action: "Ansehen", onAction: () => {
-          ui.navigateTo("admin:recovery");
-          n.querySelector('[data-panel-group="recovery"] [data-panel-tab="requests"]').click();
+          openTab("requests");
         },
       });
     }
   }
 
-  /** Resolves to null when cancelled. The code is not shown, the admin has to ask for it. */
-  function askCheckCode(it, withShares) {
+  /** For admins and custodians alike: the code comes from the person who has forgotten the password. */
+  function askRequestCode(it, title, action, withShares) {
+    return askCheckCode({
+      title, action, withShares, key: it.public_key_b64,
+      text: `Fragen Sie ${it.display_name || it.username} persönlich oder am Telefon nach dem Prüfcode. Nur so ist sicher, dass der Antrag wirklich von dieser Person kommt. Der Code steht dort im Entsperrbildschirm.`,
+    });
+  }
+
+  /** Resolves to null when cancelled. The code is not shown, it has to be asked for. */
+  function askCheckCode({ title, action, text, key, withShares }) {
     return new Promise((resolve) => {
       let answer = null;
       const dlg = el(`<dialog class="panel reauth-dialog key-dialog" aria-labelledby="recDlgTitle">
         <form>
-          <h2 id="recDlgTitle">${withShares ? "Mit Shares wiederherstellen" : "Wiederherstellung freigeben"}</h2>
+          <h2 id="recDlgTitle">${escapeHtml(title)}</h2>
           <p id="recDlgMsg"></p>
           <label for="recDlgCode">Prüfcode</label>
           <input id="recDlgCode" type="text" autocomplete="off" spellcheck="false" required aria-describedby="recDlgMsg" autofocus />
@@ -290,18 +383,17 @@ function setupRecovery(ui) {
           <textarea id="recDlgShares" rows="5" autocomplete="off" spellcheck="false" required placeholder="share_1=…&#10;share_2=…"></textarea>` : ""}
           <p class="error" role="alert" hidden></p>
           <div class="row">
-            <button class="btn-accent" type="submit">${withShares ? "Wiederherstellen" : "Freigeben"}</button>
+            <button class="btn-accent" type="submit">${escapeHtml(action)}</button>
             <button class="btn-ghost" type="button">Abbrechen</button>
           </div>
         </form></dialog>`);
-      dlg.querySelector("#recDlgMsg").textContent =
-        `Fragen Sie ${it.display_name || it.username} persönlich oder am Telefon nach dem Prüfcode. Nur so ist sicher, dass der Antrag wirklich von dieser Person kommt. Der Code steht dort im Entsperrbildschirm.`;
+      dlg.querySelector("#recDlgMsg").textContent = text;
       dlg.querySelector("form").onsubmit = async (ev) => {
         ev.preventDefault();
         const err = dlg.querySelector(".error");
-        if (!sameCheckCode(dlg.querySelector("#recDlgCode").value, await recoveryCheckCode(it.public_key_b64))) {
+        if (!sameCheckCode(dlg.querySelector("#recDlgCode").value, await recoveryCheckCode(key))) {
           err.hidden = false;
-          err.textContent = "Der Prüfcode stimmt nicht. Bitte den Antrag nicht freigeben, solange der Code abweicht.";
+          err.textContent = "Der Prüfcode stimmt nicht. Bitte nichts freigeben, solange der Code abweicht.";
           return;
         }
         answer = { shares: dlg.querySelector("#recDlgShares")?.value || "" };
@@ -313,4 +405,156 @@ function setupRecovery(ui) {
       dlg.showModal();
     });
   }
+
+  /** Tells custodians that their share is needed. */
+  async function loadShareCases() {
+    n.querySelectorAll("[id^=shareNotice]").forEach((x) => x.remove());
+    if (!vault.sk || vault.offlineMode || vault.me?.recovery_mode !== "admin_escrow") return;
+    const { cases } = await api("/api/vault/escrow-shares");
+    cases.filter((c) => !c.released).forEach((c, i) => {
+      const what = c.kind === "replace"
+        ? `${c.name} möchte den Escrow-Schlüssel ersetzen. Dafür wird Ihr Share gebraucht.`
+        : `${c.name} hat das Master-Passwort vergessen. Für die Wiederherstellung wird Ihr Share gebraucht.`;
+      ui.addNotice("shareNotice" + i, what, { action: "Share freigeben", onAction: () => release(c).catch((e) => alert(e.message)) });
+    });
+  }
+
+  async function release(c) {
+    const ok = await askCheckCode({
+      title: "Escrow-Share freigeben", action: "Share freigeben", key: c.check_key_b64,
+      text: c.kind === "replace"
+        ? `Fragen Sie ${c.name} persönlich oder am Telefon nach dem Prüfcode und dem Grund. Er steht unter „Recovery & Escrow“. Mit genug Shares lassen sich alle hinterlegten Vault-Schlüssel öffnen.`
+        : `Fragen Sie ${c.name} persönlich oder am Telefon nach dem Prüfcode. Nur so ist sicher, dass der Antrag wirklich von dieser Person kommt. Ihr Share geht verschlüsselt an ${c.recipient_name}.`,
+    });
+    if (!ok) return;
+    if (!(await ui.confirmRecipientKey(c.recipient_id, c.recipient_name, c.recipient_key_b64, { ask: true }))) return;
+    await releaseEscrowShare(c);
+    await loadShareCases();
+    if (!n.querySelector("#adminFull").hidden && !n.querySelector("#adminPane").hidden) await loadRecoveryRequests();
+  }
+
+  let escrowState = null;
+
+  /** Shows the escrow key, its custodians and a running replacement to admins. */
+  async function loadEscrow() {
+    const st = escrowState = await api("/api/admin/tenant/escrow");
+    const show = (id, on) => { n.querySelector(id).hidden = !on; };
+    const inMode = st.recovery_mode === "admin_escrow";
+    const rep = st.replace;
+    const ready = !!rep?.mine && rep.have >= rep.need;
+    const lines = [];
+    if (!inMode) lines.push("Diese Organisation verwendet Recovery-Kits. Ein Escrow-Schlüssel wird erst im Modus Admin-Escrow gebraucht.");
+    else if (!st.has_key) lines.push("Es gibt noch keinen Escrow-Schlüssel. Vergisst jemand das Master-Passwort, ist keine Wiederherstellung möglich.");
+    else if (st.legacy) lines.push("Der Escrow-Schlüssel stammt aus einer früheren Version. Seine Shares lagen in einer Datei. Bitte ersetzen Sie ihn und bewahren Sie die alten Shares auf, bis alle Vaults umgestellt sind.");
+    else {
+      lines.push(`Für eine Wiederherstellung sind ${st.k} Shares nötig. Verwahrer: ${st.custodians.join(", ") || "keine"}.`);
+      if (st.lost.length) lines.push(`Nicht verfügbar: ${st.lost.join(", ")}.`);
+      if (st.custodians.length < st.k) lines.push("Das reicht nicht mehr für eine Wiederherstellung. Aktivieren Sie gesperrte Verwahrer wieder.");
+      else if (tooFew(st)) lines.push("Fällt noch jemand aus, ist keine Wiederherstellung mehr möglich. Bitte den Schlüssel jetzt ersetzen.");
+    }
+    if (inMode && st.has_key && st.outdated) lines.push(`${st.outdated === 1 ? "Ein Vault ist" : `${st.outdated} Vaults sind`} noch nicht für diesen Schlüssel hinterlegt. Das geschieht beim nächsten Entsperren im Browser.`);
+    n.querySelector("#escrowState").textContent = lines.join(" ");
+    show("#escrowForm", inMode && (!st.has_key || st.legacy || ready));
+    show("#escrowLegacy", inMode && st.legacy);
+    show("#escrow_gen", !st.has_key);
+    show("#escrow_replace", st.has_key);
+    show("#escrowBeginRow", inMode && st.has_key && !st.legacy && !rep);
+    show("#escrowPending", !!rep && !st.legacy);
+    if (rep && !st.legacy) {
+      n.querySelector("#escrowPendingText").textContent = `${rep.mine ? "Sie ersetzen" : `${rep.by} ersetzt`} gerade den Schlüssel: ${rep.have} von ${rep.need} Shares freigegeben, gültig bis ${ui.formatTime(rep.expires_at)}.` +
+        (rep.mine && !ready ? " Nennen Sie den Verwahrern diesen Prüfcode persönlich oder am Telefon:" : "");
+      n.querySelector("#escrowPendingCode").textContent = rep.mine && !ready ? await recoveryCheckCode(rep.recipient_key_b64) : "";
+    }
+    if (!n.querySelector("#escrowForm").hidden) await paintCustodians();
+    n.querySelector("#escrowNotice")?.remove();
+    const warn = !inMode ? "" : !st.has_key ? "Der Escrow-Schlüssel fehlt noch. Ohne ihn ist ein vergessenes Master-Passwort nicht wiederherstellbar."
+      : st.legacy ? "Die Shares des Escrow-Schlüssels lagen in einer Datei. Bitte den Schlüssel ersetzen."
+        : tooFew(st) ? "Es gibt zu wenige Verwahrer für den Escrow-Schlüssel." : "";
+    if (warn) ui.addNotice("escrowNotice", warn, { action: "Ansehen", onAction: () => openTab("escrow") });
+  }
+
+  function tooFew(st) {
+    return !st.legacy && st.has_key && (st.custodians.length < st.k || (st.lost.length > 0 && st.custodians.length === st.k));
+  }
+
+  function openTab(tab) {
+    ui.navigateTo("admin:recovery");
+    n.querySelector(`[data-panel-group="recovery"] [data-panel-tab="${tab}"]`).click();
+  }
+
+  async function paintCustodians() {
+    const list = n.querySelector("#escrowCustodians");
+    if (!list.children.length) n.querySelector("#shamir_k").value = (await api("/api/policy/client")).escrow_shamir_k || 3;
+    const chosen = new Set([...list.querySelectorAll("input:checked")].map((x) => x.value));
+    const people = (await api("/api/users/public-keys")).filter((p) => p.onboarded !== false && p.public_key_b64);
+    list.replaceChildren(...people.map((p) => {
+      const row = el(`<label class="inline"><input type="checkbox" /> <span></span></label>`);
+      row.querySelector("input").value = p.user_id;
+      row.querySelector("input").checked = chosen.has(p.user_id);
+      row.querySelector("span").textContent = p.username || p.user_id;
+      return row;
+    }));
+    n.querySelector("#escrowFewPeople").hidden = people.length >= 2;
+  }
+
+  async function chosenCustodians() {
+    const ids = [...n.querySelectorAll("#escrowCustodians input:checked")].map((x) => x.value);
+    const all = await api("/api/users/public-keys"); // always fresh
+    const people = [];
+    for (const p of all.filter((x) => ids.includes(x.user_id))) {
+      const name = p.username || p.user_id;
+      if (!(await ui.confirmRecipientKey(p.user_id, name, p.public_key_b64, { ask: true }))) throw new Error(`Der Schlüssel von ${name} ist nicht bestätigt. Es wurde nichts geändert.`);
+      people.push({ id: p.user_id, public_key_b64: p.public_key_b64 });
+    }
+    return people;
+  }
+
+  function escrowAction(btn, done, fn) {
+    n.querySelector(btn).onclick = async (ev) => {
+      const target = ev.currentTarget;
+      const err = n.querySelector("#aerr"); err.hidden = true;
+      const ok = n.querySelector("#escrow_out"); ok.hidden = true;
+      target.disabled = true;
+      try {
+        if (!vault.sk) throw new Error("Bitte zuerst den Vault entsperren.");
+        await fn();
+        await depositEscrowCopy();
+        await loadEscrow();
+        ok.textContent = done; ok.hidden = false;
+      } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; } finally { target.disabled = false; }
+    };
+  }
+  const neededShares = () => Number(n.querySelector("#shamir_k").value);
+
+  escrowAction("#escrow_gen", "Escrow-Schlüssel gespeichert. Jeder Verwahrer hat seinen Share im eigenen Vault.", async () => {
+    await postConfirmed("/api/admin/tenant/escrow-pubkey", createEscrowKey(neededShares(), await chosenCustodians()));
+  });
+  escrowAction("#escrow_begin", "Die Verwahrer sehen Ihre Anfrage nach dem Entsperren.", () => postConfirmed("/api/admin/tenant/escrow/replace/begin", {}));
+  escrowAction("#escrow_cancel", "Ersetzen abgebrochen. Der bisherige Schlüssel gilt weiter.", () => api("/api/admin/tenant/escrow/replace", { method: "DELETE" }));
+  escrowAction("#escrow_reload", "Stand aktualisiert.", async () => {});
+  escrowAction("#escrow_replace", "Escrow-Schlüssel ersetzt. Die anderen Vaults werden beim nächsten Entsperren umgestellt.", async () => {
+    let old = null;
+    try {
+      const people = await chosenCustodians();
+      createEscrowKey(neededShares(), people); // reports a wrong choice before the shares are used
+      let challenge = escrowState.replace?.challenge;
+      if (escrowState.legacy) {
+        old = combineEscrowShares(n.querySelector("#escrow_shares").value);
+        challenge = (await postConfirmed("/api/admin/tenant/escrow/replace/begin", {})).challenge;
+      } else {
+        await loadEscrow();
+        const rep = escrowState.replace;
+        if (!rep?.mine) throw new Error("Die Anfrage ist abgelaufen. Bitte neu beginnen.");
+        challenge = rep.challenge;
+        old = await joinReleasedShares(rep.releases, rep.escrow_public_key_b64);
+      }
+      await replaceEscrowKey(old, challenge, neededShares(), people);
+      n.querySelector("#escrow_shares").value = "";
+    } catch (e) {
+      if (escrowState.legacy) await api("/api/admin/tenant/escrow/replace", { method: "DELETE" }).catch(() => {});
+      throw e;
+    } finally {
+      old?.fill(0);
+    }
+  });
 }

@@ -533,6 +533,14 @@ function setupSession(ui) {
     } catch (e) {
       console.warn("group share gaps", e);
     }
+    try {
+      if (vault.me?.recovery_mode === "admin_escrow" && await depositEscrowCopy()) {
+        ui.addNotice("escrowDeposit", "Ihr Vault-Schlüssel ist jetzt für den aktuellen Escrow-Schlüssel hinterlegt. Vergessen Sie Ihr Master-Passwort, kann die Administration mit den Verwahrern helfen.");
+      }
+    } catch (e) {
+      console.warn("escrow deposit", e);
+    }
+    ui.loadShareCases().catch((e) => console.warn("escrow shares", e));
     ui.paintSecretList();
     if (offlineStoreReady()) {
       try {

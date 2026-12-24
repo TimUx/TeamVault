@@ -89,7 +89,7 @@ Diese beiden Pfade sind unabhängig: Der Server kann eine Sitzung ausstellen, oh
 | Benutzer-Schlüsselpaar | Zufälliges X25519/NaCl-box-Schlüsselpaar, je 32 Byte | Public Key auf dem Server; SK nur verschlüsselt persistent, nach Unlock im Client-RAM |
 | DK je Secret/Schlüsselversion | Zufällige 32 Byte | Nur verschlüsselt in Empfänger-Envelopes; geöffnet temporär im Client |
 | User-Recovery-Kit | Zufälliges 32-Byte-Geheimnis | Anzeige/Export beim Benutzer; serverseitig nur die damit geschützte SK-Hülle |
-| Escrow-Schlüsselpaar | Clientseitig erzeugtes X25519-Schlüsselpaar | Public Key auf dem Server; privater Schlüssel als getrennt verwahrte Shamir-Shares |
+| Escrow-Schlüsselpaar | Clientseitig erzeugtes X25519-Schlüsselpaar | Public Key auf dem Server; privater Schlüssel nur als Shamir-Shares, je einer für den Vault eines Verwahrers versiegelt |
 | Server-Unlock-Key | Extern bereitgestelltes hochentropisches Keyfile, mindestens 32 Byte nach Einlesen | Secret-Mount/Keyfile; im laufenden Server zur Config-Verarbeitung verfügbar |
 | API-Schlüssel | 32 Zufallsbytes, als `tvk_` plus Hex ausgegeben | Klartext einmal an den Ersteller; SHA-256-Hash in der verschlüsselten Config |
 | Software-Key für Offline | Unabhängig erzeugte 32 Zufallsbytes | Externe Key-Datei/manuelle Bereitstellung; nicht automatisch neben dem Cache speichern. Desktop unter Windows: auf Wunsch des Benutzers DPAPI-gebunden gespeichert |
@@ -324,25 +324,28 @@ Ein Recovery-Kit ersetzt weder ein benötigtes Server-Login noch fehlende Secret
 
 Im Modus `admin_escrow` wird der Benutzer-SK zusätzlich per NaCl-box an den Tenant-Escrow-Public-Key verschlüsselt. Nicht jeder Secret-DK benötigt hierzu einen eigenen Escrow-Empfänger: Der rekonstruierte Benutzer-SK ermöglicht den Zugriff auf dessen vorhandene DK-Envelopes.
 
-Der Escrow-Private-Key wird clientseitig erzeugt und in `k` aus `n` Shamir-Shares aufgeteilt. Die Defaults sind 3 aus 5. Die WebUI verwendet das mitgelieferte `secrets.js`; CLI-Werkzeuge verwenden `internal/shamir`. Die jeweiligen Share-Serialisierungen sind nicht ohne Weiteres als austauschbar vorauszusetzen.
+Der Escrow-Private-Key wird im Browser eines Admins erzeugt und sofort in `k` aus `n` Shamir-Shares aufgeteilt (`secrets.js`). Der Browser versiegelt jeden Share per NaCl-box zusammen mit dem zugehörigen Escrow-Public-Key für den Vault-Schlüssel eines Verwahrers und verwirft den Private Key. Der Server speichert die versiegelten Shares beim jeweiligen Benutzer. Erneuert ein Verwahrer sein Schlüsselpaar, versiegelt sein Browser den Share im selben Schritt neu. Der Fingerabdruck der Verwahrer wird wie beim Teilen gegen den zuletzt bekannten geprüft.
 
-Zum Ersetzen eines bereits gesetzten Escrow-Public-Keys muss der Client eine an den bisherigen Escrow-Key verschlüsselte Challenge öffnen. Der Server prüft das Ergebnis einer zeitlich begrenzten Zeremonie (15 Minuten), nicht die Zahl physisch unabhängiger Personen. Die organisatorische Mehrpersonenfreigabe muss der Betreiber gewährleisten.
+Ohne Escrow-Schlüssel ist Onboarding möglich. Fehlt die Escrow-Hülle eines Benutzers oder gehört sie zu einem früheren Schlüssel, hinterlegt sein Browser sie beim nächsten Entsperren neu und zeigt das an. Eine aktuelle Hülle lässt sich auf diesem Weg nicht überschreiben.
+
+Zum Ersetzen des Escrow-Schlüssels muss der Client eine an den bisherigen Schlüssel verschlüsselte Challenge öffnen (Zeremonie, 24 Stunden). Dafür versiegeln die Verwahrer ihren Share für den Admin, der ersetzt. Schlüssel aus Versionen bis 1.6.6 haben keine gespeicherten Shares; dort werden die alten Shares eingetippt.
 
 **Wiederherstellung eines Benutzers:**
 
 1. Der Browser des angemeldeten Benutzers erzeugt ein Einmal-Schlüsselpaar und versiegelt dessen privaten Teil mit dem neuen Master-Passwort. Der Server speichert Public Key und Hülle (7 Tage gültig).
-2. Ein erster Admin vergleicht den Prüfcode (80 Bit des SHA-256 über den Einmal-Public-Key) außerhalb von TeamVault mit dem Benutzer und gibt frei.
-3. Ein zweiter, anderer Admin vergleicht den Code ebenfalls, setzt im Browser die Shares zusammen, öffnet die Escrow-Hülle, prüft den SK gegen den Public Key des Benutzers und versiegelt ihn per NaCl-box für den Einmal-Schlüssel.
+2. Ein Admin vergleicht den Prüfcode (80 Bit des SHA-256 über den Einmal-Public-Key) außerhalb von TeamVault mit dem Benutzer und gibt frei.
+3. Die Verwahrer vergleichen den Code ebenfalls und versiegeln ihren Share für diesen Admin. Dessen Browser setzt `k` Shares zusammen, prüft das Ergebnis gegen den Escrow-Public-Key, öffnet die Escrow-Hülle, prüft den SK gegen den Public Key des Benutzers und versiegelt ihn per NaCl-box für den Einmal-Schlüssel.
 4. Der Browser des Benutzers öffnet beides, prüft den SK erneut, versiegelt ihn mit dem neuen Master-Passwort und erneuert die Escrow-Hülle.
 
-Der Server sieht weder SK noch Shares. Er erzwingt zwei verschiedene Admins, schließt API-Keys aus, bindet jeden Schritt an den verglichenen Einmal-Schlüssel und protokolliert ihn. Beim Öffnen liegt der Benutzer-SK kurz im Speicher des zweiten Admin-Browsers; diesem Gerät und der Person muss vertraut werden.
+Der Server sieht weder SK noch Shares im Klartext. Weil `k` mindestens 2 ist, kann ein Admin allein die Hülle nicht öffnen; das erzwingt die Kryptografie, nicht nur der Server. Bei Escrow-Schlüsseln bis 1.6.6 gibt stattdessen ein zweiter Admin die alten Shares ein, dort erzwingt nur der Server zwei Personen. Der Server schließt API-Keys aus, bindet jeden Schritt an den verglichenen Einmal-Schlüssel und protokolliert ihn. Beim Öffnen liegen Escrow-Private-Key und Benutzer-SK kurz im Speicher des Admin-Browsers; diesem Gerät und der Person muss vertraut werden. Wer den Verdacht hat, dass dort etwas abgegriffen wurde, ersetzt den Escrow-Schlüssel.
 
 **Grenzen und Betrieb:**
 
-- Ausreichend viele Shares sind kryptografisch gleichwertig zum Escrow-Private-Key. Alle Shares in einer heruntergeladenen Datei an einem Ort zu belassen, hebt die organisatorische Trennung auf.
+- Ausreichend viele Shares sind kryptografisch gleichwertig zum Escrow-Private-Key. Wer den Schlüssel mit manipulierter Software erzeugt, kann ihn behalten.
 - Die Wiederherstellung läuft nur über die Web-App. `tvcli` und Desktop-App bieten sie nicht an.
-- Wer genug Shares und eine Kopie der Datenbank hat, braucht den Ablauf nicht: Die Zustimmung zweier Admins erzwingt der Server, nicht die Kryptografie.
-- Ein Public-Key-Austausch verpackt bestehende Benutzer-Escrow-Hüllen nicht automatisch um. Alte Shares bleiben für alte Hüllen und Backups relevant, bis die betroffenen Hüllen sicher erneuert sind.
+- Wer genug Shares und eine Kopie der Datenbank hat, braucht den Ablauf nicht. Das gilt auch, wenn sich genug Verwahrer absprechen.
+- Nach dem Ersetzen verpackt jeder Browser die eigene Hülle beim nächsten Entsperren um. Der Server löscht alte Shares, sobald keine Hülle sie mehr braucht. In Backups bleiben alte Hüllen und versiegelte Shares enthalten.
+- Sind weniger als `k` Verwahrer übrig, lassen sich weder Vaults wiederherstellen noch der Schlüssel ersetzen.
 - Ein Wechsel des Tenant-Recovery-Modus ist im aktuellen Server bei vorhandenen Secrets gesperrt. Beim erlaubten Wechsel ist Re-Onboarding erforderlich.
 - Kein automatischer HSM-/TPM-Schutz der Escrow-Shares und kein Hardware-Nachweis unabhängiger Share-Holder.
 

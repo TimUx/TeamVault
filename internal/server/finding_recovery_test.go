@@ -33,7 +33,8 @@ func unpack(t *testing.T, raw, sk []byte) []byte {
 }
 
 // Audit K-01: with admin escrow, a forgotten master password can be replaced by
-// the user and two different admins, and by nobody else.
+// the user and two different admins, and by nobody else. This is the way for
+// escrow keys without custodians, see TestEscrowCustodians for the others.
 func TestAdminRecovery(t *testing.T) {
 	eachBackend(t, func(t *testing.T, backend string) {
 		e, _ := newPolicyEnv(t, backend)
@@ -43,9 +44,6 @@ func TestAdminRecovery(t *testing.T) {
 		mode := func() int {
 			return e.post("/api/admin/tenant/recovery", map[string]any{"recovery_mode": "admin_escrow", "confirm": "REONBOARD"}, e.admin)
 		}
-		if code := mode(); code != http.StatusConflict {
-			t.Fatalf("escrow mode without a key: %d", code)
-		}
 		escrow, err := cryptocore.GenerateKeyPair()
 		if err != nil {
 			t.Fatal(err)
@@ -54,9 +52,17 @@ func TestAdminRecovery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		postJSONCookie(t, e.url+"/api/admin/tenant/escrow-pubkey", map[string]any{"public_key_b64": b64(escrow.Public[:])}, e.admin)
 		if code := mode(); code != http.StatusOK {
 			t.Fatalf("escrow mode: %d", code)
+		}
+		// A key from before the custodians: the server knows no shares.
+		legacy, err := e.app.Vault.GetTenantBySlug(t.Context(), "tenant")
+		if err != nil {
+			t.Fatal(err)
+		}
+		legacy.EscrowPublicKey = bytes.Clone(escrow.Public[:])
+		if err := e.app.Vault.PutTenant(t.Context(), *legacy); err != nil {
+			t.Fatal(err)
 		}
 
 		// People set up their vault in escrow mode.
@@ -79,7 +85,7 @@ func TestAdminRecovery(t *testing.T) {
 			postJSONCookie(t, e.url+"/api/vault/onboard", map[string]any{
 				"public_key_b64": b64(kp.Public[:]), "encrypted_private_key_b64": b64(sealed.Ciphertext),
 				"encrypted_private_key_nonce_b64": b64(sealed.Nonce), "salt_b64": b64(sealed.Salt),
-				"escrow_envelope_b64": b64(pack(env)), "argon2": e.argon,
+				"escrow_envelope_b64": b64(pack(env)), "escrow_public_key_b64": b64(escrow.Public[:]), "argon2": e.argon,
 			}, jar)
 			id := getJSONCookie(t, e.url+"/api/me", jar)["user_id"].(string)
 			return policyUser{id: id, jar: jar, pub: bytes.Clone(kp.Public[:])}, bytes.Clone(kp.Private[:])
@@ -171,7 +177,7 @@ func TestAdminRecovery(t *testing.T) {
 		escrowAgain, _ := cryptocore.SealDataKeyForRecipient(sk, escrow.Public[:], 1)
 		do("store new master password", alice, http.MethodPost, "/api/vault/change-master", map[string]any{
 			"encrypted_private_key_b64": b64(bytes.Repeat([]byte{1}, 48)), "encrypted_private_key_nonce_b64": b64(make([]byte, 24)),
-			"salt_b64": b64(make([]byte, 16)), "escrow_envelope_b64": b64(pack(escrowAgain)), "argon2": e.argon, "reauth_password": pw,
+			"salt_b64": b64(make([]byte, 16)), "escrow_envelope_b64": b64(pack(escrowAgain)), "escrow_public_key_b64": b64(escrow.Public[:]), "argon2": e.argon, "reauth_password": pw,
 		}, http.StatusOK)
 		if st := do("after", alice, http.MethodGet, "/api/vault/recovery", nil, http.StatusOK); st["status"] != "none" {
 			t.Fatalf("request left over: %v", st)
@@ -220,7 +226,7 @@ func TestAdminRecovery(t *testing.T) {
 			seen[ev["action"]]++
 		}
 		for action, want := range map[string]int{
-			"escrow.pubkey_set": 1, "recovery.request": 6, "recovery.approve": 1, "recovery.open": 1, "recovery.complete": 1,
+			"recovery.request": 6, "recovery.approve": 1, "recovery.open": 1, "recovery.complete": 1,
 			"recovery.finish": 1, "recovery.reject": 1, "recovery.cancel": 1,
 		} {
 			if seen[action] != want {

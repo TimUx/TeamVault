@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"time"
@@ -43,16 +44,6 @@ func (a *API) handleListOwnEnvelopes(w http.ResponseWriter, r *http.Request) {
 // data keys again; everything is stored in one step or not at all.
 func (a *API) handleRenewKeys(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
-	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
 	var req struct {
 		onboardReq
 		Envelopes []struct {
@@ -64,8 +55,27 @@ func (a *API) handleRenewKeys(w http.ResponseWriter, r *http.Request) {
 			SecretID   string `json:"secret_id"`
 			KeyVersion uint32 `json:"key_version"`
 		} `json:"unreadable"`
+		// The caller's escrow shares; an empty one could not be opened and is dropped.
+		EscrowShares []struct {
+			Key    string `json:"escrow_public_key_b64"`
+			Sealed string `json:"sealed_b64"`
+		} `json:"escrow_shares"`
 	}
 	if err := readJSONUpTo(r, &req, maxRenewBody); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// Read first: a slow upload must not hold the lock, nor write back a record
+	// that has been given an escrow share or a recovery step in the meantime.
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
+	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -80,6 +90,29 @@ func (a *API) handleRenewKeys(w http.ResponseWriter, r *http.Request) {
 	if !applySealedKeys(w, u, ten, req.onboardReq) {
 		return
 	}
+	shares := []escrowShare{}
+	for _, s := range escrowShares(u) {
+		found := false
+		for _, in := range req.EscrowShares {
+			if in.Key != base64.StdEncoding.EncodeToString(s.Key) {
+				continue
+			}
+			found = true
+			sealed, err := b64(in.Sealed)
+			if err != nil || len(sealed) > maxSealedShare {
+				writeErr(w, http.StatusBadRequest, "invalid share")
+				return
+			}
+			if s.Sealed = sealed; len(sealed) > 0 {
+				shares = append(shares, s)
+			}
+		}
+		if !found {
+			writeErr(w, http.StatusConflict, "Sie verwahren einen Escrow-Share, der mit umgestellt werden muss. Bitte die Seite neu laden und noch einmal versuchen.")
+			return
+		}
+	}
+	setEscrowShares(u, shares)
 	now := time.Now().UTC()
 	u.PublicKey, u.KeyChangedAt = pub, &now
 

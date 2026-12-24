@@ -243,7 +243,7 @@ paths:
   /api/admin/recovery/{id}/{action}:
     post:
       tags: [admin]
-      summary: Handle a request; approve by one admin, open and complete by another one, reject by any (no API keys). The body names the request by its public_key_b64
+      summary: Handle a request; approve by one admin, who opens and completes it once enough custodians have released their shares (another admin for keys up to 1.6.6); reject by any (no API keys). The body names the request by its public_key_b64
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
         - { in: path, name: action, required: true, schema: { type: string, enum: [approve, open, complete, reject] } }
@@ -251,9 +251,76 @@ paths:
         '200':
           description: New status; for open the escrow envelope and the user's public key
         '403':
-          description: Own request, same admin as the approval, or proof of identity required
+          description: Own request, wrong admin for this step, or proof of identity required
         '409':
           description: Request was replaced or is in another step
+  /api/admin/tenant/escrow:
+    get:
+      tags: [admin]
+      summary: State of the escrow key, its custodians and a running replacement (no API keys)
+      responses:
+        '200':
+          description: "has_key, legacy, k, n, custodians, lost, outdated, replace; challenge and released shares only for the admin replacing the key"
+  /api/admin/tenant/escrow-pubkey:
+    post:
+      tags: [admin]
+      summary: Set the first escrow key; one share sealed for each custodian (mode admin_escrow, no API keys)
+      responses:
+        '200':
+          description: Stored
+        '400':
+          description: Fewer than two shares needed, too few custodians or one person twice
+        '403':
+          description: "Proof of identity required (`code: reauth_required`)"
+        '409':
+          description: Key already set, wrong mode or a custodian's key has changed
+  /api/admin/tenant/escrow/replace:
+    delete:
+      tags: [admin]
+      summary: End a running replacement (no API keys)
+      responses:
+        '200':
+          description: Ended, the present key stays
+  /api/admin/tenant/escrow/replace/{step}:
+    post:
+      tags: [admin]
+      summary: Replace the escrow key; begin returns a challenge for the present key, finish takes its solution and the new key with shares (no API keys)
+      parameters:
+        - { in: path, name: step, required: true, schema: { type: string, enum: [begin, finish] } }
+      responses:
+        '200':
+          description: Challenge, or replaced
+        '403':
+          description: Wrong solution, or proof of identity required
+        '409':
+          description: Another admin is replacing the key, or no replacement is running
+  /api/vault/escrow-shares:
+    get:
+      tags: [vault]
+      summary: The caller's sealed escrow shares and the cases they are needed for (no API keys)
+      responses:
+        '200':
+          description: shares and cases
+  /api/vault/escrow-shares/release:
+    post:
+      tags: [vault]
+      summary: Release the own share, sealed for the admin in charge (no API keys)
+      responses:
+        '200':
+          description: Released
+        '403':
+          description: "Proof of identity required (`code: reauth_required`)"
+        '409':
+          description: No such case, or it was replaced
+  /api/vault/escrow-envelope:
+    post:
+      tags: [vault]
+      summary: Deposit the private key for the current escrow key; refused while a current copy exists (no API keys)
+      responses:
+        '200':
+          description: Stored
+        '409':
+          description: No new copy needed, or the escrow key has changed
   /api/vault/escrow-pubkey:
     get:
       tags: [vault]
