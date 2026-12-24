@@ -389,6 +389,7 @@ Der private Escrow-Key darf nie in Logs oder dauerhaft auf dem Server landen.
 ### 3.11 Tenants, Storage-Migration & Instanz-Backup (`platform_admin`)
 
 - Weitere Tenants anlegen
+- **Tenant deaktivieren:** Meldet alle Benutzer dieses Tenants ab und sperrt ihre Anmeldung; die Daten bleiben erhalten. Zur Bestätigung ist der Slug einzugeben. **Aktivieren** hebt die Sperre auf, danach melden sich die Benutzer neu an. Der eigene Tenant lässt sich nicht deaktivieren (API: 409), damit immer ein Plattform-Admin Zugang behält.
 - Migration SQLite ↔ JSON: nur Ciphertext; Bestätigung `MIGRATE`
 - **Instanz-Snapshot** herunterladen / wiederherstellen (`GET /api/admin/backup`, `POST /api/admin/backup/restore` mit `confirm=RESTORE`) — siehe §5
 

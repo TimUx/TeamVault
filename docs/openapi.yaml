@@ -680,6 +680,26 @@ paths:
           description: id + token
         '400':
           description: missing/invalid scopes
+  /api/admin/tenants/{id}/disable:
+    post:
+      tags: [admin]
+      summary: Block all logins of a tenant and end its sessions (platform_admin); data is kept
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Tenant disabled
+        '409':
+          description: The caller's own tenant cannot be disabled
+  /api/admin/tenants/{id}/enable:
+    post:
+      tags: [admin]
+      summary: Allow logins of a disabled tenant again (platform_admin)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Tenant active
   /api/admin/storage/migrate:
     post:
       tags: [admin]

@@ -157,14 +157,26 @@ function setupAdmin(ui) {
       const platLink = n.querySelector(".platform-link");
       if (platLink) platLink.hidden = false;
       const tenants = await api("/api/admin/tenants");
-      n.querySelector("#tlist").innerHTML = tenants.map((t) =>
-        `<div class="list-row"><span>${escapeHtml(t.name)} (${escapeHtml(t.slug)}) · ${escapeHtml(t.status)}</span>` +
-        (t.status !== "disabled" ? `<button class="btn-ghost btn-icon btn-icon-sm" data-td="${escapeHtml(t.id)}" type="button" title="Tenant deaktivieren" aria-label="Tenant deaktivieren">${icon("lock")}</button>` : "") + `</div>`
-      ).join("");
-      n.querySelector("#tlist").querySelectorAll("[data-td]").forEach((btn) => {
+      n.querySelector("#tlist").innerHTML = tenants.map((t) => {
+        const off = t.status === "disabled";
+        const label = `${t.name} (${t.slug}) · ${off ? "deaktiviert" : "aktiv"}${t.current ? " · eigener Tenant" : ""}`;
+        const action = off ? "aktivieren" : "deaktivieren";
+        return `<div class="list-row"><span>${escapeHtml(label)}</span>` +
+          (t.current ? "" : `<button class="btn-ghost btn-sm" data-tenant="${escapeHtml(t.id)}" type="button" aria-label="Tenant ${escapeHtml(t.name)} ${action}">${off ? "Aktivieren" : "Deaktivieren"}</button>`) + `</div>`;
+      }).join("");
+      n.querySelector("#tlist").querySelectorAll("[data-tenant]").forEach((btn) => {
+        const t = tenants.find((x) => x.id === btn.dataset.tenant);
         btn.onclick = async () => {
-          await api("/api/admin/tenants/" + btn.dataset.td + "/disable", { method: "POST", body: "{}" });
-          await refreshAdmin();
+          const err = n.querySelector("#aerr"); err.hidden = true;
+          try {
+            if (t.status !== "disabled") {
+              const typed = prompt(`Tenant „${t.name}“ deaktivieren? Alle Benutzer dieses Tenants werden sofort abgemeldet und können sich nicht mehr anmelden, bis er wieder aktiviert wird. Die Daten bleiben erhalten.\n\nZum Bestätigen den Slug ${t.slug} eingeben:`);
+              if (typed === null) return;
+              if (typed.trim().toLowerCase() !== t.slug.toLowerCase()) throw new Error("Slug stimmt nicht überein. Der Tenant wurde nicht deaktiviert.");
+            }
+            await api(`/api/admin/tenants/${encodeURIComponent(t.id)}/${t.status === "disabled" ? "enable" : "disable"}`, { method: "POST", body: "{}" });
+            await refreshAdmin();
+          } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
         };
       });
     } else {
@@ -317,6 +329,9 @@ function setupAdmin(ui) {
       case "secret.purge": return meta.reason === "retention"
         ? `Secret nach Ablauf der Frist endgültig gelöscht (${entry.resource_id}).`
         : `${actor} hat ein Secret endgültig gelöscht (${entry.resource_id}).`;
+      case "admin.tenant.create": return `${actor} hat einen Tenant angelegt (${entry.resource_id}).`;
+      case "admin.tenant.disable": return `${actor} hat einen Tenant deaktiviert (${entry.resource_id}).`;
+      case "admin.tenant.enable": return `${actor} hat einen Tenant wieder aktiviert (${entry.resource_id}).`;
       case "admin.backup.restore": return `${actor} hat die Instanz aus einem Backup wiederhergestellt.`;
       case "admin.backup.create": return `${actor} hat ein Instanz-Backup auf dem Server angelegt.`;
       case "admin.user.totp_reset": return `${actor} hat die 2FA von ${target} zurückgesetzt.`;
