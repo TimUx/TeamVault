@@ -181,7 +181,17 @@ func TestAdminRecovery(t *testing.T) {
 		pub, body = request(second)
 		do("admin asks", second, http.MethodPost, "/api/vault/recovery", body, http.StatusOK)
 		do("own request", second, http.MethodPost, "/api/admin/recovery/"+second.id+"/approve", key(pub), http.StatusForbidden)
-		do("reject", first, http.MethodPost, "/api/admin/recovery/"+second.id+"/reject", map[string]any{}, http.StatusOK)
+		// A click on an outdated list must not discard the request that replaced it.
+		oldPub = pub
+		pub, body = request(second)
+		do("admin asks again", second, http.MethodPost, "/api/vault/recovery", body, http.StatusOK)
+		reject := "/api/admin/recovery/" + second.id + "/reject"
+		do("reject without key", first, http.MethodPost, reject, map[string]any{}, http.StatusConflict)
+		do("reject replaced request", first, http.MethodPost, reject, map[string]any{"public_key_b64": oldPub}, http.StatusConflict)
+		if st := do("still open", second, http.MethodGet, "/api/vault/recovery", nil, http.StatusOK); st["status"] != "requested" {
+			t.Fatalf("replacement request is gone: %v", st)
+		}
+		do("reject", first, http.MethodPost, reject, map[string]any{"public_key_b64": pub}, http.StatusOK)
 		do("approve rejected", first, http.MethodPost, "/api/admin/recovery/"+second.id+"/approve", key(pub), http.StatusNotFound)
 		_, body = request(bob)
 		do("bob asks", bob, http.MethodPost, "/api/vault/recovery", body, http.StatusOK)
@@ -210,7 +220,7 @@ func TestAdminRecovery(t *testing.T) {
 			seen[ev["action"]]++
 		}
 		for action, want := range map[string]int{
-			"escrow.pubkey_set": 1, "recovery.request": 5, "recovery.approve": 1, "recovery.open": 1, "recovery.complete": 1,
+			"escrow.pubkey_set": 1, "recovery.request": 6, "recovery.approve": 1, "recovery.open": 1, "recovery.complete": 1,
 			"recovery.finish": 1, "recovery.reject": 1, "recovery.cancel": 1,
 		} {
 			if seen[action] != want {

@@ -259,7 +259,7 @@ function setupRecovery(ui) {
       });
       bind("[data-reject]", async () => {
         if (!confirm(`Antrag von ${it.username} ablehnen?`)) return "";
-        await api(`/api/admin/recovery/${encodeURIComponent(it.user_id)}/reject`, { method: "POST", body: "{}" });
+        await api(`/api/admin/recovery/${encodeURIComponent(it.user_id)}/reject`, { method: "POST", body: JSON.stringify({ public_key_b64: it.public_key_b64 }) });
         return `Antrag von ${it.username} abgelehnt.`;
       });
       list.append(row);

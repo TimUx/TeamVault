@@ -231,7 +231,8 @@ type recoveryAdminReq struct {
 	reauthProof
 }
 
-// recoveryCase loads the request an admin acts on. The caller holds recoveryMu.
+// recoveryCase loads the request an admin acts on; want is the step it must be
+// in, empty for any. The caller holds recoveryMu.
 // It has answered the request when it returns nil.
 func (a *API) recoveryCase(w http.ResponseWriter, r *http.Request, want string) (*store.UserRecord, *recoveryRequest, *recoveryAdminReq) {
 	sess, _ := a.sessionFrom(r)
@@ -254,14 +255,11 @@ func (a *API) recoveryCase(w http.ResponseWriter, r *http.Request, want string) 
 		writeErr(w, http.StatusForbidden, "Den eigenen Antrag müssen andere Admins bearbeiten.")
 		return nil, nil, nil
 	}
-	if want == "" {
-		return u, q, &body
-	}
 	if pub, err := b64(body.PublicKey); err != nil || !bytes.Equal(pub, q.PublicKey) {
 		writeErr(w, http.StatusConflict, "Der Antrag wurde inzwischen neu gestellt. Bitte die Liste neu laden und den Prüfcode erneut vergleichen.")
 		return nil, nil, nil
 	}
-	if q.status() != want {
+	if want != "" && q.status() != want {
 		writeErr(w, http.StatusConflict, "Der Antrag ist inzwischen in einem anderen Schritt. Bitte die Liste neu laden.")
 		return nil, nil, nil
 	}
