@@ -24,6 +24,7 @@ func TestBindPasswordStaysWithItsServer(t *testing.T) {
 		"other host":    {func(c *ldapauth.Config) { c.Host = "evil.example" }, false, ""},
 		"other port":    {func(c *ldapauth.Config) { c.Port = 1636 }, false, ""},
 		"other account": {func(c *ldapauth.Config) { c.BindDN = "cn=other" }, false, ""},
+		"other case":    {func(c *ldapauth.Config) { c.BindDN = "cn=SVC" }, false, ""},
 		"without TLS":   {func(c *ldapauth.Config) { c.UseTLS = false }, false, ""},
 		"without check": {func(c *ldapauth.Config) { c.InsecureSkipVerify = true }, false, ""},
 		"anonymous":     {func(c *ldapauth.Config) { c.Host, c.BindDN = "evil.example", "" }, true, ""},

@@ -383,8 +383,8 @@ func ldapTargetChanged(override, stored ldapauth.Config) bool {
 	if (stored.UseTLS && !override.UseTLS) || (stored.UseTLS && !stored.InsecureSkipVerify && override.InsecureSkipVerify) {
 		return true
 	}
-	if strings.TrimSpace(override.BindDN) != "" &&
-		!strings.EqualFold(strings.TrimSpace(override.BindDN), strings.TrimSpace(stored.BindDN)) {
+	// Upper and lower case count: a directory may tell two accounts apart by it.
+	if dn := strings.TrimSpace(override.BindDN); dn != "" && dn != strings.TrimSpace(stored.BindDN) {
 		return true
 	}
 	return false
