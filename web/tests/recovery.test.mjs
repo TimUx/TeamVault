@@ -18,6 +18,8 @@ async function setup() {
   ctx.window = ctx.self = ctx.globalThis = ctx;
   vm.createContext(ctx);
   for (const f of ["vendor/nacl-fast.min.js", "vendor/argon2.umd.min.js", "vendor/secrets.min.js", "cryptocore.js", "js/app-recovery.js"]) vm.runInContext(read(f), ctx, { filename: f });
+  // NaCl accepts only byte arrays of its own realm.
+  vm.runInContext("{ const Outer = TextEncoder; globalThis.TextEncoder = class { encode(s) { return Uint8Array.from(new Outer().encode(s)); } }; }", ctx);
   const C = ctx.TVCrypto;
   const escrow = C.generateBoxKeyPair();
   const hex = Buffer.from(escrow.secretKey).toString("hex");
@@ -46,7 +48,8 @@ async function setup() {
   return { ctx, C, db, shares, escrow, user };
 }
 
-const item = (db) => ({ user_id: "u1", username: "alice", public_key_b64: db.req.public_key_b64 });
+// A key from before the custodians: its shares are typed in.
+const item = (db) => ({ user_id: "u1", username: "alice", legacy: true, public_key_b64: db.req.public_key_b64 });
 const lines = (shares) => shares.map((s, i) => `share_${i + 1}=${s}`).join("\n");
 
 test("a forgotten master password is replaced with three shares", async () => {
@@ -93,4 +96,85 @@ test("the check code belongs to one request and tolerates spacing", async () => 
   assert.ok(!ctx.sameCheckCode("", ""));
   await ctx.requestAdminRecovery(NEW);
   assert.ok(!ctx.sameCheckCode(code, await ctx.recoveryCheckCode(db.req.public_key_b64)));
+});
+
+/** Three custodians with their own vault keys; view(i) is the page as custodian i sees it. */
+async function custodians(k = 2) {
+  const env = await setup();
+  const { ctx, C, db } = env;
+  const people = [0, 1, 2].map((i) => ({ id: "c" + i, kp: C.generateBoxKeyPair() }));
+  const made = ctx.createEscrowKey(k, people.map((p) => ({ id: p.id, public_key_b64: C.b64enc(p.kp.publicKey) })));
+  const base = ctx.api;
+  let current = 0;
+  db.released = [];
+  db.replaced = null;
+  ctx.api = async (path, opts = {}) => {
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    if (path === "/api/vault/escrow-shares") {
+      const s = made.shares.find((x) => x.user_id === people[current].id);
+      return { shares: [{ escrow_public_key_b64: made.public_key_b64, sealed_b64: s.sealed_b64 }], cases: [] };
+    }
+    if (path === "/api/vault/escrow-shares/release") { db.released.push(body); return {}; }
+    if (path === "/api/admin/tenant/escrow/replace/finish") { db.replaced = body; return {}; }
+    if (path.endsWith("/open")) return { ...(await base(path, opts)), releases: db.released.map((x) => x.sealed_b64), escrow_public_key_b64: made.public_key_b64 };
+    return base(path, opts);
+  };
+  const as = (i) => { current = i; ctx.vault.sk = people[i].kp.secretKey; };
+  db.envelope = C.b64enc(C.sealForEscrow(env.user.secretKey, C.b64dec(made.public_key_b64)));
+  const request = (kind) => ({
+    kind, id: "u1", check_key_b64: "x", escrow_public_key_b64: made.public_key_b64,
+    recipient_key_b64: C.b64enc(people[0].kp.publicKey),
+  });
+  return { ...env, people, made, as, request };
+}
+
+test("every custodian gets a different share that only they can open", async () => {
+  const { ctx, C, made, people } = await custodians(3);
+  assert.deepEqual(Object.keys(made).sort(), ["k", "public_key_b64", "shares"]);
+  const opened = made.shares.map((s, i) => ctx.openShare(s.sealed_b64, made.public_key_b64, people[i].kp.secretKey));
+  assert.equal(new Set(opened).size, 3);
+  assert.ok(!opened.some((s) => JSON.stringify(made).includes(s)), "no share in the clear");
+  assert.throws(() => ctx.openShare(made.shares[0].sealed_b64, made.public_key_b64, people[1].kp.secretKey), /nicht öffnen/);
+  assert.throws(() => ctx.openShare(made.shares[0].sealed_b64, "anderer", people[0].kp.secretKey), /anderen Escrow-Schlüssel/);
+  const list = people.map((p) => ({ id: p.id, public_key_b64: C.b64enc(p.kp.publicKey) }));
+  for (const [k, n] of [[1, 3], [4, 3], [2, 1], [NaN, 3]]) assert.throws(() => ctx.createEscrowKey(k, list.slice(0, n)));
+});
+
+test("released shares recover a vault, one share does not", async () => {
+  const { ctx, db, user, as, request, made } = await custodians(2);
+  const secret = Buffer.from(user.secretKey).toString("hex");
+  await ctx.requestAdminRecovery(NEW);
+  const it = { ...item(db), legacy: false };
+  as(0);
+  await assert.rejects(ctx.completeAdminRecovery(it, ""), /Anzahl Shares/);
+  as(1);
+  await ctx.releaseEscrowShare(request("recovery"));
+  assert.throws(() => ctx.openShare(db.released[0].sealed_b64, made.public_key_b64, ctx.vault.sk), /nicht öffnen/, "sealed for the admin in charge only");
+  as(0);
+  await ctx.completeAdminRecovery(it, "");
+  await ctx.finishAdminRecovery(NEW);
+  assert.equal(Buffer.from(ctx.vault.sk).toString("hex"), secret);
+});
+
+test("the escrow key is replaced with released shares", async () => {
+  const { ctx, C, db, as, request, made, people } = await custodians(2);
+  const env = C.sealDataKeyForRecipient(C.randomKitSecret().fill(5), C.b64dec(made.public_key_b64), 1);
+  const challenge = C.envelopeToAPI("", env);
+  as(2);
+  await ctx.releaseEscrowShare(request("replace"));
+  as(0);
+  const old = await ctx.joinReleasedShares(db.released.map((x) => x.sealed_b64), made.public_key_b64);
+  await ctx.replaceEscrowKey(old, challenge, 2, people.map((p) => ({ id: p.id, public_key_b64: C.b64enc(p.kp.publicKey) })));
+  assert.equal(db.replaced.challenge_b64, C.b64enc(C.randomKitSecret().fill(5)));
+  assert.notEqual(db.replaced.public_key_b64, made.public_key_b64);
+  assert.equal(db.replaced.shares.length, 3);
+});
+
+test("a custodian keeps the share when renewing the vault key", async () => {
+  const { ctx, C, as, people, made } = await custodians(2);
+  as(1);
+  const next = C.generateBoxKeyPair();
+  const before = ctx.openShare(made.shares[1].sealed_b64, made.public_key_b64, people[1].kp.secretKey);
+  const [moved] = await ctx.resealOwnShares(people[1].kp.secretKey, next.publicKey);
+  assert.equal(ctx.openShare(moved.sealed_b64, made.public_key_b64, next.secretKey), before);
 });

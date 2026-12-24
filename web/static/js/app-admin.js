@@ -246,6 +246,7 @@ function setupAdmin(ui) {
       if (me?.recovery_mode) n.querySelector("#rec_mode").value = me.recovery_mode;
     } catch (_) {}
     await ui.loadRecoveryRequests();
+    await ui.loadEscrow();
     await loadAudit();
     ui.syncAdminNavVisibility();
   }
@@ -278,6 +279,10 @@ function setupAdmin(ui) {
   function auditSecretRef(id) {
     const title = vault.secretsCache.find((it) => it.id === id)?._title;
     return title ? `Secret „${title}“` : `Secret ${id}`;
+  }
+
+  function custodianText(meta) {
+    return meta.custodians ? ` (Verwahrer: ${meta.custodians.join(", ")}; nötig: ${meta.k})` : "";
   }
 
   function auditSummary(entry) {
@@ -337,8 +342,14 @@ function setupAdmin(ui) {
       case "recovery.complete": return `${actor} hat den Vault-Schlüssel von ${target} wiederhergestellt (freigegeben von ${meta.approved_by || "—"}).`;
       case "recovery.reject": return `${actor} hat den Antrag auf Wiederherstellung von ${target} abgelehnt.`;
       case "recovery.finish": return `${actor} hat die Wiederherstellung mit einem neuen Master-Passwort abgeschlossen.`;
-      case "escrow.pubkey_set": return `${actor} hat den Escrow-Schlüssel erzeugt.`;
-      case "escrow.pubkey_replaced": return `${actor} hat den Escrow-Schlüssel ersetzt.`;
+      case "escrow.pubkey_set": return `${actor} hat den Escrow-Schlüssel erzeugt${custodianText(meta)}.`;
+      case "escrow.pubkey_replaced": return `${actor} hat den Escrow-Schlüssel ersetzt${custodianText(meta)}.`;
+      case "escrow.replace_begin": return `${actor} möchte den Escrow-Schlüssel ersetzen und bittet um Shares.`;
+      case "escrow.replace_cancel": return `${actor} hat das Ersetzen des Escrow-Schlüssels abgebrochen.`;
+      case "escrow.share_release": return meta.kind === "replace"
+        ? `${actor} hat den eigenen Escrow-Share für ${meta.recipient || "—"} freigegeben, um den Schlüssel zu ersetzen.`
+        : `${actor} hat den eigenen Escrow-Share für ${meta.recipient || "—"} freigegeben, um den Vault von ${meta.target_username || "—"} wiederherzustellen.`;
+      case "escrow.deposit": return `${actor} hat den Vault-Schlüssel für den aktuellen Escrow-Schlüssel hinterlegt.`;
       case "admin.tenant.create": return `${actor} hat einen Tenant angelegt (${entry.resource_id}).`;
       case "admin.tenant.disable": return `${actor} hat einen Tenant deaktiviert (${entry.resource_id}).`;
       case "admin.tenant.enable": return `${actor} hat einen Tenant wieder aktiviert (${entry.resource_id}).`;
@@ -685,46 +696,6 @@ function setupAdmin(ui) {
     } catch (e) {
       err.hidden = false; err.style.color = ""; err.textContent = e.message;
     }
-  };
-  n.querySelector("#escrow_gen").onclick = async () => {
-    const err = n.querySelector("#aerr"); err.hidden = true;
-    const out = n.querySelector("#escrow_out");
-    try {
-      const st = await api("/api/vault/status");
-      if (st.has_escrow_pubkey) {
-        throw new Error("Escrow-Key ist bereits gesetzt. Ersetzen nur über die k-aus-n-Zeremonie.");
-      }
-      await createEscrowKey(out, Number(n.querySelector("#shamir_k").value) || 3, Number(n.querySelector("#shamir_n").value) || 5);
-    } catch (e) { err.hidden = false; err.textContent = e.message; }
-  };
-  n.querySelector("#escrow_replace").onclick = async () => {
-    const err = n.querySelector("#aerr"); err.hidden = true;
-    const out = n.querySelector("#escrow_out");
-    try {
-      const sk = combineEscrowShares(n.querySelector("#escrow_shares").value);
-      const begin = await api("/api/admin/tenant/escrow/replace/begin", { method: "POST", body: "{}" });
-      const need = Number(begin.shamir_k) || 3;
-      const challenge = TVCrypto.openDataKeyEnvelope(
-        TVCrypto.b64dec(begin.ephemeral_pub_b64),
-        TVCrypto.b64dec(begin.nonce_b64),
-        TVCrypto.b64dec(begin.wrapped_dk_b64),
-        sk,
-      );
-      sk.fill(0);
-      if (!challenge) throw new Error("Challenge konnte nicht geöffnet werden — Shares prüfen");
-      const k = Number(n.querySelector("#shamir_k").value) || need;
-      const nn = Number(n.querySelector("#shamir_n").value) || 5;
-      const kp = TVCrypto.generateBoxKeyPair();
-      await api("/api/admin/tenant/escrow/replace/finish", {
-        method: "POST",
-        body: JSON.stringify({
-          challenge_b64: TVCrypto.b64enc(challenge),
-          public_key_b64: TVCrypto.b64enc(kp.publicKey),
-        }),
-      });
-      showEscrowShares(out, kp, k, nn, "Escrow Public Key ersetzt (k-aus-n bestätigt).");
-      n.querySelector("#escrow_shares").value = "";
-    } catch (e) { err.hidden = false; err.textContent = e.message; }
   };
   n.querySelector("#ldap_sync").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;

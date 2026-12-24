@@ -124,14 +124,14 @@ function appShellHTML() {
               <div id="escrowRecovery" hidden>
                 <div id="escrowNone" hidden><p class="hint">Für Ihr Konto ist keine Wiederherstellung hinterlegt. Bitte wenden Sie sich an Ihre Administration.</p></div>
                 <div id="escrowAsk" hidden>
-                  <p class="hint">Master-Passwort vergessen? Wählen Sie ein neues und stellen Sie einen Antrag. Zwei Personen aus der Administration müssen zustimmen.</p>
+                  <p class="hint">Master-Passwort vergessen? Wählen Sie ein neues und stellen Sie einen Antrag. Die Administration und die Verwahrer der Escrow-Shares müssen zustimmen.</p>
                   <label for="escrowMpw">Neues Master-Passwort (${MASTER_PASSWORD_POLICY})</label><input id="escrowMpw" type="password" data-strength autocomplete="new-password" />
                   <label for="escrowMpw2">Neues Master-Passwort wiederholen</label><input id="escrowMpw2" type="password" autocomplete="new-password" />
                   <div class="row"><button class="btn-accent" type="button" id="escrowAskGo">Wiederherstellung beantragen</button></div>
                 </div>
                 <div id="escrowWait" hidden>
                   <p id="escrowWaitState"></p>
-                  <p class="hint">Nennen Sie der Administration diesen Prüfcode persönlich oder am Telefon, nicht per E-Mail:</p>
+                  <p class="hint" id="escrowCodeHint"></p>
                   <code id="escrowCode" class="fingerprint"></code>
                   <div class="row"><button class="btn-ghost btn-sm" type="button" id="escrowReload">Stand aktualisieren</button></div>
                 </div>
@@ -938,7 +938,7 @@ function appShellHTML() {
                 <div class="admin-section" data-admin-section="recovery" data-panel-group="recovery">
                   <div class="panel-tabs" role="tablist" aria-label="Recovery und Escrow">
                     <button type="button" class="panel-tab active" role="tab" data-panel-tab="mode" aria-selected="true">Recovery-Modus</button>
-                    <button type="button" class="panel-tab" role="tab" data-panel-tab="escrow" aria-selected="false">Escrow / Shamir</button>
+                    <button type="button" class="panel-tab" role="tab" data-panel-tab="escrow" aria-selected="false">Escrow-Schlüssel</button>
                     <button type="button" class="panel-tab" role="tab" data-panel-tab="requests" aria-selected="false">Anträge</button>
                   </div>
                   <div class="panel-tab-pane active" role="tabpanel" data-panel-pane="mode">
@@ -954,7 +954,7 @@ function appShellHTML() {
                     <p class="hint" id="tenant_offline_hint"></p>
                     <div class="row"><button class="btn-accent" type="button" id="tenant_policy_save" disabled>Tenant-Policy speichern</button></div>
                     <hr />
-                    ${hintBox("Für Admin-Escrow zuerst unter „Escrow / Shamir“ den Schlüssel erzeugen. Nach dem Wechsel müssen alle Benutzer ihren Vault neu einrichten. Bestätigung: <code>REONBOARD</code>")}
+                    ${hintBox("Nach dem Wechsel müssen alle Benutzer ihren Vault neu einrichten. Erzeugen Sie bei Admin-Escrow danach unter „Escrow-Schlüssel“ den Schlüssel, sobald die Verwahrer ihren Vault eingerichtet haben. Bestätigung: <code>REONBOARD</code>")}
                     <label>Modus</label>
                     <select id="rec_mode">
                       <option value="user_kit">Recovery-Kit pro Benutzer</option>
@@ -965,18 +965,38 @@ function appShellHTML() {
                     <div class="row"><button class="btn-danger" type="button" id="rec_save">Recovery-Modus ändern</button></div>
                   </div>
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="escrow" hidden>
-                    ${hintBox("Erstes Setzen: Keypair im Browser, Server speichert nur den Public Key. Ersetzen nur mit k-aus-n Shares (Zeremonie). SK verlässt den Client nicht. Alternativ: <code>tvcli escrow-split</code>.")}
-                    <label>Shamir k</label><input id="shamir_k" type="number" value="3" />
-                    <label>Shamir n</label><input id="shamir_n" type="number" value="5" />
-                    <div class="ok" id="escrow_out" hidden></div>
-                    <div class="row"><button class="btn-accent" type="button" id="escrow_gen">Escrow-Keypair + Shares (erstes Setzen)</button></div>
-                    <label>Bestehende Shares (eine Zeile je Share, mind. k)</label>
-                    <textarea id="escrow_shares" rows="5" placeholder="share_1=…&#10;share_2=…"></textarea>
-                    <div class="row"><button class="btn-danger" type="button" id="escrow_replace">Escrow ersetzen (k-aus-n)</button></div>
-                    <p class="hint">Bewahren Sie die alten Shares nach dem Ersetzen weiter auf. Konten bleiben mit dem alten Schlüssel gesichert, bis die Person ihr Master-Passwort ändert oder ihre Schlüssel erneuert.</p>
+                    ${hintBox("Der Escrow-Schlüssel öffnet die hinterlegten Vault-Schlüssel, wenn jemand das Master-Passwort vergisst. Er entsteht im Browser und wird sofort in Shares geteilt. Jeder Share liegt verschlüsselt im Vault einer Person, des Verwahrers. Angezeigt oder als Datei gespeichert wird nichts.")}
+                    <p id="escrowState"></p>
+                    <div class="ok" id="escrow_out" role="status" hidden></div>
+                    <div id="escrowPending" hidden>
+                      <p id="escrowPendingText"></p>
+                      <code id="escrowPendingCode" class="fingerprint"></code>
+                      <div class="row">
+                        <button class="btn-ghost btn-sm" type="button" id="escrow_reload">Stand aktualisieren</button>
+                        <button class="btn-ghost btn-sm" type="button" id="escrow_cancel">Ersetzen abbrechen</button>
+                      </div>
+                    </div>
+                    <div class="row" id="escrowBeginRow" hidden><button class="btn-danger" type="button" id="escrow_begin">Ersetzen und Shares anfragen</button></div>
+                    <div id="escrowForm" hidden>
+                      <fieldset class="role-fieldset">
+                        <legend>Neue Verwahrer</legend>
+                        <p class="hint">Wählen Sie mehr Personen, als Shares nötig sind, sonst scheitert die Wiederherstellung, sobald eine ausfällt. Empfohlen: 3 von 5. Wer sein eigenes Master-Passwort vergisst, kann den eigenen Share nicht freigeben.</p>
+                        <div id="escrowCustodians"></div>
+                        <p class="hint" id="escrowFewPeople" hidden>Es müssen mindestens zwei Personen ihren Vault eingerichtet haben.</p>
+                      </fieldset>
+                      <label for="shamir_k">Nötige Shares für eine Wiederherstellung</label><input id="shamir_k" type="number" min="2" value="3" />
+                      <div id="escrowLegacy" hidden>
+                        <label for="escrow_shares">Bisherige Shares (eine Zeile je Share)</label>
+                        <textarea id="escrow_shares" rows="5" autocomplete="off" spellcheck="false" placeholder="share_1=…&#10;share_2=…"></textarea>
+                      </div>
+                      <div class="row">
+                        <button class="btn-accent" type="button" id="escrow_gen">Escrow-Schlüssel erzeugen</button>
+                        <button class="btn-danger" type="button" id="escrow_replace">Escrow-Schlüssel ersetzen</button>
+                      </div>
+                    </div>
                   </div>
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="requests" hidden>
-                    ${hintBox("Anträge von Benutzern, die im Modus Admin-Escrow ihr Master-Passwort vergessen haben. Ein Admin gibt frei, ein zweiter gibt die Escrow-Shares ein. Beide vergleichen vorher den Prüfcode mit der Person. Der Schlüssel wird nur im Browser geöffnet.")}
+                    ${hintBox("Anträge von Benutzern, die im Modus Admin-Escrow ihr Master-Passwort vergessen haben. Ein Admin gibt frei, dann geben die Verwahrer ihre Shares für diesen Admin frei. Alle vergleichen vorher den Prüfcode mit der Person. Der Schlüssel wird nur im Browser geöffnet.")}
                     <div class="ok" id="recoveryOk" role="status" hidden></div>
                     <div id="recoveryList" class="list"></div>
                   </div>

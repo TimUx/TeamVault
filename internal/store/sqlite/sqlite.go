@@ -16,7 +16,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 14
+const schemaVersion = 15
 
 type Store struct {
 	db *sql.DB
@@ -284,6 +284,8 @@ func (s *Store) migrateUserColumns() error {
 		{"must_change_password", "INTEGER NOT NULL DEFAULT 0"},
 		{"key_changed_at", "TEXT NOT NULL DEFAULT ''"},
 		{"recovery_request_json", "TEXT NOT NULL DEFAULT ''"},
+		{"escrow_envelope_key", "BLOB"},
+		{"escrow_shares_json", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		var n int
 		if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = ?`, c.name).Scan(&n); err != nil {
@@ -466,8 +468,8 @@ func upsertUser(ctx context.Context, db execer, u store.UserRecord) error {
 	_, err := db.ExecContext(ctx, `
 INSERT INTO users(id, tenant_id, username, display_name, email, auth_backend, local_password_hash,
   status, roles_json, public_key, encrypted_private_key, encrypted_private_key_recovery,
-  escrow_envelope, totp_secret_enc, totp_enabled, kdf_params_json, preferences_json, sso_subject, must_change_password, key_changed_at, recovery_request_json, onboarded_at, created_at, updated_at)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  escrow_envelope, totp_secret_enc, totp_enabled, kdf_params_json, preferences_json, sso_subject, must_change_password, key_changed_at, recovery_request_json, escrow_envelope_key, escrow_shares_json, onboarded_at, created_at, updated_at)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(tenant_id, id) DO UPDATE SET
   username=excluded.username, display_name=excluded.display_name, email=excluded.email,
   auth_backend=excluded.auth_backend, local_password_hash=excluded.local_password_hash,
@@ -479,11 +481,12 @@ ON CONFLICT(tenant_id, id) DO UPDATE SET
   preferences_json=excluded.preferences_json, sso_subject=excluded.sso_subject,
   must_change_password=excluded.must_change_password, key_changed_at=excluded.key_changed_at,
   recovery_request_json=excluded.recovery_request_json,
+  escrow_envelope_key=excluded.escrow_envelope_key, escrow_shares_json=excluded.escrow_shares_json,
   onboarded_at=excluded.onboarded_at, updated_at=excluded.updated_at
 `, u.ID, u.TenantID, u.Username, u.DisplayName, u.Email, u.AuthBackend, u.LocalPasswordHash,
 		u.Status, u.RolesJSON, u.PublicKey, u.EncryptedPrivateKey, u.EncryptedPrivateKeyRecovery,
 		u.EscrowEnvelope, u.TotpSecretEnc, boolToInt(u.TotpEnabled), u.KdfParamsJSON,
-		u.PreferencesJSON, u.SSOSubject, boolToInt(u.MustChangePassword), keyChanged, u.RecoveryRequestJSON, onboarded, u.CreatedAt.Format(time.RFC3339Nano), u.UpdatedAt.Format(time.RFC3339Nano))
+		u.PreferencesJSON, u.SSOSubject, boolToInt(u.MustChangePassword), keyChanged, u.RecoveryRequestJSON, u.EscrowEnvelopeKey, u.EscrowSharesJSON, onboarded, u.CreatedAt.Format(time.RFC3339Nano), u.UpdatedAt.Format(time.RFC3339Nano))
 	return err
 }
 
@@ -498,7 +501,7 @@ func scanUser(row scanner) (*store.UserRecord, error) {
 	if err := row.Scan(&u.ID, &u.TenantID, &u.Username, &u.DisplayName, &u.Email, &u.AuthBackend,
 		&u.LocalPasswordHash, &u.Status, &u.RolesJSON, &u.PublicKey, &u.EncryptedPrivateKey,
 		&u.EncryptedPrivateKeyRecovery, &u.EscrowEnvelope, &u.TotpSecretEnc, &totpEnabled, &kdf,
-		&prefs, &u.SSOSubject, &u.MustChangePassword, &keyChanged, &u.RecoveryRequestJSON, &onboarded, &cAt, &uAt); err != nil {
+		&prefs, &u.SSOSubject, &u.MustChangePassword, &keyChanged, &u.RecoveryRequestJSON, &u.EscrowEnvelopeKey, &u.EscrowSharesJSON, &onboarded, &cAt, &uAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, store.ErrNotFound
 		}
@@ -530,7 +533,7 @@ func (s *Store) GetUser(ctx context.Context, tenant store.TenantID, id store.Use
 	row := s.db.QueryRowContext(ctx, `
 SELECT id, tenant_id, username, display_name, email, auth_backend, local_password_hash, status, roles_json,
   public_key, encrypted_private_key, encrypted_private_key_recovery, escrow_envelope, totp_secret_enc, totp_enabled,
-  kdf_params_json, preferences_json, sso_subject, must_change_password, key_changed_at, recovery_request_json, onboarded_at, created_at, updated_at
+  kdf_params_json, preferences_json, sso_subject, must_change_password, key_changed_at, recovery_request_json, escrow_envelope_key, escrow_shares_json, onboarded_at, created_at, updated_at
 FROM users WHERE tenant_id = ? AND id = ?`, tenant, id)
 	return scanUser(row)
 }
@@ -542,7 +545,7 @@ func (s *Store) GetUserByUsername(ctx context.Context, tenant store.TenantID, us
 	row := s.db.QueryRowContext(ctx, `
 SELECT id, tenant_id, username, display_name, email, auth_backend, local_password_hash, status, roles_json,
   public_key, encrypted_private_key, encrypted_private_key_recovery, escrow_envelope, totp_secret_enc, totp_enabled,
-  kdf_params_json, preferences_json, sso_subject, must_change_password, key_changed_at, recovery_request_json, onboarded_at, created_at, updated_at
+  kdf_params_json, preferences_json, sso_subject, must_change_password, key_changed_at, recovery_request_json, escrow_envelope_key, escrow_shares_json, onboarded_at, created_at, updated_at
 FROM users WHERE tenant_id = ? AND lower(username) = lower(?)`, tenant, username)
 	return scanUser(row)
 }
@@ -554,7 +557,7 @@ func (s *Store) GetUserBySSOSubject(ctx context.Context, tenant store.TenantID, 
 	row := s.db.QueryRowContext(ctx, `
 SELECT id, tenant_id, username, display_name, email, auth_backend, local_password_hash, status, roles_json,
   public_key, encrypted_private_key, encrypted_private_key_recovery, escrow_envelope, totp_secret_enc, totp_enabled,
-  kdf_params_json, preferences_json, sso_subject, must_change_password, key_changed_at, recovery_request_json, onboarded_at, created_at, updated_at
+  kdf_params_json, preferences_json, sso_subject, must_change_password, key_changed_at, recovery_request_json, escrow_envelope_key, escrow_shares_json, onboarded_at, created_at, updated_at
 FROM users WHERE tenant_id = ? AND sso_subject = ? AND sso_subject <> ''`, tenant, subject)
 	return scanUser(row)
 }
@@ -570,7 +573,7 @@ func (s *Store) ListUsers(ctx context.Context, tenant store.TenantID, q store.Us
 	rows, err := s.db.QueryContext(ctx, `
 SELECT id, tenant_id, username, display_name, email, auth_backend, local_password_hash, status, roles_json,
   public_key, encrypted_private_key, encrypted_private_key_recovery, escrow_envelope, totp_secret_enc, totp_enabled,
-  kdf_params_json, preferences_json, sso_subject, must_change_password, key_changed_at, recovery_request_json, onboarded_at, created_at, updated_at
+  kdf_params_json, preferences_json, sso_subject, must_change_password, key_changed_at, recovery_request_json, escrow_envelope_key, escrow_shares_json, onboarded_at, created_at, updated_at
 FROM users WHERE tenant_id = ?
 ORDER BY username LIMIT ?`, tenant, limit)
 	if err != nil {

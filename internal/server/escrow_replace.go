@@ -1,42 +1,376 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net/http"
 	"time"
 
 	"github.com/teamvault/teamvault/internal/auth/session"
 	"github.com/teamvault/teamvault/internal/cryptocore"
+	"github.com/teamvault/teamvault/internal/store"
 )
 
-const escrowReplaceTTL = 15 * time.Minute
+// The private escrow key exists only as shares. The browser that creates the
+// key seals each share for one custodian, so nobody holds more than one. For a
+// recovery or a replacement the custodians open their share and seal it for
+// the admin in charge, whose browser joins them.
+//
+// Keys from before this scheme have no stored shares ("legacy"). Theirs are on
+// paper or in a file and are typed in.
 
+const escrowReplaceTTL = 24 * time.Hour
+
+const maxSealedShare = 2048
+
+// escrowShare is the custodian's part of one escrow key.
+type escrowShare struct {
+	Key    []byte `json:"key"` // public escrow key the share belongs to
+	K      int    `json:"k"`
+	N      int    `json:"n"`
+	Sealed []byte `json:"sealed"` // for the custodian's public key
+}
+
+// escrowReplacePending is kept in memory, a restart ends the ceremony.
 type escrowReplacePending struct {
 	Challenge []byte
 	Expires   time.Time
+	By        store.UserID
+	ByName    string
+	ByKey     []byte // public key the shares are sealed for
+	Releases  map[store.UserID][]byte
 }
 
-func (a *API) requireTenantAdmin(w http.ResponseWriter, r *http.Request) (session.Session, bool) {
-	sess, ok := a.sessionFrom(r)
-	if !ok {
-		writeErr(w, http.StatusUnauthorized, "not authenticated")
-		return session.Session{}, false
+func (a *API) registerEscrow(mux *http.ServeMux) {
+	admin := func(h http.HandlerFunc) http.HandlerFunc {
+		return a.requireAuth(a.requireAdmin(a.requirePerson(h)))
 	}
-	if !hasRole(sess.Roles, "tenant_admin") && !hasRole(sess.Roles, "platform_admin") {
-		writeErr(w, http.StatusForbidden, "admin required")
-		return session.Session{}, false
+	person := func(h http.HandlerFunc) http.HandlerFunc {
+		return a.requireAuth(a.requireOnboarded(a.requirePerson(h)))
 	}
-	return sess, true
+	mux.HandleFunc("GET /api/admin/tenant/escrow", admin(a.handleEscrowState))
+	mux.HandleFunc("POST /api/admin/tenant/escrow-pubkey", admin(a.handleEscrowPubKey))
+	mux.HandleFunc("POST /api/admin/tenant/escrow/replace/begin", admin(a.handleEscrowReplaceBegin))
+	mux.HandleFunc("POST /api/admin/tenant/escrow/replace/finish", admin(a.handleEscrowReplaceFinish))
+	mux.HandleFunc("DELETE /api/admin/tenant/escrow/replace", admin(a.handleEscrowReplaceCancel))
+	mux.HandleFunc("GET /api/vault/escrow-shares", person(a.handleOwnShares))
+	mux.HandleFunc("POST /api/vault/escrow-shares/release", person(a.handleShareRelease))
+	mux.HandleFunc("POST /api/vault/escrow-envelope", person(a.handleEscrowDeposit))
 }
 
-func (a *API) handleEscrowReplaceBegin(w http.ResponseWriter, r *http.Request) {
-	sess, ok := a.requireTenantAdmin(w, r)
-	if !ok {
+func escrowShares(u *store.UserRecord) []escrowShare {
+	var out []escrowShare
+	_ = json.Unmarshal([]byte(u.EscrowSharesJSON), &out)
+	return out
+}
+
+func setEscrowShares(u *store.UserRecord, shares []escrowShare) {
+	u.EscrowSharesJSON = ""
+	if len(shares) > 0 {
+		raw, _ := json.Marshal(shares)
+		u.EscrowSharesJSON = string(raw)
+	}
+}
+
+func shareFor(u *store.UserRecord, key []byte) *escrowShare {
+	for _, s := range escrowShares(u) {
+		if len(key) == 32 && string(s.Key) == string(key) {
+			return &s
+		}
+	}
+	return nil
+}
+
+func canHoldShare(u *store.UserRecord) bool {
+	return u.Status != "disabled" && u.OnboardedAt != nil && len(u.PublicKey) == 32
+}
+
+// custodians describes who can release shares of key. K is 0 for legacy keys.
+type custodians struct {
+	K, N    int
+	Holders []store.UserRecord // able to act
+	Lost    []store.UserRecord // disabled
+}
+
+func custodiansOf(users []store.UserRecord, key []byte) custodians {
+	var c custodians
+	for i := range users {
+		s := shareFor(&users[i], key)
+		if s == nil {
+			continue
+		}
+		c.K, c.N = s.K, s.N
+		if canHoldShare(&users[i]) {
+			c.Holders = append(c.Holders, users[i])
+		} else {
+			c.Lost = append(c.Lost, users[i])
+		}
+	}
+	return c
+}
+
+// available counts the shares the admin in charge can join: those released by
+// people who may still act, and the admin's own.
+func (c custodians) available(admin store.UserID, releases map[store.UserID][]byte) int {
+	n := 0
+	for _, u := range c.Holders {
+		if u.ID == admin || len(releases[u.ID]) > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+func (a *API) tenantUsers(ctx context.Context, id store.TenantID) ([]store.UserRecord, error) {
+	return a.App.Vault.ListUsers(ctx, id, store.UserQuery{Limit: 10000})
+}
+
+type newEscrowKey struct {
+	PublicKeyB64 string `json:"public_key_b64"`
+	K            int    `json:"k"`
+	Shares       []struct {
+		UserID    string `json:"user_id"`
+		PublicKey string `json:"public_key_b64"`
+		Sealed    string `json:"sealed_b64"`
+	} `json:"shares"`
+}
+
+// storeEscrowKey hands the shares to the custodians and makes the key the
+// tenant's. It has answered the request when it returns false. The caller
+// holds recoveryMu.
+func (a *API) storeEscrowKey(w http.ResponseWriter, r *http.Request, ten *store.Tenant, in newEscrowKey) ([]string, bool) {
+	fail := func(status int, msg string) ([]string, bool) {
+		writeErr(w, status, msg)
+		return nil, false
+	}
+	pub, err := b64(in.PublicKeyB64)
+	if err != nil || len(pub) != 32 {
+		return fail(http.StatusBadRequest, "invalid public key")
+	}
+	n := len(in.Shares)
+	if in.K < 2 || n < in.K || n > 255 {
+		return fail(http.StatusBadRequest, "Es sind mindestens zwei Shares nötig, und nicht mehr, als es Verwahrer gibt.")
+	}
+	holders := make([]*store.UserRecord, 0, n)
+	names := make([]string, 0, n)
+	seen := map[string]bool{}
+	for _, s := range in.Shares {
+		if seen[s.UserID] {
+			return fail(http.StatusBadRequest, "Jede Person darf nur einen Share verwahren.")
+		}
+		seen[s.UserID] = true
+		u, err := a.App.Vault.GetUser(r.Context(), ten.ID, store.UserID(s.UserID))
+		if err != nil || !canHoldShare(u) {
+			return fail(http.StatusBadRequest, "Ein Verwahrer hat keinen eingerichteten Vault.")
+		}
+		if key, err := b64(s.PublicKey); err != nil || string(key) != string(u.PublicKey) {
+			return fail(http.StatusConflict, u.Username+" hat inzwischen einen anderen Schlüssel. Bitte die Seite neu laden.")
+		}
+		sealed, err := b64(s.Sealed)
+		if err != nil || len(sealed) <= 32+24+16 || len(sealed) > maxSealedShare {
+			return fail(http.StatusBadRequest, "invalid share")
+		}
+		setEscrowShares(u, append(escrowShares(u), escrowShare{Key: pub, K: in.K, N: n, Sealed: sealed}))
+		holders = append(holders, u)
+		names = append(names, u.Username)
+	}
+	// Shares first: without the key they are harmless, the key without them is not.
+	for _, u := range holders {
+		if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
+			return fail(http.StatusInternalServerError, err.Error())
+		}
+	}
+	ten.EscrowPublicKey = pub
+	if err := a.App.Vault.PutTenant(r.Context(), *ten); err != nil {
+		return fail(http.StatusInternalServerError, err.Error())
+	}
+	return names, true
+}
+
+// pruneEscrowShares drops shares of former keys nobody's envelope needs any more.
+func (a *API) pruneEscrowShares(ctx context.Context, ten *store.Tenant) error {
+	users, err := a.tenantUsers(ctx, ten.ID)
+	if err != nil {
+		return err
+	}
+	needed := map[string]bool{string(ten.EscrowPublicKey): true}
+	for _, u := range users {
+		if len(u.EscrowEnvelope) > 0 {
+			needed[string(u.EscrowEnvelopeKey)] = true
+		}
+	}
+	keep := func(u *store.UserRecord) []escrowShare {
+		var out []escrowShare
+		for _, s := range escrowShares(u) {
+			if needed[string(s.Key)] {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	for i := range users {
+		if len(keep(&users[i])) == len(escrowShares(&users[i])) {
+			continue
+		}
+		u, err := a.App.Vault.GetUser(ctx, ten.ID, users[i].ID)
+		if err != nil {
+			return err
+		}
+		setEscrowShares(u, keep(u))
+		if err := a.App.Vault.UpsertUser(ctx, *u); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *API) escrowAudit(r *http.Request, sess session.Session, action string, extra map[string]any) store.AuditEvent {
+	e := a.mutationAudit(r, sess, action, "tenant", string(sess.TenantID))
+	e.IP = a.clientIP(r)
+	meta := map[string]any{"actor_username": sess.Username}
+	for k, v := range extra {
+		meta[k] = v
+	}
+	e.Metadata, _ = json.Marshal(meta)
+	return e
+}
+
+// handleEscrowPubKey sets the first escrow key of a tenant.
+func (a *API) handleEscrowPubKey(w http.ResponseWriter, r *http.Request) {
+	sess, _ := a.sessionFrom(r)
+	var body struct {
+		newEscrowKey
+		reauthProof
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
+	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if ten.RecoveryMode != "admin_escrow" {
+		writeErr(w, http.StatusConflict, "Der Escrow-Schlüssel wird nur im Modus Admin-Escrow verwendet.")
+		return
+	}
+	if len(ten.EscrowPublicKey) > 0 {
+		writeErr(w, http.StatusConflict, "escrow public key already set; use replace ceremony")
+		return
+	}
+	if !a.confirmAdmin(w, r, sess, body.reauthProof, "Der Escrow-Schlüssel wird gespeichert.") {
+		return
+	}
+	names, ok := a.storeEscrowKey(w, r, ten, body.newEscrowKey)
+	if !ok || !a.appendAuditStrict(w, r, a.escrowAudit(r, sess, "escrow.pubkey_set", map[string]any{"custodians": names, "k": body.K})) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// replacePending returns nil if no ceremony is running. The caller holds recoveryMu.
+func (a *API) replacePending(id store.TenantID) *escrowReplacePending {
+	p, ok := a.escrowReplace[id]
+	if !ok {
+		return nil
+	}
+	if time.Now().After(p.Expires) {
+		delete(a.escrowReplace, id)
+		return nil
+	}
+	return &p
+}
+
+func userNames(users []store.UserRecord) []string {
+	out := []string{}
+	for _, u := range users {
+		out = append(out, u.Username)
+	}
+	return out
+}
+
+func releaseList(releases map[store.UserID][]byte) []string {
+	out := []string{}
+	for _, s := range releases {
+		out = append(out, base64.StdEncoding.EncodeToString(s))
+	}
+	return out
+}
+
+func (a *API) handleEscrowState(w http.ResponseWriter, r *http.Request) {
+	sess, _ := a.sessionFrom(r)
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
+	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	users, err := a.tenantUsers(r.Context(), sess.TenantID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	c := custodiansOf(users, ten.EscrowPublicKey)
+	outdated := 0 // vaults without a copy for the current key
+	for i := range users {
+		if canHoldShare(&users[i]) && string(users[i].EscrowEnvelopeKey) != string(ten.EscrowPublicKey) {
+			outdated++
+		}
+	}
+	out := map[string]any{
+		"recovery_mode": ten.RecoveryMode, "has_key": len(ten.EscrowPublicKey) > 0,
+		"legacy": len(ten.EscrowPublicKey) > 0 && c.K == 0, "k": c.K, "n": c.N,
+		"custodians": userNames(c.Holders), "lost": userNames(c.Lost), "outdated": outdated,
+		"replace": nil,
+	}
+	if p := a.replacePending(sess.TenantID); p != nil {
+		rep := map[string]any{
+			"by": p.ByName, "mine": p.By == sess.UserID, "expires_at": p.Expires.UTC(),
+			"have": c.available(p.By, p.Releases), "need": c.K,
+		}
+		if p.By == sess.UserID {
+			env, err := cryptocore.SealDataKeyForRecipient(p.Challenge, ten.EscrowPublicKey, 1)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			rep["challenge"] = challengeOut(env)
+			rep["escrow_public_key_b64"] = base64.StdEncoding.EncodeToString(ten.EscrowPublicKey)
+			rep["releases"] = releaseList(p.Releases)
+			rep["recipient_key_b64"] = base64.StdEncoding.EncodeToString(p.ByKey)
+		}
+		out["replace"] = rep
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func challengeOut(env cryptocore.Envelope) map[string]any {
+	return map[string]any{
+		"ephemeral_pub_b64": base64.StdEncoding.EncodeToString(env.EphemeralPub),
+		"nonce_b64":         base64.StdEncoding.EncodeToString(env.Nonce),
+		"wrapped_dk_b64":    base64.StdEncoding.EncodeToString(env.Ciphertext),
+	}
+}
+
+// handleEscrowReplaceBegin starts a replacement. It ends with the proof that
+// enough shares of the current key were joined.
+func (a *API) handleEscrowReplaceBegin(w http.ResponseWriter, r *http.Request) {
+	sess, _ := a.sessionFrom(r)
+	var body reauthProof
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -44,6 +378,23 @@ func (a *API) handleEscrowReplaceBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(ten.EscrowPublicKey) != 32 {
 		writeErr(w, http.StatusConflict, "no escrow public key to replace")
+		return
+	}
+	if p := a.replacePending(sess.TenantID); p != nil && p.By != sess.UserID {
+		writeErr(w, http.StatusConflict, p.ByName+" ersetzt den Escrow-Schlüssel gerade.")
+		return
+	}
+	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
+	if err != nil {
+		writeErr(w, http.StatusUnauthorized, "user missing")
+		return
+	}
+	if !a.confirmIdentity(w, r, u, body.Code, body.Password, "Der Escrow-Schlüssel wird ersetzt.") {
+		return
+	}
+	users, err := a.tenantUsers(r.Context(), sess.TenantID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	challenge := make([]byte, 32)
@@ -56,58 +407,60 @@ func (a *API) handleEscrowReplaceBegin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	a.escrowMu.Lock()
-	a.escrowReplace[sess.TenantID] = escrowReplacePending{Challenge: challenge, Expires: time.Now().Add(escrowReplaceTTL)}
-	a.escrowMu.Unlock()
-	k := a.bundle().Policy.EscrowShamirK
-	if k < 2 {
-		k = 3
+	p := escrowReplacePending{
+		Challenge: challenge, Expires: time.Now().Add(escrowReplaceTTL),
+		By: u.ID, ByName: u.Username, ByKey: u.PublicKey, Releases: map[store.UserID][]byte{},
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ephemeral_pub_b64": base64.StdEncoding.EncodeToString(env.EphemeralPub),
-		"nonce_b64":         base64.StdEncoding.EncodeToString(env.Nonce),
-		"wrapped_dk_b64":    base64.StdEncoding.EncodeToString(env.Ciphertext),
-		"key_version":       env.KeyVersion,
-		"shamir_k":          k,
-		"expires_at":        time.Now().Add(escrowReplaceTTL).UTC().Format(time.RFC3339),
-	})
+	a.escrowReplace[sess.TenantID] = p
+	if !a.appendAuditStrict(w, r, a.escrowAudit(r, sess, "escrow.replace_begin", nil)) {
+		delete(a.escrowReplace, sess.TenantID)
+		return
+	}
+	for _, h := range custodiansOf(users, ten.EscrowPublicKey).Holders {
+		if h.ID != u.ID {
+			a.mailRecovery(h, "TeamVault: Ihr Escrow-Share wird gebraucht",
+				u.Username+" möchte den Escrow-Schlüssel ersetzen. Bitte melden Sie sich in TeamVault an und geben Sie Ihren Share frei, nachdem Sie persönlich oder am Telefon nachgefragt haben.")
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"challenge": challengeOut(env), "expires_at": p.Expires.UTC()})
+}
+
+func (a *API) handleEscrowReplaceCancel(w http.ResponseWriter, r *http.Request) {
+	sess, _ := a.sessionFrom(r)
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
+	if a.replacePending(sess.TenantID) != nil {
+		delete(a.escrowReplace, sess.TenantID)
+		if !a.appendAuditStrict(w, r, a.escrowAudit(r, sess, "escrow.replace_cancel", nil)) {
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (a *API) handleEscrowReplaceFinish(w http.ResponseWriter, r *http.Request) {
-	sess, ok := a.requireTenantAdmin(w, r)
-	if !ok {
-		return
-	}
+	sess, _ := a.sessionFrom(r)
 	var body struct {
 		ChallengeB64 string `json:"challenge_b64"`
-		PublicKeyB64 string `json:"public_key_b64"`
+		newEscrowKey
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	opened, err := base64.StdEncoding.DecodeString(body.ChallengeB64)
+	opened, err := b64(body.ChallengeB64)
 	if err != nil || len(opened) != 32 {
 		writeErr(w, http.StatusBadRequest, "invalid challenge")
 		return
 	}
-	pub, err := b64(body.PublicKeyB64)
-	if err != nil || len(pub) != 32 {
-		writeErr(w, http.StatusBadRequest, "invalid public key")
-		return
-	}
-	a.escrowMu.Lock()
-	pending, ok := a.escrowReplace[sess.TenantID]
-	if ok && time.Now().After(pending.Expires) {
-		delete(a.escrowReplace, sess.TenantID)
-		ok = false
-	}
-	a.escrowMu.Unlock()
-	if !ok || len(pending.Challenge) != 32 {
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
+	p := a.replacePending(sess.TenantID)
+	if p == nil || p.By != sess.UserID {
 		writeErr(w, http.StatusConflict, "no active replace ceremony")
 		return
 	}
-	if subtle.ConstantTimeCompare(opened, pending.Challenge) != 1 {
+	if subtle.ConstantTimeCompare(opened, p.Challenge) != 1 {
 		writeErr(w, http.StatusForbidden, "challenge mismatch")
 		return
 	}
@@ -116,18 +469,204 @@ func (a *API) handleEscrowReplaceFinish(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if len(ten.EscrowPublicKey) == 0 {
-		writeErr(w, http.StatusConflict, "no escrow public key to replace")
+	names, ok := a.storeEscrowKey(w, r, ten, body.newEscrowKey)
+	if !ok {
 		return
 	}
-	ten.EscrowPublicKey = pub
-	if err := a.App.Vault.PutTenant(r.Context(), *ten); err != nil {
+	delete(a.escrowReplace, sess.TenantID)
+	if err := a.pruneEscrowShares(r.Context(), ten); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	a.escrowMu.Lock()
-	delete(a.escrowReplace, sess.TenantID)
-	a.escrowMu.Unlock()
-	_ = a.App.Vault.AppendAudit(r.Context(), a.mutationAudit(r, sess, "escrow.pubkey_replaced", "tenant", string(sess.TenantID)))
+	if !a.appendAuditStrict(w, r, a.escrowAudit(r, sess, "escrow.pubkey_replaced", map[string]any{"custodians": names, "k": body.K})) {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// shareCase is something the caller is asked to release a share for.
+type shareCase struct {
+	kind      string // recovery | replace
+	id        store.UserID
+	name      string
+	recipient store.UserID
+	recName   string
+	recKey    []byte
+	checkKey  []byte // its check code is compared in person
+	escrowKey []byte
+	released  bool
+	expires   time.Time
+}
+
+// shareCases lists the open cases u has a share for. The caller holds recoveryMu.
+func (a *API) shareCases(ten *store.Tenant, users []store.UserRecord, u *store.UserRecord) []shareCase {
+	var out []shareCase
+	if p := a.replacePending(ten.ID); p != nil && p.By != u.ID && shareFor(u, ten.EscrowPublicKey) != nil {
+		out = append(out, shareCase{
+			kind: "replace", id: p.By, name: p.ByName, recipient: p.By, recName: p.ByName, recKey: p.ByKey,
+			checkKey: p.ByKey, escrowKey: ten.EscrowPublicKey, released: len(p.Releases[u.ID]) > 0, expires: p.Expires,
+		})
+	}
+	for i := range users {
+		t := &users[i]
+		q := pendingRecovery(t)
+		if q == nil || q.status() != "approved" || t.Status == "disabled" || t.ID == u.ID || q.ApprovedBy == u.ID || shareFor(u, t.EscrowEnvelopeKey) == nil {
+			continue
+		}
+		out = append(out, shareCase{
+			kind: "recovery", id: t.ID, name: t.Username, recipient: q.ApprovedBy, recName: q.ApprovedByName, recKey: q.ApprovedKey,
+			checkKey: q.PublicKey, escrowKey: t.EscrowEnvelopeKey, released: len(q.Releases[u.ID]) > 0, expires: q.ExpiresAt,
+		})
+	}
+	return out
+}
+
+func (a *API) handleOwnShares(w http.ResponseWriter, r *http.Request) {
+	sess, _ := a.sessionFrom(r)
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
+	ten, e1 := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	u, e2 := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
+	users, e3 := a.tenantUsers(r.Context(), sess.TenantID)
+	if e1 != nil || e2 != nil || e3 != nil {
+		writeErr(w, http.StatusInternalServerError, "escrow shares unavailable")
+		return
+	}
+	enc := base64.StdEncoding.EncodeToString
+	shares, cases := []map[string]any{}, []map[string]any{}
+	for _, s := range escrowShares(u) {
+		shares = append(shares, map[string]any{"escrow_public_key_b64": enc(s.Key), "sealed_b64": enc(s.Sealed)})
+	}
+	for _, c := range a.shareCases(ten, users, u) {
+		cases = append(cases, map[string]any{
+			"kind": c.kind, "id": c.id, "name": c.name, "recipient_id": c.recipient, "recipient_name": c.recName,
+			"recipient_key_b64": enc(c.recKey), "check_key_b64": enc(c.checkKey), "escrow_public_key_b64": enc(c.escrowKey),
+			"released": c.released, "expires_at": c.expires.UTC(),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"shares": shares, "cases": cases})
+}
+
+// handleShareRelease passes the caller's share, sealed for the admin in charge, on.
+func (a *API) handleShareRelease(w http.ResponseWriter, r *http.Request) {
+	sess, _ := a.sessionFrom(r)
+	var body struct {
+		Kind         string `json:"kind"`
+		ID           string `json:"id"`
+		CheckKey     string `json:"check_key_b64"`
+		RecipientKey string `json:"recipient_key_b64"`
+		Sealed       string `json:"sealed_b64"`
+		reauthProof
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	sealed, err := b64(body.Sealed)
+	if err != nil || len(sealed) <= 32+24+16 || len(sealed) > maxSealedShare {
+		writeErr(w, http.StatusBadRequest, "invalid share")
+		return
+	}
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
+	ten, e1 := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	u, e2 := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
+	users, e3 := a.tenantUsers(r.Context(), sess.TenantID)
+	if e1 != nil || e2 != nil || e3 != nil {
+		writeErr(w, http.StatusInternalServerError, "escrow shares unavailable")
+		return
+	}
+	enc := base64.StdEncoding.EncodeToString
+	var found *shareCase
+	for _, c := range a.shareCases(ten, users, u) {
+		if c.kind == body.Kind && string(c.id) == body.ID && enc(c.checkKey) == body.CheckKey && enc(c.recKey) == body.RecipientKey {
+			found = &c
+			break
+		}
+	}
+	if found == nil {
+		writeErr(w, http.StatusConflict, "Diese Anfrage gibt es nicht mehr, oder sie wurde neu gestellt. Bitte die Seite neu laden.")
+		return
+	}
+	if !a.confirmIdentity(w, r, u, body.Code, body.Password, "Ihr Escrow-Share wird freigegeben.") {
+		return
+	}
+	if found.kind == "replace" {
+		a.escrowReplace[ten.ID].Releases[u.ID] = sealed
+	} else {
+		t, err := a.App.Vault.GetUser(r.Context(), ten.ID, found.id)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, "user not found")
+			return
+		}
+		q := pendingRecovery(t)
+		if q == nil {
+			writeErr(w, http.StatusConflict, "no open recovery request")
+			return
+		}
+		if q.Releases == nil {
+			q.Releases = map[store.UserID][]byte{}
+		}
+		q.Releases[u.ID] = sealed
+		if err := a.saveRecovery(r, t, q); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	if !a.appendAuditStrict(w, r, a.escrowAudit(r, sess, "escrow.share_release", map[string]any{
+		"kind": found.kind, "target_username": found.name, "recipient": found.recName,
+	})) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// handleEscrowDeposit stores the caller's private key for the current escrow
+// key. The client calls it after unlocking when the copy is missing or belongs
+// to a former key. A current copy cannot be overwritten this way.
+func (a *API) handleEscrowDeposit(w http.ResponseWriter, r *http.Request) {
+	sess, _ := a.sessionFrom(r)
+	var body struct {
+		Envelope  string `json:"escrow_envelope_b64"`
+		EscrowKey string `json:"escrow_public_key_b64"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	env, err := b64(body.Envelope)
+	if err != nil || len(env) != escrowEnvelopeLen {
+		writeErr(w, http.StatusBadRequest, "invalid escrow envelope")
+		return
+	}
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
+	ten, e1 := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	u, e2 := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
+	if e1 != nil || e2 != nil {
+		writeErr(w, http.StatusInternalServerError, "user missing")
+		return
+	}
+	if ten.RecoveryMode != "admin_escrow" || len(ten.EscrowPublicKey) != 32 || base64.StdEncoding.EncodeToString(ten.EscrowPublicKey) != body.EscrowKey ||
+		escrowCurrent(u, ten) || pendingRecovery(u) != nil {
+		writeErr(w, http.StatusConflict, "no new escrow copy needed")
+		return
+	}
+	u.EscrowEnvelope, u.EscrowEnvelopeKey = env, ten.EscrowPublicKey
+	if err := a.App.Vault.UpsertUser(r.Context(), *u); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := a.pruneEscrowShares(r.Context(), ten); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "escrow.deposit", *u, nil)) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func escrowCurrent(u *store.UserRecord, ten *store.Tenant) bool {
+	return len(u.EscrowEnvelope) > 0 && len(ten.EscrowPublicKey) == 32 && string(u.EscrowEnvelopeKey) == string(ten.EscrowPublicKey)
 }

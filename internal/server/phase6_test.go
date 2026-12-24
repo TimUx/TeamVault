@@ -121,12 +121,11 @@ func TestPhase6AdminConfigAuditAPIKeysMigrate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	postJSONCookie(t, ts.URL+"/api/admin/tenant/escrow-pubkey", map[string]string{
+	// The key belongs to the mode admin_escrow, this tenant uses recovery kits.
+	if code, out := postJSONCookieStatus(t, ts.URL+"/api/admin/tenant/escrow-pubkey", map[string]string{
 		"public_key_b64": base64.StdEncoding.EncodeToString(kp.Public[:]),
-	}, jar)
-	ep := getJSONCookie(t, ts.URL+"/api/vault/escrow-pubkey", jar)
-	if ep["public_key_b64"] == "" {
-		t.Fatal(ep)
+	}, jar); code != http.StatusConflict {
+		t.Fatalf("escrow key in user_kit mode: %d %v", code, out)
 	}
 
 	dst := filepath.Join(dir, "migrated.json")

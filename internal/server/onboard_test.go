@@ -131,10 +131,6 @@ func TestVaultKeysOmitsRecoveryMaterialForAdminEscrow(t *testing.T) {
 		"tenant_slug": "t1", "username": "admin", "password": "Tk7#wQz-Lx92mRb4",
 	}, jar)
 
-	postJSONCookie(t, ts.URL+"/api/admin/tenant/escrow-pubkey", map[string]any{
-		"public_key_b64": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)),
-	}, jar)
-
 	pw := []byte("vault-master-pw!")
 	kp, sealed, err := cryptocore.CreateIdentity(pw, cryptocore.Argon2Params{Time: 1, Memory: 8192, Threads: 1, KeyLen: 32})
 	if err != nil {

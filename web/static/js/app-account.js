@@ -412,8 +412,7 @@ ${ui.escHtml(apiCmd)}</code>
   async function recoveryMaterial(sk, params) {
     if ((vault.me?.recovery_mode || "user_kit") === "admin_escrow") {
       const vs = await api("/api/vault/status");
-      if (!vs.escrow_public_key_b64) throw new Error("Escrow-Pubkey nicht verfügbar — Admin muss Escrow konfigurieren");
-      return { kit: "", body: { escrow_envelope_b64: TVCrypto.b64enc(TVCrypto.sealForEscrow(sk, TVCrypto.b64dec(vs.escrow_public_key_b64))) } };
+      return { kit: "", body: escrowCopy(sk, vs.escrow_public_key_b64) };
     }
     const kit = TVCrypto.randomKitSecret();
     const rec = await TVCrypto.sealWithRecoveryKit(sk, kit, params);
@@ -549,8 +548,10 @@ ${ui.escHtml(apiCmd)}</code>
       const sealed = await resealEnvelopes(oldSk, id.publicKey, (i, all) => {
         status.textContent = `Zugriffsschlüssel werden umgestellt: ${i}/${all}`;
       });
+      const shares = await resealOwnShares(oldSk, id.publicKey);
       oldSk.fill(0);
       await postConfirmed("/api/vault/renew-keys", {
+        escrow_shares: shares,
         public_key_b64: TVCrypto.b64enc(id.publicKey),
         encrypted_private_key_b64: TVCrypto.b64enc(id.sealedPrivateKey),
         encrypted_private_key_nonce_b64: TVCrypto.b64enc(id.nonce),

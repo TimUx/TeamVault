@@ -33,7 +33,8 @@ func unpack(t *testing.T, raw, sk []byte) []byte {
 }
 
 // Audit K-01: with admin escrow, a forgotten master password can be replaced by
-// the user and two different admins, and by nobody else.
+// the user and two different admins, and by nobody else. This is the way for
+// escrow keys without custodians, see TestEscrowCustodians for the others.
 func TestAdminRecovery(t *testing.T) {
 	eachBackend(t, func(t *testing.T, backend string) {
 		e, _ := newPolicyEnv(t, backend)
@@ -43,9 +44,6 @@ func TestAdminRecovery(t *testing.T) {
 		mode := func() int {
 			return e.post("/api/admin/tenant/recovery", map[string]any{"recovery_mode": "admin_escrow", "confirm": "REONBOARD"}, e.admin)
 		}
-		if code := mode(); code != http.StatusConflict {
-			t.Fatalf("escrow mode without a key: %d", code)
-		}
 		escrow, err := cryptocore.GenerateKeyPair()
 		if err != nil {
 			t.Fatal(err)
@@ -54,9 +52,17 @@ func TestAdminRecovery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		postJSONCookie(t, e.url+"/api/admin/tenant/escrow-pubkey", map[string]any{"public_key_b64": b64(escrow.Public[:])}, e.admin)
 		if code := mode(); code != http.StatusOK {
 			t.Fatalf("escrow mode: %d", code)
+		}
+		// A key from before the custodians: the server knows no shares.
+		legacy, err := e.app.Vault.GetTenantBySlug(t.Context(), "tenant")
+		if err != nil {
+			t.Fatal(err)
+		}
+		legacy.EscrowPublicKey = bytes.Clone(escrow.Public[:])
+		if err := e.app.Vault.PutTenant(t.Context(), *legacy); err != nil {
+			t.Fatal(err)
 		}
 
 		// People set up their vault in escrow mode.
@@ -220,7 +226,7 @@ func TestAdminRecovery(t *testing.T) {
 			seen[ev["action"]]++
 		}
 		for action, want := range map[string]int{
-			"escrow.pubkey_set": 1, "recovery.request": 6, "recovery.approve": 1, "recovery.open": 1, "recovery.complete": 1,
+			"recovery.request": 6, "recovery.approve": 1, "recovery.open": 1, "recovery.complete": 1,
 			"recovery.finish": 1, "recovery.reject": 1, "recovery.cancel": 1,
 		} {
 			if seen[action] != want {

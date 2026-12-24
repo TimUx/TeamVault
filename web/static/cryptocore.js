@@ -101,7 +101,7 @@
   }
 
   function openEscrowEnvelope(packed, secretKey) {
-    const sk = packed.length === 104 && nacl.box.open(packed.slice(56), packed.slice(32, 56), packed.slice(0, 32), secretKey);
+    const sk = packed.length > 72 && nacl.box.open(packed.slice(56), packed.slice(32, 56), packed.slice(0, 32), secretKey);
     if (!sk) throw new Error("escrow envelope open failed");
     return sk;
   }
