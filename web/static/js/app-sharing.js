@@ -8,7 +8,9 @@ function setupSharing(ui) {
     confirmRecipientKey,
     recipientPubForUser,
     normalizeShareUsersFromPublicKeys,
-    sealGroupShareGaps,
+    confirmGroupShareGaps,
+    offerGroupShareGaps,
+    reportGroupAccess,
     refreshGroupShareUI,
     refreshSharePickers,
     renderBatchShareTargets,
@@ -20,7 +22,6 @@ function setupSharing(ui) {
     unshareSecret,
     renewDataKey,
     fingerprintOfB64,
-    offerSkippedKeys,
   });
 
   function keyDirStorageKey() {
@@ -120,37 +121,46 @@ function setupSharing(ui) {
       }));
   }
 
-  /** Zero-knowledge: seal missing envelopes automatically in the background. */
-  async function sealGroupShareGaps(opts = {}) {
-    if (!vault.sk || vault.offlineMode) return { sealed: 0, failed: 0, skipped: 0 };
+  async function fetchGroupShareGaps(opts = {}) {
+    if (!vault.sk || vault.offlineMode) return [];
     const q = new URLSearchParams();
     if (opts.groupId) q.set("group_id", opts.groupId);
     if (opts.userId) q.set("user_id", opts.userId);
     const qs = q.toString();
     const data = await api("/api/secrets/group-share-gaps" + (qs ? "?" + qs : ""));
-    const items = data.items || [];
-    let sealed = 0;
-    let failed = 0;
-    let skipped = 0;
-    const byUser = new Map();
+    return data.items || [];
+  }
+
+  const gapKey = (g) => g.user_id + "\0" + g.group_id;
+
+  /**
+   * Gives new group members access to the secrets shared with their group.
+   * Nothing is sealed without a confirmation: membership is set by an
+   * administrator, who must not gain access that way unnoticed.
+   */
+  async function confirmGroupShareGaps(opts = {}) {
+    const result = { sealed: 0, failed: 0, skipped: 0 };
+    const items = await fetchGroupShareGaps(opts);
+    if (!items.length) return result;
+    const chosen = await askGroupAccess(items);
+    const allowed = new Map();
     for (const g of items) {
-      if (!byUser.has(g.user_id)) byUser.set(g.user_id, g);
+      if (!chosen.has(gapKey(g)) || allowed.has(g.user_id)) continue;
+      allowed.set(g.user_id, await confirmRecipientKey(g.user_id, g.username, g.public_key_b64, { ask: true }));
     }
-    const allowed = new Set();
-    for (const [uid, g] of byUser) {
-      const ok = await confirmRecipientKey(uid, g.username, g.public_key_b64, { ask: !!opts.ask });
-      if (ok) allowed.add(uid);
-      else skipped += items.filter((x) => x.user_id === uid).length;
-    }
-    const byKey = new Map();
+    const byShare = new Map();
     for (const g of items) {
-      if (!allowed.has(g.user_id)) continue;
+      if (!chosen.has(gapKey(g)) || !allowed.get(g.user_id)) {
+        result.skipped++;
+        continue;
+      }
       const key = g.secret_id + "\0" + g.group_id;
-      if (!byKey.has(key)) byKey.set(key, []);
-      byKey.get(key).push(g);
+      if (!byShare.has(key)) byShare.set(key, []);
+      byShare.get(key).push(g);
     }
-    for (const group of byKey.values()) {
+    for (const group of byShare.values()) {
       try {
+        if (!vault.sk) throw new Error("Vault gesperrt");
         const first = group[0];
         const dk = openDKFromEnvelope(first.envelope);
         const kv = first.key_version || first.envelope?.key_version || 1;
@@ -165,25 +175,78 @@ function setupSharing(ui) {
           method: "POST",
           body: JSON.stringify({ group_id: first.group_id, envelopes }),
         });
-        sealed += envelopes.length;
+        result.sealed += envelopes.length;
       } catch (e) {
-        console.warn("reseal group gap", e);
-        failed += group.length;
+        console.warn("group access", e);
+        result.failed += group.length;
       }
     }
-    return { sealed, failed, skipped };
+    return result;
   }
 
-  /** Tells the user that shares wait for a comparison of keys. */
-  function offerSkippedKeys(result) {
-    if (!result?.skipped) return;
-    ui.addNotice("changedKeyNotice", "Mindestens ein Gruppenmitglied hat einen geänderten Vault-Schlüssel. Gemeinsame Secrets werden erst nach einem Vergleich des Fingerabdrucks freigegeben.", {
-      action: "Jetzt vergleichen",
+  /** Asks which new members get access; resolves to the chosen gapKeys. */
+  async function askGroupAccess(items) {
+    const rows = new Map();
+    for (const g of items) {
+      const row = rows.get(gapKey(g)) || { ...g, count: 0 };
+      row.count++;
+      rows.set(gapKey(g), row);
+    }
+    for (const row of rows.values()) row.fp = await fingerprintOfB64(row.public_key_b64);
+    return new Promise((resolve) => {
+      const dlg = el(`<dialog class="panel reauth-dialog key-dialog" aria-labelledby="gapDlgTitle">
+        <form method="dialog">
+          <h2 id="gapDlgTitle">Neuen Gruppenmitgliedern Zugriff geben?</h2>
+          <p>Ein Administrator hat diese Personen in eine Gruppe aufgenommen. Lesen können sie die gemeinsamen Secrets erst, wenn Sie zustimmen. Fragen Sie im Zweifel nach, und vergleichen Sie den Fingerabdruck.</p>
+          <div data-rows></div>
+          <div class="row">
+            <button class="btn-accent" type="submit" value="ok" disabled>Zugriff geben</button>
+            <button class="btn-ghost" type="button" autofocus>Nicht jetzt</button>
+          </div>
+        </form></dialog>`);
+      const ok = dlg.querySelector('button[type="submit"]');
+      const boxes = [...rows].map(([key, row]) => {
+        const node = el(`<div class="gap-row"><label class="inline"><input type="checkbox" /> <span></span></label><code></code></div>`);
+        node.querySelector("span").textContent =
+          `${row.username} – Gruppe „${row.group_name || row.group_id}“, ${row.count === 1 ? "1 Secret" : row.count + " Secrets"}`;
+        node.querySelector("code").textContent = row.fp;
+        dlg.querySelector("[data-rows]").append(node);
+        return { key, box: node.querySelector("input") };
+      });
+      const chosen = () => boxes.filter((b) => b.box.checked).map((b) => b.key);
+      dlg.onchange = () => { ok.disabled = !chosen().length; };
+      dlg.querySelector('button[type="button"]').onclick = () => dlg.close();
+      dlg.onclose = () => { dlg.remove(); resolve(new Set(dlg.returnValue === "ok" ? chosen() : [])); };
+      document.body.appendChild(dlg);
+      dlg.showModal();
+    });
+  }
+
+  /** After unlocking: only points out waiting members, the user decides. */
+  async function offerGroupShareGaps() {
+    n.querySelector("#groupGapNotice")?.remove();
+    const names = [...new Set((await fetchGroupShareGaps()).map((g) => g.username))];
+    if (!names.length) return;
+    const who = names.length > 3 ? `${names.length} neue Gruppenmitglieder` : names.join(", ");
+    ui.addNotice("groupGapNotice", `Warten auf Ihre Zustimmung zum Zugriff auf gemeinsame Secrets: ${who}.`, {
+      action: "Prüfen",
       onAction: async () => {
-        n.querySelector("#changedKeyNotice")?.remove();
-        offerSkippedKeys(await sealGroupShareGaps({ ask: true }));
+        try {
+          reportGroupAccess(await confirmGroupShareGaps());
+          await offerGroupShareGaps();
+        } catch (e) {
+          alert(e.message);
+        }
       },
     });
+  }
+
+  function reportGroupAccess(r) {
+    if (r.failed) {
+      alert(`Zugriff gegeben: ${r.sealed}, fehlgeschlagen: ${r.failed}. Hatte die Person früher schon Zugriff, muss zuerst der Schlüssel des Secrets erneuert werden.`);
+    } else if (r.sealed) {
+      announceA11y(`Zugriff auf ${r.sealed === 1 ? "1 Secret" : r.sealed + " Secrets"} gegeben`);
+    }
   }
 
   async function refreshGroupShareUI() {

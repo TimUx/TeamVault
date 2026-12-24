@@ -65,7 +65,7 @@ func (a *API) handleCryptoPresets(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) handleGroupMemberPublicKeys(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
-	a.writeGroupMemberPublicKeys(w, r, sess.TenantID, store.GroupID(r.PathValue("id")))
+	a.writeGroupMemberPublicKeys(w, r, sess.TenantID, store.GroupID(r.PathValue("id")), nil)
 }
 
 func (a *API) handleGroupMemberKeysForShare(w http.ResponseWriter, r *http.Request) {
@@ -89,12 +89,13 @@ func (a *API) handleGroupMemberKeysForShare(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
-	a.writeGroupMemberPublicKeys(w, r, sess.TenantID, gid)
+	a.writeGroupMemberPublicKeys(w, r, sess.TenantID, gid, nil)
 }
 
 // handleSecretGroupMemberKeys returns onboarded group member public keys for sharing.
-// Requires an access envelope. For already shared groups this is used for catch-up;
-// for initial share, caller must have share capability on the secret.
+// Requires an access envelope. For initial share, caller must have share capability
+// on the secret. For already shared groups this is used to rotate the data key:
+// members without access are left out, they need a confirmation (group-share-gaps).
 func (a *API) handleSecretGroupMemberKeys(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := store.SecretID(r.PathValue("id"))
@@ -108,16 +109,28 @@ func (a *API) handleSecretGroupMemberKeys(w http.ResponseWriter, r *http.Request
 		return
 	}
 	groupID := store.GroupID(gid)
-	if !a.secretSharedWithGroup(r, sess.TenantID, id, groupID) {
-		if !a.requireSecretCap(r, sess.TenantID, id, sess.UserID, store.CapShare) {
-			writeErr(w, http.StatusForbidden, "share capability required")
+	if a.secretSharedWithGroup(r, sess.TenantID, id, groupID) {
+		envs, err := a.App.Vault.ListKeyEnvelopes(r.Context(), sess.TenantID, id)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		hasAccess := map[store.UserID]bool{}
+		for _, e := range envs {
+			hasAccess[e.UserID] = true
+		}
+		a.writeGroupMemberPublicKeys(w, r, sess.TenantID, groupID, func(u store.UserID) bool { return hasAccess[u] })
+		return
 	}
-	a.writeGroupMemberPublicKeys(w, r, sess.TenantID, groupID)
+	if !a.requireSecretCap(r, sess.TenantID, id, sess.UserID, store.CapShare) {
+		writeErr(w, http.StatusForbidden, "share capability required")
+		return
+	}
+	a.writeGroupMemberPublicKeys(w, r, sess.TenantID, groupID, nil)
 }
 
-func (a *API) writeGroupMemberPublicKeys(w http.ResponseWriter, r *http.Request, tenant store.TenantID, gid store.GroupID) {
+// writeGroupMemberPublicKeys lists the members include accepts (nil: all).
+func (a *API) writeGroupMemberPublicKeys(w http.ResponseWriter, r *http.Request, tenant store.TenantID, gid store.GroupID, include func(store.UserID) bool) {
 	members, err := a.App.Vault.ListGroupMembers(r.Context(), tenant, gid)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -131,6 +144,9 @@ func (a *API) writeGroupMemberPublicKeys(w http.ResponseWriter, r *http.Request,
 	}
 	out := []pk{} // clients iterate the list: a group without members must not become null
 	for _, uid := range members {
+		if include != nil && !include(uid) {
+			continue
+		}
 		u, err := a.App.Vault.GetUser(r.Context(), tenant, uid)
 		if err != nil || u.OnboardedAt == nil || len(u.PublicKey) == 0 || u.Status == "disabled" {
 			continue
@@ -144,8 +160,9 @@ func (a *API) writeGroupMemberPublicKeys(w http.ResponseWriter, r *http.Request,
 	writeJSON(w, http.StatusOK, out)
 }
 
-// handleGroupShareGaps lists secrets the caller can open that are shared with a group
-// whose member still lacks an envelope. Client seals envelopes (zero-knowledge).
+// handleGroupShareGaps lists secrets the caller may share that are shared with a group
+// whose member still lacks an envelope. The client seals envelopes
+// (zero-knowledge) once the caller has confirmed the new member.
 // Optional query: group_id, user_id.
 func (a *API) handleGroupShareGaps(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
@@ -193,6 +210,7 @@ func (a *API) handleGroupShareGaps(w http.ResponseWriter, r *http.Request) {
 	type gap struct {
 		SecretID     string  `json:"secret_id"`
 		GroupID      string  `json:"group_id"`
+		GroupName    string  `json:"group_name"`
 		UserID       string  `json:"user_id"`
 		Username     string  `json:"username"`
 		PublicKeyB64 string  `json:"public_key_b64"`
@@ -208,7 +226,17 @@ func (a *API) handleGroupShareGaps(w http.ResponseWriter, r *http.Request) {
 	}
 	membersCache := map[store.GroupID][]store.UserID{}
 	userCache := map[store.UserID]*store.UserRecord{}
-	var items []gap
+	items := []gap{}
+	groupNames := map[store.GroupID]string{}
+	groups, err := a.App.Vault.ListGroups(r.Context(), sess.TenantID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	for _, g := range groups {
+		groupNames[g.ID] = g.Name
+	}
+	mayShare := map[store.SecretID]bool{}
 
 	for _, sh := range shares {
 		if !live[sh.SecretID] {
@@ -264,8 +292,16 @@ func (a *API) handleGroupShareGaps(w http.ResponseWriter, r *http.Request) {
 			if u == nil || u.OnboardedAt == nil || len(u.PublicKey) == 0 || u.Status == "disabled" {
 				continue
 			}
+			may, known := mayShare[sh.SecretID]
+			if !known {
+				may = a.requireSecretCap(r, sess.TenantID, sh.SecretID, sess.UserID, store.CapShare)
+				mayShare[sh.SecretID] = may
+			}
+			if !may {
+				break
+			}
 			items = append(items, gap{
-				SecretID: string(sh.SecretID), GroupID: string(sh.GroupID),
+				SecretID: string(sh.SecretID), GroupID: string(sh.GroupID), GroupName: groupNames[sh.GroupID],
 				UserID: string(mid), Username: u.Username,
 				PublicKeyB64: base64.StdEncoding.EncodeToString(u.PublicKey),
 				Fingerprint:  publicKeyFingerprint(u.PublicKey),
@@ -314,13 +350,15 @@ func (a *API) handleShareGroup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	cap := store.RequestedCapability(body.Capability, a.bundle().Policy.ReadOnlySharesEnabled())
-	// Catch-up for new members: own envelope + existing group share is enough,
-	// but it must not change what the group may do.
-	if alreadyShared && (body.Capability == "" || store.CapRank(store.SharedCapability(current)) == store.CapRank(store.SharedCapability(cap))) {
-		cap = current
-	} else if !store.CapAtLeast(have, store.CapShare) {
+	// Giving a new group member access is sharing, too: being able to read the
+	// secret is not enough.
+	if !store.CapAtLeast(have, store.CapShare) {
 		writeErr(w, http.StatusForbidden, "share capability required")
 		return
+	}
+	// Catch-up must not change what the group may do.
+	if alreadyShared && (body.Capability == "" || store.CapRank(store.SharedCapability(current)) == store.CapRank(store.SharedCapability(cap))) {
+		cap = current
 	} else if !store.CapAtLeast(have, cap) {
 		writeErr(w, http.StatusForbidden, "cannot grant capability above own")
 		return

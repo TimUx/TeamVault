@@ -260,7 +260,8 @@ func TestReadOnlyShares(t *testing.T) {
 		if code := share("write", bob); code != http.StatusForbidden {
 			t.Fatalf("raised the group: %d", code)
 		}
-		if code := share("", bob); code != http.StatusOK || e.capability(id, eve) != store.CapRead {
+		// Letting new members in is sharing: a reader may not do it (audit A-01).
+		if code := share("", bob); code != http.StatusForbidden || e.capability(id, eve) != store.CapRead {
 			t.Fatalf("catch-up: %d %q", code, e.capability(id, eve))
 		}
 		if code := share("write", admin); code != http.StatusOK || e.capability(id, eve) != store.CapWrite {

@@ -796,27 +796,6 @@ func (s *Store) ListGroups(ctx context.Context, tenant store.TenantID) ([]store.
 	return out, rows.Err()
 }
 
-func (s *Store) DeleteGroup(ctx context.Context, tenant store.TenantID, id store.GroupID) error {
-	if err := requireTenant(tenant); err != nil {
-		return err
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM group_members WHERE tenant_id = ? AND group_id = ?`, tenant, id); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM secret_group_shares WHERE tenant_id = ? AND group_id = ?`, tenant, id); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM groups WHERE tenant_id = ? AND id = ?`, tenant, id); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 func (s *Store) AddGroupMember(ctx context.Context, m store.GroupMember) error {
 	if err := requireTenant(m.TenantID); err != nil {
 		return err

@@ -483,30 +483,6 @@ func (s *Store) ListGroups(_ context.Context, tenant store.TenantID) ([]store.Gr
 	return out, nil
 }
 
-func (s *Store) DeleteGroup(_ context.Context, tenant store.TenantID, id store.GroupID) error {
-	if err := requireTenant(tenant); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.data.Groups, groupKey(tenant, id))
-	var mem []store.GroupMember
-	for _, m := range s.data.Members {
-		if !(m.TenantID == tenant && m.GroupID == id) {
-			mem = append(mem, m)
-		}
-	}
-	s.data.Members = mem
-	var gs []store.SecretGroupShare
-	for _, sh := range s.data.GroupShares {
-		if !(sh.TenantID == tenant && sh.GroupID == id) {
-			gs = append(gs, sh)
-		}
-	}
-	s.data.GroupShares = gs
-	return s.flush()
-}
-
 func (s *Store) AddGroupMember(_ context.Context, m store.GroupMember) error {
 	if err := requireTenant(m.TenantID); err != nil {
 		return err

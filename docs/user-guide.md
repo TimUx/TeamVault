@@ -153,7 +153,7 @@ Wird der Anleger gesperrt oder gelöscht, bleibt das Secret für alle Empfänger
 
 Die Tabelle **Geteilte Secrets** zeigt Anleger, User- und Gruppen-Freigaben. **Meine Secrets** bleibt ohne Freigabe-Spalten (nur Teilen-Aktion).
 
-Wird ein User **neu in eine Gruppe** aufgenommen oder später erst onboardet, pflegt TeamVault fehlende Umschläge nach dem Entsperren automatisch nach. Der Server erzeugt keine Umschläge (Zero-Knowledge).
+Wird ein User **neu in eine Gruppe** aufgenommen oder später erst onboardet, erhält er bestehende Gruppen-Secrets erst nach einer Zustimmung. Wer ein Secret teilen darf (Eigentümer oder Recht **Teilen**), sieht nach dem Entsperren einen Hinweis, prüft Name und Fingerabdruck und wählt **Zugriff geben**. Der Server erzeugt keine Umschläge (Zero-Knowledge).
 
 **„Schlüssel hat sich geändert“:** Hat ein Empfänger einen anderen Vault-Schlüssel als bisher, fragt TeamVault vor dem Teilen nach. Lassen Sie sich den Fingerabdruck persönlich oder am Telefon vorlesen (**Passwörter & 2FA → Schlüssel**) und bestätigen Sie nur, wenn er übereinstimmt. Im Zweifel **Nicht teilen** wählen und die IT fragen.
 

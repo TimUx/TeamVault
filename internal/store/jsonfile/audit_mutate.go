@@ -3,6 +3,7 @@ package jsonfile
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/teamvault/teamvault/internal/store"
@@ -114,53 +115,97 @@ func (s *Store) RemoveGroupMemberWithRevoke(_ context.Context, tenant store.Tena
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var rotate []store.SecretID
-	seen := map[store.SecretID]bool{}
-	for _, sh := range s.data.GroupShares {
-		if sh.TenantID != tenant || sh.GroupID != group {
-			continue
-		}
-		if seen[sh.SecretID] {
-			continue
-		}
-		seen[sh.SecretID] = true
-		keep := s.data.Secrets[secretKey(tenant, sh.SecretID)].CreatedBy == user
-		for _, other := range s.data.GroupShares {
-			if other.TenantID != tenant || other.SecretID != sh.SecretID || other.GroupID == group {
-				continue
-			}
-			for _, m := range s.data.Members {
-				if m.TenantID == tenant && m.GroupID == other.GroupID && m.UserID == user {
-					keep = true
-				}
-			}
-		}
-		for _, d := range s.data.DirectShares {
-			if d.TenantID == tenant && d.SecretID == sh.SecretID && d.UserID == user {
-				keep = true
-				break
-			}
-		}
-		if keep {
-			continue
-		}
-		for i, e := range s.data.Envelopes {
-			if e.TenantID == tenant && e.SecretID == sh.SecretID && e.UserID == user && !e.Revoked {
-				s.data.Envelopes[i].Revoked = true
-			}
-		}
-		rotate = append(rotate, sh.SecretID)
-	}
-	var mem []store.GroupMember
-	for _, m := range s.data.Members {
-		if !(m.TenantID == tenant && m.GroupID == group && m.UserID == user) {
-			mem = append(mem, m)
-		}
-	}
-	s.data.Members = mem
+	rotate := s.revokeGroupAccessLocked(tenant, group, []store.UserID{user})
+	s.data.Members = slices.DeleteFunc(s.data.Members, func(m store.GroupMember) bool {
+		return m.TenantID == tenant && m.GroupID == group && m.UserID == user
+	})
 	s.appendAuditLocked(audit)
 	if err := s.flush(); err != nil {
 		return nil, err
 	}
 	return rotate, nil
+}
+
+func (s *Store) DeleteGroup(_ context.Context, tenant store.TenantID, id store.GroupID, audit *store.AuditEvent) ([]store.SecretID, error) {
+	if err := requireTenant(tenant); err != nil {
+		return nil, err
+	}
+	if err := store.ValidateAudit(audit); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var members []store.UserID
+	for _, m := range s.data.Members {
+		if m.TenantID == tenant && m.GroupID == id {
+			members = append(members, m.UserID)
+		}
+	}
+	rotate := s.revokeGroupAccessLocked(tenant, id, members)
+	s.data.Members = slices.DeleteFunc(s.data.Members, func(m store.GroupMember) bool {
+		return m.TenantID == tenant && m.GroupID == id
+	})
+	s.data.GroupShares = slices.DeleteFunc(s.data.GroupShares, func(sh store.SecretGroupShare) bool {
+		return sh.TenantID == tenant && sh.GroupID == id
+	})
+	delete(s.data.Groups, groupKey(tenant, id))
+	s.appendAuditLocked(audit)
+	if err := s.flush(); err != nil {
+		return nil, err
+	}
+	return rotate, nil
+}
+
+// revokeGroupAccessLocked revokes the users' envelopes on secrets of the group,
+// unless they created the secret or another share remains.
+func (s *Store) revokeGroupAccessLocked(tenant store.TenantID, group store.GroupID, users []store.UserID) []store.SecretID {
+	var rotate []store.SecretID
+	seen := map[store.SecretID]bool{}
+	for _, sh := range s.data.GroupShares {
+		if sh.TenantID != tenant || sh.GroupID != group || seen[sh.SecretID] {
+			continue
+		}
+		seen[sh.SecretID] = true
+		revoked := false
+		for _, user := range users {
+			if s.keepsAccessLocked(tenant, group, sh.SecretID, user) {
+				continue
+			}
+			for i, e := range s.data.Envelopes {
+				if e.TenantID == tenant && e.SecretID == sh.SecretID && e.UserID == user && !e.Revoked {
+					s.data.Envelopes[i].Revoked = true
+					revoked = true
+				}
+			}
+		}
+		if revoked {
+			rotate = append(rotate, sh.SecretID)
+		}
+	}
+	return rotate
+}
+
+// keepsAccessLocked reports whether the user may open the secret without the group.
+func (s *Store) keepsAccessLocked(tenant store.TenantID, group store.GroupID, secret store.SecretID, user store.UserID) bool {
+	key := secretKey(tenant, secret)
+	if s.data.Secrets[key].CreatedBy == user || s.data.Trash[key].Meta.CreatedBy == user {
+		return true
+	}
+	for _, d := range s.data.DirectShares {
+		if d.TenantID == tenant && d.SecretID == secret && d.UserID == user {
+			return true
+		}
+	}
+	for _, other := range s.data.GroupShares {
+		if other.TenantID != tenant || other.SecretID != secret || other.GroupID == group {
+			continue
+		}
+		for _, m := range s.data.Members {
+			if m.TenantID == tenant && m.GroupID == other.GroupID && m.UserID == user {
+				return true
+			}
+		}
+	}
+	return false
 }

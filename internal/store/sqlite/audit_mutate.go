@@ -124,6 +124,34 @@ ON CONFLICT(tenant_id, secret_id, group_id) DO UPDATE SET capability=excluded.ca
 }
 
 func (s *Store) RemoveGroupMemberWithRevoke(ctx context.Context, tenant store.TenantID, group store.GroupID, user store.UserID, audit *store.AuditEvent) ([]store.SecretID, error) {
+	return s.leaveGroup(ctx, tenant, group, audit, func(tx *sql.Tx) ([]store.UserID, error) {
+		_, err := tx.ExecContext(ctx, `DELETE FROM group_members WHERE tenant_id = ? AND group_id = ? AND user_id = ?`, tenant, group, user)
+		return []store.UserID{user}, err
+	})
+}
+
+func (s *Store) DeleteGroup(ctx context.Context, tenant store.TenantID, id store.GroupID, audit *store.AuditEvent) ([]store.SecretID, error) {
+	return s.leaveGroup(ctx, tenant, id, audit, func(tx *sql.Tx) ([]store.UserID, error) {
+		members, err := queryIDs[store.UserID](ctx, tx, `SELECT user_id FROM group_members WHERE tenant_id = ? AND group_id = ?`, tenant, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, q := range []string{
+			`DELETE FROM group_members WHERE tenant_id = ? AND group_id = ?`,
+			`DELETE FROM secret_group_shares WHERE tenant_id = ? AND group_id = ?`,
+			`DELETE FROM groups WHERE tenant_id = ? AND id = ?`,
+		} {
+			if _, err := tx.ExecContext(ctx, q, tenant, id); err != nil {
+				return nil, err
+			}
+		}
+		return members, nil
+	})
+}
+
+// leaveGroup runs remove, which takes users out of the group, and revokes their
+// envelopes on its secrets unless they created the secret or another share remains.
+func (s *Store) leaveGroup(ctx context.Context, tenant store.TenantID, group store.GroupID, audit *store.AuditEvent, remove func(*sql.Tx) ([]store.UserID, error)) ([]store.SecretID, error) {
 	if err := requireTenant(tenant); err != nil {
 		return nil, err
 	}
@@ -136,36 +164,21 @@ func (s *Store) RemoveGroupMemberWithRevoke(ctx context.Context, tenant store.Te
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	rows, err := tx.QueryContext(ctx,
-		`SELECT secret_id FROM secret_group_shares WHERE tenant_id = ? AND group_id = ?`,
-		tenant, group)
+	secrets, err := queryIDs[store.SecretID](ctx, tx,
+		`SELECT DISTINCT secret_id FROM secret_group_shares WHERE tenant_id = ? AND group_id = ?`, tenant, group)
 	if err != nil {
 		return nil, err
 	}
-	var secrets []store.SecretID
-	for rows.Next() {
-		var id store.SecretID
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		secrets = append(secrets, id)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
+	users, err := remove(tx)
+	if err != nil {
 		return nil, err
 	}
-	rows.Close()
-
 	var rotate []store.SecretID
-	seen := map[store.SecretID]bool{}
 	for _, sid := range secrets {
-		if seen[sid] {
-			continue
-		}
-		seen[sid] = true
-		var n int
-		err := tx.QueryRowContext(ctx, `
+		revoked := false
+		for _, user := range users {
+			var n int
+			err := tx.QueryRowContext(ctx, `
 SELECT (SELECT COUNT(*) FROM secret_direct_shares
   WHERE tenant_id = ?1 AND secret_id = ?2 AND user_id = ?3)
 + (SELECT COUNT(*) FROM secrets
@@ -173,22 +186,28 @@ SELECT (SELECT COUNT(*) FROM secret_direct_shares
 + (SELECT COUNT(*) FROM secret_group_shares gs
   JOIN group_members gm ON gm.tenant_id = gs.tenant_id AND gm.group_id = gs.group_id
   WHERE gs.tenant_id = ?1 AND gs.secret_id = ?2 AND gm.user_id = ?3 AND gs.group_id <> ?4)`,
-			tenant, sid, user, group).Scan(&n)
-		if err != nil {
-			return nil, err
-		}
-		if n > 0 {
-			continue
-		}
-		if _, err := tx.ExecContext(ctx, `
+				tenant, sid, user, group).Scan(&n)
+			if err != nil {
+				return nil, err
+			}
+			if n > 0 {
+				continue
+			}
+			res, err := tx.ExecContext(ctx, `
 UPDATE key_envelopes SET revoked = 1
-WHERE tenant_id = ? AND secret_id = ? AND user_id = ? AND revoked = 0`, tenant, sid, user); err != nil {
-			return nil, err
+WHERE tenant_id = ? AND secret_id = ? AND user_id = ? AND revoked = 0`, tenant, sid, user)
+			if err != nil {
+				return nil, err
+			}
+			changed, err := res.RowsAffected()
+			if err != nil {
+				return nil, err
+			}
+			revoked = revoked || changed > 0
 		}
-		rotate = append(rotate, sid)
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM group_members WHERE tenant_id = ? AND group_id = ? AND user_id = ?`, tenant, group, user); err != nil {
-		return nil, err
+		if revoked {
+			rotate = append(rotate, sid)
+		}
 	}
 	if err := insertAuditTx(ctx, tx, audit); err != nil {
 		return nil, err
@@ -197,4 +216,21 @@ WHERE tenant_id = ? AND secret_id = ? AND user_id = ? AND revoked = 0`, tenant, 
 		return nil, err
 	}
 	return rotate, nil
+}
+
+func queryIDs[T ~string](ctx context.Context, tx *sql.Tx, query string, args ...any) ([]T, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []T
+	for rows.Next() {
+		var id T
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }

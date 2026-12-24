@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"slices"
 	"sort"
@@ -588,14 +589,34 @@ func (a *API) handleUpdateGroup(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	gid := store.GroupID(r.PathValue("id"))
-	if err := a.App.Vault.DeleteGroup(r.Context(), sess.TenantID, gid); err != nil {
+	shares, err := a.App.Vault.ListSecretGroupSharesByGroup(r.Context(), sess.TenantID, gid)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if !a.appendAuditStrict(w, r, a.groupAudit(r, sess, "admin.group.delete", gid, nil)) {
+	// Before the change: once it is saved, the rotation IDs must reach the client.
+	live, err := a.liveSecrets(r.Context(), sess.TenantID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	audit := a.groupAudit(r, sess, "admin.group.delete", gid, nil)
+	rotateIDs, err := a.App.Vault.DeleteGroup(r.Context(), sess.TenantID, gid, &audit)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	a.secretEditMu.Lock() // the visibility is saved together with the title
+	defer a.secretEditMu.Unlock()
+	for _, sh := range shares {
+		if !live[sh.SecretID] {
+			continue
+		}
+		if err := a.syncSecretVisibility(r.Context(), sess.TenantID, sh.SecretID, false); err != nil {
+			log.Printf("group %s deleted, visibility of secret %s not updated: %v", gid, sh.SecretID, err)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "deleted", "rotate_secret_ids": liveIDs(rotateIDs, live)})
 }
 
 func (a *API) handleAddMember(w http.ResponseWriter, r *http.Request) {
@@ -624,25 +645,30 @@ func (a *API) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	gid := store.GroupID(r.PathValue("id"))
 	uid := store.UserID(r.PathValue("userId"))
+	// Before the change: once it is saved, the rotation IDs must reach the client.
+	live, err := a.liveSecrets(r.Context(), sess.TenantID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	audit := a.mutationAudit(r, sess, "group.member_remove", "group", string(gid))
 	rotateIDs, err := a.App.Vault.RemoveGroupMemberWithRevoke(r.Context(), sess.TenantID, gid, uid, &audit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	live, err := a.liveSecrets(r.Context(), sess.TenantID)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	out := make([]string, 0, len(rotateIDs))
-	for _, id := range rotateIDs {
-		if !live[id] {
-			continue // in the trash: access is revoked, nothing to rotate now
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "rotate_secret_ids": liveIDs(rotateIDs, live)})
+}
+
+// liveIDs drops secrets in the trash: access is revoked, nothing to rotate now.
+func liveIDs(ids []store.SecretID, live map[store.SecretID]bool) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if live[id] {
+			out = append(out, string(id))
 		}
-		out = append(out, string(id))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "rotate_secret_ids": out})
+	return out
 }
 
 func (a *API) handleListPublicKeys(w http.ResponseWriter, r *http.Request) {
@@ -1187,13 +1213,10 @@ func (a *API) capabilityOn(r *http.Request, meta *store.SecretMeta, user store.U
 	if !a.callerHasEnvelope(r, tenant, secret, user) {
 		return best
 	}
-	explicit := best != ""
+	// An envelope without a share record allows reading only.
 	raise(store.CapRead)
 	if store.NormalizeVisibility(meta.Visibility) != store.VisibilityShared {
 		return best
-	}
-	if !explicit { // shared before share records existed
-		raise(store.CapWrite)
 	}
 	if !a.userActive(r.Context(), tenant, meta.CreatedBy) {
 		if store.CapAtLeast(best, store.CapWrite) {

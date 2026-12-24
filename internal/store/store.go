@@ -375,7 +375,10 @@ type VaultStore interface {
 
 	PutGroup(ctx context.Context, g Group) error
 	ListGroups(ctx context.Context, tenant TenantID) ([]Group, error)
-	DeleteGroup(ctx context.Context, tenant TenantID, id GroupID) error
+	// DeleteGroup removes the group with its memberships and shares and revokes the
+	// members' envelopes by the rules of RemoveGroupMemberWithRevoke, all atomically.
+	// Returned IDs need client-side DK rotation.
+	DeleteGroup(ctx context.Context, tenant TenantID, id GroupID, audit *AuditEvent) (rotateIDs []SecretID, err error)
 	AddGroupMember(ctx context.Context, m GroupMember) error
 	RemoveGroupMember(ctx context.Context, tenant TenantID, group GroupID, user UserID) error
 	ListGroupMembers(ctx context.Context, tenant TenantID, group GroupID) ([]UserID, error)
