@@ -353,7 +353,7 @@ Sidebar **Administration → Client-Integrationen** (nur Plattform-Administrator
 
 Wenn Recovery-Modus Escrow erlaubt (Wizard-Schritt Recovery bzw. später umschalten mit Bestätigung `REONBOARD`):
 
-1. In der Admin-UI **Escrow-Keypair + Shares** erzeugen (clientseitig) — nur solange noch kein Pubkey gesetzt ist
+1. **Escrow-Keypair + Shares** erzeugen (clientseitig), nur solange noch kein Pubkey gesetzt ist. Wurde Admin-Escrow im Wizard gewählt, fragt TeamVault nach der ersten Anmeldung danach. Bei einem späteren Wechsel zuerst unter **Escrow / Shamir** den Schlüssel erzeugen, sonst lehnt der Server den Wechsel ab.
 2. Server speichert **nur** den Public Key
 3. Private Shares offline verteilen (`k` von `n`); alternativ `tvcli escrow-split` / `escrow-combine`
 4. Der vollständige Escrow-Private-Key wird **nicht** im DOM belassen — nur Shares (Anzeige + Download)
@@ -364,6 +364,20 @@ Wenn Recovery-Modus Escrow erlaubt (Wizard-Schritt Recovery bzw. später umschal
 **Hinweis:** Mode-Wechsel (`user_kit` ↔ `admin_escrow`) ist **blockiert**, solange der Tenant Secrets hat (kein Key-Wipe mit Datenverlust). Escrow-Flag ohne Mode-Wechsel bleibt möglich.
 
 Der private Escrow-Key darf nie in Logs oder dauerhaft auf dem Server landen.
+
+#### Vergessenes Master-Passwort wiederherstellen (Admin-Escrow)
+
+Beteiligt sind die betroffene Person und **zwei verschiedene Admins** desselben Tenants. Den eigenen Antrag kann niemand bearbeiten. Hat ein Admin selbst das Master-Passwort vergessen, braucht es also zwei weitere Admins; richten Sie am besten von Anfang an drei ein.
+
+1. Die Person meldet sich an, öffnet im Entsperrbildschirm **Recovery-Optionen anzeigen**, wählt ein neues Master-Passwort und stellt den Antrag. TeamVault zeigt ihr einen Prüfcode.
+2. **Erster Admin:** **Recovery & Escrow → Anträge → Freigeben**. Den Prüfcode persönlich oder am Telefon erfragen und eingeben. Stimmt er nicht, nicht freigeben: Der Antrag könnte von jemandem stammen, der nur das Login-Passwort kennt.
+3. **Zweiter Admin:** **Mit Shares wiederherstellen**, ebenfalls Prüfcode erfragen und die nötige Anzahl Shares eingeben (Standard 3). Der Browser öffnet die Escrow-Hülle und versiegelt den Schlüssel für die Person. Der Server sieht ihn nicht.
+4. Die Person meldet sich erneut an und schließt mit dem neuen Master-Passwort ab.
+
+- Ein Antrag gilt 7 Tage. Jeder Schritt steht im Audit-Log. Mit eingerichtetem SMTP bekommt die Person eine E-Mail beim Antrag und wenn die Wiederherstellung bereit ist.
+- Antrag, Freigabe und Öffnen verlangen 2FA-Code oder Login-Passwort. API-Keys sind ausgeschlossen.
+- Der Ablauf verwendet die Shares aus der Web-App. Shares aus `tvcli escrow-split` haben ein anderes Format und funktionieren hier nicht.
+- **Alte Shares nach dem Ersetzen des Escrow-Keys aufbewahren:** Ein Konto ist erst mit dem neuen Schlüssel gesichert, wenn die Person ihr Master-Passwort ändert oder ihre Schlüssel erneuert.
 
 ### 3.11 Audit & API-Keys
 

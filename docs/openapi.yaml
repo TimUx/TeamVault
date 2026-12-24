@@ -252,6 +252,50 @@ paths:
           description: No leak check configured
         '502':
           description: List or online service unavailable
+  /api/vault/recovery:
+    get:
+      tags: [vault]
+      summary: Own admin recovery request (mode admin_escrow)
+      responses:
+        '200':
+          description: "status: none, requested, approved or ready; when ready also the sealed one-time key and transfer_b64"
+    post:
+      tags: [vault]
+      summary: Ask for admin recovery with a one-time key sealed under the new master password; replaces an open request
+      responses:
+        '200':
+          description: Request stored, valid for 7 days
+        '403':
+          description: "Proof of identity required (`code: reauth_required`)"
+        '409':
+          description: No escrow copy of the private key for this account
+    delete:
+      tags: [vault]
+      summary: Withdraw the own request
+      responses:
+        '200':
+          description: Withdrawn
+  /api/admin/recovery:
+    get:
+      tags: [admin]
+      summary: Open recovery requests of the tenant (no API keys)
+      responses:
+        '200':
+          description: "items: user, status, one-time public key, can_approve, can_open"
+  /api/admin/recovery/{id}/{action}:
+    post:
+      tags: [admin]
+      summary: Handle a request; approve by one admin, open and complete by another one, reject by any (no API keys). The body names the request by its public_key_b64
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: path, name: action, required: true, schema: { type: string, enum: [approve, open, complete, reject] } }
+      responses:
+        '200':
+          description: New status; for open the escrow envelope and the user's public key
+        '403':
+          description: Own request, same admin as the approval, or proof of identity required
+        '409':
+          description: Request was replaced or is in another step
   /api/vault/escrow-pubkey:
     get:
       tags: [vault]

@@ -8,6 +8,7 @@ function setupSession(ui) {
     syncAdminNavVisibility,
     navigateTo,
     addNotice,
+    afterUnlock,
     initAppSession,
   });
 
@@ -266,7 +267,9 @@ function setupSession(ui) {
     const offlineRecoveryAvailable = vault.offlinePicker && !vault.me;
     onlineRow.hidden = !offlineRecoveryAvailable;
     row.hidden = !recoveryAvailable;
-    section.hidden = !(offlineRecoveryAvailable || recoveryAvailable);
+    const escrowRecovery = !!vault.me && !vault.offlineMode && vault.me.recovery_mode === "admin_escrow";
+    n.querySelector("#escrowRecovery").hidden = !escrowRecovery;
+    section.hidden = !(offlineRecoveryAvailable || recoveryAvailable || escrowRecovery);
     const offlineOnlyRecovery = offlineRecoveryAvailable && !recoveryAvailable;
     if (offlineOnlyRecovery) details.open = true;
     if (hint) {
@@ -274,6 +277,8 @@ function setupSession(ui) {
         hint.textContent = "Recovery per Recovery-Kit starten oder zuerst online anmelden und dann durch den Recovery-Schritt gehen.";
       } else if (offlineRecoveryAvailable) {
         hint.textContent = "Für Recovery zuerst online anmelden, danach werden Sie zum Recovery-Schritt geführt.";
+      } else if (escrowRecovery) {
+        hint.textContent = "Wiederherstellung über Ihre Administration.";
       } else {
         hint.textContent = "Recovery mit Recovery-Kit starten.";
       }
@@ -392,11 +397,12 @@ function setupSession(ui) {
       paintSessionBar(n, { me });
       showAccountNotices(me);
       syncUnlockRecoveryUI();
+      ui.refreshOwnRecovery().catch((e) => showUnlockError(e.message));
       if (recoverUrlParam && !vault.offlineMode) {
         if ((vault.me.recovery_mode || "user_kit") === "user_kit") {
           openUnlockRecoveryUI();
         } else {
-          showUnlockError("Die Wiederherstellung per Recovery-Kit ist in Ihrer Organisation nicht aktiviert");
+          n.querySelector("#unlockRecoveryDetails").open = true;
         }
         history.replaceState(null, "", tvPath("/app"));
         recoverUrlParam = false;

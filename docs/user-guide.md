@@ -318,6 +318,8 @@ Wenn das aktuelle Master-Passwort nicht mehr bekannt ist (Modus `user_kit`):
 
 Falls Sie gerade **Offline entsperren** gewählt haben, nutzen Sie darunter **Online anmelden für Recovery**; nach erfolgreichem Login öffnet TeamVault den Recovery-Bereich automatisch. Ist der Vault bereits offline geöffnet, zuerst **Abmelden** und dann normal online anmelden.
 
+**Modus Admin-Escrow (kein Recovery-Kit):** Unter **Recovery-Optionen anzeigen** ein neues Master-Passwort wählen und **Wiederherstellung beantragen**. Nennen Sie den angezeigten Prüfcode zwei Personen aus der Administration, persönlich oder am Telefon. Haben beide zugestimmt, melden Sie sich erneut an und schließen mit dem neuen Master-Passwort ab. Der Antrag gilt 7 Tage. Merken Sie sich das neue Passwort gut, es ist für den Abschluss nötig.
+
 In der Desktop-App läuft Recovery ebenfalls über die Web-App: im Unlock-Schritt **Recovery im Web öffnen** und dort dem Recovery-Ablauf folgen.
 
 Der private Schlüssel wird dabei nur im Browser entschlüsselt und direkt mit dem neuen Master-Passwort neu versiegelt. Ohne Master-Passwort und ohne Recovery-Kit ist im Modus `user_kit` keine Wiederherstellung möglich.

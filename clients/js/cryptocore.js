@@ -100,6 +100,12 @@
     return concat(eph.publicKey, concat(nonce, ct));
   }
 
+  function openEscrowEnvelope(packed, secretKey) {
+    const sk = packed.length === 104 && nacl.box.open(packed.slice(56), packed.slice(32, 56), packed.slice(0, 32), secretKey);
+    if (!sk) throw new Error("escrow envelope open failed");
+    return sk;
+  }
+
   function randomKitSecret() {
     return nacl.randomBytes(32);
   }
@@ -200,6 +206,7 @@
     sealPrivateKey,
     sealWithRecoveryKit,
     sealForEscrow,
+    openEscrowEnvelope,
     randomKitSecret,
     generateDataKey,
     generateBoxKeyPair,

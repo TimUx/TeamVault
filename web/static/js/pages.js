@@ -119,7 +119,7 @@ function stepView(repaint) {
         <option value="admin_escrow">Admin-Escrow</option>
       </select>
       <label class="inline"><input id="escrow" type="checkbox" /> Escrow als Option erlauben</label>
-      ${hintBox("Escrow-Shares werden nicht im Wizard erzeugt — erst in der Admin-UI nach Login.")}
+      ${hintBox("Escrow-Shares werden nicht im Wizard erzeugt, sondern direkt nach der ersten Anmeldung.")}
       <div class="row">
         <button class="btn-ghost" type="button" data-b>Zurück</button>
         <button class="btn-accent" type="button" data-n>Weiter</button>
@@ -585,7 +585,7 @@ function renderOnboard(app) {
   }
 
   function renderPasswordStep() {
-    setStepper(1, false);
+    setStepper(1, account?.recovery_mode === "admin_escrow");
     panel.innerHTML = `
       <h1>Vault-Onboarding</h1>
       ${hintBox("Legen Sie Ihr persönliches Master-Passwort fest. Es wird nur im Browser verwendet, der Server sieht es nie. Anforderungen: " + MASTER_PASSWORD_POLICY + ".")}
@@ -637,7 +637,7 @@ function renderOnboard(app) {
       const escrowMode = me.recovery_mode === "admin_escrow";
       if (escrowMode) {
         const st = await api("/api/vault/status");
-        if (!st.has_escrow_pubkey) throw new Error("Admin muss zuerst Escrow-Public-Key setzen");
+        if (!st.has_escrow_pubkey) throw new Error("Ihre Administration muss zuerst den Escrow-Schlüssel erzeugen. Bitte wenden Sie sich an sie.");
         const ep = await api("/api/vault/escrow-pubkey");
         const sealed = TVCrypto.sealForEscrow(id.secretKey, TVCrypto.b64dec(ep.public_key_b64));
         body.escrow_envelope_b64 = TVCrypto.b64enc(sealed);
@@ -687,7 +687,7 @@ function renderOnboard(app) {
       <div class="onboard-success">
         <strong>Schlüssel wurden erfolgreich erzeugt.</strong>
         ${escrowMode
-          ? hintBox("Ihr privater Schlüssel liegt verschlüsselt auf dem Server. Wiederherstellung erfolgt über den Admin-Escrow.")
+          ? hintBox("Ihr privater Schlüssel liegt verschlüsselt auf dem Server. Haben Sie Ihr Master-Passwort vergessen, beantragen Sie im Entsperrbildschirm die Wiederherstellung. Zwei Personen aus der Administration müssen zustimmen.")
           : hintBox("Bevor Sie fortfahren, sichern Sie bitte Ihr Recovery-Kit.")}
       </div>
       ${kitSection}
@@ -712,11 +712,46 @@ function renderOnboard(app) {
     panel.querySelector("#goApp").onclick = () => tvGo("/app");
   }
 
+  /** Admin escrow chosen in the wizard: without its key nobody can set up a vault, not even the admin. */
+  async function renderEscrowStep() {
+    const pol = await api("/api/policy/client");
+    const k = pol.escrow_shamir_k || 3;
+    const nn = pol.escrow_shamir_n || 5;
+    stepper.replaceChildren(); // its steps start afterwards
+    panel.innerHTML = `
+      <h1>Escrow-Schlüssel erzeugen</h1>
+      ${hintBox(`Ihre Organisation nutzt Admin-Escrow. Vor dem ersten Vault wird dafür einmalig ein Schlüssel erzeugt und in ${Number(nn)} Shares aufgeteilt. ${Number(k)} davon sind nötig, um einem Benutzer nach einem vergessenen Master-Passwort zu helfen. Geben Sie die Shares verschiedenen Personen.`)}
+      <div class="ok" id="escrowOut" hidden></div>
+      <div id="escrowSavedWrap" hidden><label class="inline onboard-confirm"><input id="escrowSaved" type="checkbox" /> Ich habe alle Shares gesichert. Sie werden nicht noch einmal angezeigt.</label></div>
+      <div class="error" id="err" hidden role="alert"></div>
+      <div class="row onboard-actions">
+        <button class="btn-accent" type="button" id="escrowMake">Schlüssel und Shares erzeugen</button>
+        <button class="btn-accent" type="button" id="escrowNext" hidden disabled>Weiter zum Master-Passwort</button>
+      </div>`;
+    const make = panel.querySelector("#escrowMake");
+    const next = panel.querySelector("#escrowNext");
+    make.onclick = async () => {
+      const err = panel.querySelector("#err"); err.hidden = true;
+      make.disabled = true;
+      try {
+        await createEscrowKey(panel.querySelector("#escrowOut"), k, nn);
+        make.hidden = true;
+        next.hidden = false;
+        panel.querySelector("#escrowSavedWrap").hidden = false;
+      } catch (e) { make.disabled = false; err.hidden = false; err.textContent = e.message; }
+    };
+    panel.querySelector("#escrowSaved").onchange = (ev) => { next.disabled = !ev.target.checked; };
+    next.onclick = renderPasswordStep;
+  }
+
   // Bookmarks and older links open this page directly.
-  api("/api/me").then((me) => {
+  api("/api/me").then(async (me) => {
     account = me;
     const page = pendingSetupPage(me);
-    if (page && page !== "/onboard") tvGo(page);
+    if (page && page !== "/onboard") { tvGo(page); return; }
+    setStepper(1, me.recovery_mode === "admin_escrow");
+    const admin = (me.roles || []).some((r) => r === "tenant_admin" || r === "platform_admin");
+    if (page && admin && me.recovery_mode === "admin_escrow" && !(await api("/api/vault/status")).has_escrow_pubkey) await renderEscrowStep();
   }).catch(() => {});
 
   renderPasswordStep();

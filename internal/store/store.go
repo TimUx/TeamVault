@@ -48,6 +48,7 @@ type UserRecord struct {
 	EncryptedPrivateKey         []byte
 	EncryptedPrivateKeyRecovery []byte
 	EscrowEnvelope              []byte // SK sealed to tenant escrow pub (opaque)
+	RecoveryRequestJSON         string // open admin recovery: sealed one-time key, approval, sealed result
 	TotpSecretEnc               []byte // server-at-rest sealed TOTP secret (config-key later; Phase4: opaque blob)
 	TotpEnabled                 bool
 	OnboardedAt                 *time.Time

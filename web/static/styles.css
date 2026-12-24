@@ -243,6 +243,7 @@ label.inline {
 }
 label.inline input { width: auto; }
 .app-unlock-panel label[hidden], .lock-overlay label[hidden] { display: none; }
+.unlock-recovery-section [hidden] { display: none !important; }
 input, select, textarea {
   width: 100%;
   padding: 0.55rem 0.65rem;

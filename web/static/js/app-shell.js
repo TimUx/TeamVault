@@ -121,6 +121,27 @@ function appShellHTML() {
                 <label>Neues Master-Passwort wiederholen</label><input id="recoverMpw2" type="password" autocomplete="new-password" />
                 <div class="row"><button class="btn-accent" type="button" id="unlockRecover">Mit Recovery-Kit wiederherstellen</button></div>
               </div>
+              <div id="escrowRecovery" hidden>
+                <div id="escrowNone" hidden><p class="hint">Für Ihr Konto ist keine Wiederherstellung hinterlegt. Bitte wenden Sie sich an Ihre Administration.</p></div>
+                <div id="escrowAsk" hidden>
+                  <p class="hint">Master-Passwort vergessen? Wählen Sie ein neues und stellen Sie einen Antrag. Zwei Personen aus der Administration müssen zustimmen.</p>
+                  <label for="escrowMpw">Neues Master-Passwort (${MASTER_PASSWORD_POLICY})</label><input id="escrowMpw" type="password" data-strength autocomplete="new-password" />
+                  <label for="escrowMpw2">Neues Master-Passwort wiederholen</label><input id="escrowMpw2" type="password" autocomplete="new-password" />
+                  <div class="row"><button class="btn-accent" type="button" id="escrowAskGo">Wiederherstellung beantragen</button></div>
+                </div>
+                <div id="escrowWait" hidden>
+                  <p id="escrowWaitState"></p>
+                  <p class="hint">Nennen Sie der Administration diesen Prüfcode persönlich oder am Telefon, nicht per E-Mail:</p>
+                  <code id="escrowCode" class="fingerprint"></code>
+                  <div class="row"><button class="btn-ghost btn-sm" type="button" id="escrowReload">Stand aktualisieren</button></div>
+                </div>
+                <div id="escrowReady" hidden>
+                  <p>Ihre Wiederherstellung ist freigegeben.</p>
+                  <label for="escrowFinishMpw">Neues Master-Passwort, das Sie beim Antrag gewählt haben</label><input id="escrowFinishMpw" type="password" autocomplete="current-password" />
+                  <div class="row"><button class="btn-accent" type="button" id="escrowFinish">Wiederherstellung abschließen</button></div>
+                </div>
+                <div class="row unlock-secondary-row" id="escrowCancelRow" hidden><button class="btn-ghost btn-sm" type="button" id="escrowCancel">Antrag zurückziehen</button></div>
+              </div>
             </details>
           </div>
         </div>
@@ -918,6 +939,7 @@ function appShellHTML() {
                   <div class="panel-tabs" role="tablist" aria-label="Recovery und Escrow">
                     <button type="button" class="panel-tab active" role="tab" data-panel-tab="mode" aria-selected="true">Recovery-Modus</button>
                     <button type="button" class="panel-tab" role="tab" data-panel-tab="escrow" aria-selected="false">Escrow / Shamir</button>
+                    <button type="button" class="panel-tab" role="tab" data-panel-tab="requests" aria-selected="false">Anträge</button>
                   </div>
                   <div class="panel-tab-pane active" role="tabpanel" data-panel-pane="mode">
                     ${hintBox("2FA-Pflicht für diesen Tenant. Sie gilt sofort, auch für bereits angemeldete Benutzer: Wer noch kein 2FA hat, muss es beim nächsten Zugriff einrichten. Ist sie auf Plattform-Ebene aktiviert, ist diese Option hier gesperrt.", { id: "tenant_totp_hint" })}
@@ -932,7 +954,7 @@ function appShellHTML() {
                     <p class="hint" id="tenant_offline_hint"></p>
                     <div class="row"><button class="btn-accent" type="button" id="tenant_policy_save" disabled>Tenant-Policy speichern</button></div>
                     <hr />
-                    ${hintBox("Nach dem Wechsel müssen alle Benutzer ihren Vault neu einrichten. Bestätigung: <code>REONBOARD</code>")}
+                    ${hintBox("Für Admin-Escrow zuerst unter „Escrow / Shamir“ den Schlüssel erzeugen. Nach dem Wechsel müssen alle Benutzer ihren Vault neu einrichten. Bestätigung: <code>REONBOARD</code>")}
                     <label>Modus</label>
                     <select id="rec_mode">
                       <option value="user_kit">Recovery-Kit pro Benutzer</option>
@@ -951,6 +973,12 @@ function appShellHTML() {
                     <label>Bestehende Shares (eine Zeile je Share, mind. k)</label>
                     <textarea id="escrow_shares" rows="5" placeholder="share_1=…&#10;share_2=…"></textarea>
                     <div class="row"><button class="btn-danger" type="button" id="escrow_replace">Escrow ersetzen (k-aus-n)</button></div>
+                    <p class="hint">Bewahren Sie die alten Shares nach dem Ersetzen weiter auf. Konten bleiben mit dem alten Schlüssel gesichert, bis die Person ihr Master-Passwort ändert oder ihre Schlüssel erneuert.</p>
+                  </div>
+                  <div class="panel-tab-pane" role="tabpanel" data-panel-pane="requests" hidden>
+                    ${hintBox("Anträge von Benutzern, die im Modus Admin-Escrow ihr Master-Passwort vergessen haben. Ein Admin gibt frei, ein zweiter gibt die Escrow-Shares ein. Beide vergleichen vorher den Prüfcode mit der Person. Der Schlüssel wird nur im Browser geöffnet.")}
+                    <div class="ok" id="recoveryOk" role="status" hidden></div>
+                    <div id="recoveryList" class="list"></div>
                   </div>
                 </div>
                 <div class="admin-section" data-admin-section="apikeys">

@@ -27,6 +27,7 @@ function renderApp(app) {
   setupBatch(ui);
   setupUsers(ui);
   setupAdmin(ui);
+  setupRecovery(ui);
   ui.initAppSession().catch((e) => showConnectionProblem("TeamVault kann nicht geladen werden", e.message));
   ui.bindSecretAutoRefresh();
 }
