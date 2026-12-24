@@ -30,20 +30,18 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// restrictFile makes the database readable by its owner only. SQLite gives the
-// -wal and -shm files the mode of the database.
-func restrictFile(dsn string) error {
-	if dsn == "" || dsn == ":memory:" || strings.HasPrefix(dsn, "file:") || strings.Contains(dsn, "?") {
+// restrictFiles makes the database readable by its owner only. SQLite itself
+// names the file, so any spelling of the DSN is covered; in-memory databases
+// have none.
+func restrictFiles(db *sql.DB) error {
+	var path string
+	if err := db.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path); err != nil {
+		return err
+	}
+	if path == "" {
 		return nil
 	}
-	f, err := os.OpenFile(dsn, os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	for _, p := range []string{dsn, dsn + "-wal", dsn + "-shm"} {
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
 		if err := os.Chmod(p, 0o600); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -52,9 +50,6 @@ func restrictFile(dsn string) error {
 }
 
 func Open(dsn string) (*Store, error) {
-	if err := restrictFile(dsn); err != nil {
-		return nil, err
-	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -62,6 +57,10 @@ func Open(dsn string) (*Store, error) {
 	db.SetMaxOpenConns(4)
 	db.SetMaxIdleConns(4)
 	if _, err := db.Exec(`PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := restrictFiles(db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
