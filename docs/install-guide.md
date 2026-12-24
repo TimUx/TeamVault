@@ -37,8 +37,11 @@ Optional:
 |----------|-----------|---------|
 | `TEAMVAULT_DIR` | Installationsverzeichnis (überspringt die Abfrage) | Prompt, Vorschlag `~/teamvault` |
 | `TEAMVAULT_PORT` | Host-Port festsetzen (muss frei sein) | erster freier Port ab `8080` |
-| `TEAMVAULT_REF` | Branch/Tag für Raw-Dateien | `main` |
+| `TEAMVAULT_REF` | Branch/Tag für Raw-Dateien | neuester Release-Tag, sonst `main` |
 | `TEAMVAULT_BUILD=1` | Lokal bauen (braucht Quellcode / Clone) statt GHCR-Pull | aus |
+| `TEAMVAULT_VERIFY_SIGNATURE=1` | Zusätzlich die Signaturen von Dateien und Image prüfen (braucht `cosign`) | aus |
+
+Bei Releases nach 1.6.11 vergleicht der Installer Compose- und Env-Datei mit den Prüfsummen des Releases und ändert bei einer Abweichung nichts. Die Prüfsummen liegen ebenfalls bei GitHub. Gegen ein manipuliertes Release schützt deshalb erst die Signaturprüfung. Das Skript selbst prüft niemand: Wer ganz sicher gehen will, lädt es herunter und liest es vor dem Ausführen.
 
 Ohne Prompt (Automation):
 
@@ -76,7 +79,7 @@ curl -fsSL https://raw.githubusercontent.com/TimUx/TeamVault/main/scripts/instal
 irm https://raw.githubusercontent.com/TimUx/TeamVault/main/scripts/install-go.ps1 | iex
 ```
 
-Der Installer fragt nach dem **Installationspfad**, lädt `.env.example`, holt `bin/teamvault` vom **neuesten GitHub-Release** (oder baut einmalig aus einem Quell-Archiv — ohne Git-Clone) und wählt den **ersten freien Port ab 8080**. Go ≥ 1.23 nur nötig, wenn kein passendes Release-Binary existiert.
+Der Installer fragt nach dem **Installationspfad**, lädt `.env.example`, holt `bin/teamvault` vom **neuesten GitHub-Release** (oder baut einmalig aus einem Quell-Archiv — ohne Git-Clone), vergleicht es mit `SHA256SUMS` des Releases und wählt den **ersten freien Port ab 8080**. Go ≥ 1.23 nur nötig, wenn kein passendes Release-Binary existiert.
 
 Optional:
 

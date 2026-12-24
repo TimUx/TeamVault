@@ -29,6 +29,10 @@ cosign verify-blob teamvault-linux-amd64 \
 ```
 
 The same verification applies to `tvcli-*` binaries and `SHA256SUMS`.
+Releases after v1.6.11 also contain a signed `SHA256SUMS.docker` with the
+checksums of `docker-compose.yml` and `.env.example`, which the Docker installer
+downloads. With `TEAMVAULT_VERIFY_SIGNATURE=1` it checks these signatures and
+the one of the image.
 The SPDX file describes the source and build dependencies included in the
 release. GitHub's artifact-attestation UI can be used to verify the provenance
 attached to `SHA256SUMS`.

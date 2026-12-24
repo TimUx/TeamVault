@@ -1,8 +1,10 @@
 package server
 
 import (
+	"log"
 	"net/http"
 	"path/filepath"
+	"strings"
 
 	"github.com/teamvault/teamvault/internal/clients"
 )
@@ -10,7 +12,13 @@ import (
 func (a *API) seedClientDownloads() {
 	bundled := clients.ResolveBundledDir()
 	target := filepath.Join(a.App.DataDir, "downloads")
-	_ = clients.SeedDownloads(bundled, target)
+	if err := clients.SeedDownloads(bundled, target); err != nil {
+		log.Printf("client downloads: %v", err)
+	}
+	if names := downloadSums.Differing(bundled, target); len(names) > 0 {
+		log.Printf("client downloads: not the files shipped with this version: %s (own build? otherwise delete them in %s and restart)",
+			strings.Join(names, ", "), target)
+	}
 }
 
 func (a *API) handleClientDownloads(w http.ResponseWriter, r *http.Request) {

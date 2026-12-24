@@ -7,6 +7,7 @@
 #   $env:TEAMVAULT_REF = "main"   # default: latest release, else main
 #   $env:TEAMVAULT_PORT = "9090"   # optional pin; default = first free from 8080
 #   $env:TEAMVAULT_BUILD = "1"     # local build (clones full repo)
+#   $env:TEAMVAULT_VERIFY_SIGNATURE = "1"   # also check the release signatures (needs cosign)
 
 $ErrorActionPreference = "Stop"
 
@@ -24,6 +25,12 @@ $RepoRef = if ($env:TEAMVAULT_REF) { $env:TEAMVAULT_REF } else { Get-LatestRelea
 $Image = if ($RepoRef -match '^v(\d+\.\d+\.\d+)$') { "ghcr.io/timux/teamvault:$($Matches[1])" } else { "ghcr.io/timux/teamvault:latest" }
 $ForceBuild = $env:TEAMVAULT_BUILD -eq "1"
 $RawBase = if ($env:TEAMVAULT_RAW_BASE) { $env:TEAMVAULT_RAW_BASE } else { "https://raw.githubusercontent.com/TimUx/TeamVault/$RepoRef" }
+$VerifySignature = $env:TEAMVAULT_VERIFY_SIGNATURE -eq "1"
+$ReleaseUrl = "https://github.com/TimUx/TeamVault/releases/download/$RepoRef"
+$SignedBy = @(
+  "--certificate-identity", "https://github.com/TimUx/TeamVault/.github/workflows/release.yml@refs/tags/$RepoRef"
+  "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com"
+)
 $RepoUrl = if ($env:TEAMVAULT_REPO) { $env:TEAMVAULT_REPO } else { "https://github.com/TimUx/TeamVault.git" }
 $DefaultDir = Join-Path $env:USERPROFILE "teamvault"
 
@@ -121,7 +128,59 @@ function Fetch-Raw([string]$Rel, [string]$Out) {
   $url = "$RawBase/$Rel"
   Write-Host "    ← $Rel"
   Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile "$Out.tmp"
-  Move-Item -Force "$Out.tmp" $Out
+}
+
+# Releases after 1.6.11 publish checksums and signatures for these files.
+function Test-ReleaseHasChecksums {
+  return ($RepoRef -match '^v(\d+\.\d+\.\d+)$') -and ([version]$Matches[1] -gt [version]"1.6.11")
+}
+
+# Checks the downloaded *.tmp files, then puts them in place.
+function Accept-Downloads {
+  $files = @("docker-compose.yml", ".env.example")
+  $sums = "SHA256SUMS.docker"
+  try {
+    if ($env:TEAMVAULT_RAW_BASE -or -not (Test-ReleaseHasChecksums)) {
+      if ($VerifySignature) { throw "Für $RepoRef von $RawBase gibt es keine Signaturen. Nichts geändert." }
+      Write-Host "    Hinweis: Für $RepoRef von dieser Quelle gibt es keine Prüfsummen."
+    } else {
+      try {
+        Invoke-WebRequest -UseBasicParsing -Uri "$ReleaseUrl/$sums" -OutFile $sums
+        if ($VerifySignature) {
+          foreach ($ext in "sig", "pem") {
+            Invoke-WebRequest -UseBasicParsing -Uri "$ReleaseUrl/$sums.$ext" -OutFile "$sums.$ext"
+          }
+        }
+      } catch {
+        throw "Prüfsummen von $RepoRef nicht abrufbar. Wird das Release gerade erst gebaut? Nichts geändert."
+      }
+      if ($VerifySignature) {
+        & cosign verify-blob $sums --signature "$sums.sig" --certificate "$sums.pem" @SignedBy
+        if ($LASTEXITCODE -ne 0) { throw "Die Signatur der Prüfsummen ist ungültig. Nichts geändert." }
+      }
+      foreach ($f in $files) {
+        $want = ""
+        foreach ($line in Get-Content $sums) {
+          $parts = $line -split '\s+', 2
+          if ($parts.Count -eq 2 -and $parts[1] -eq $f) { $want = $parts[0] }
+        }
+        $got = (Get-FileHash -Path "$f.tmp" -Algorithm SHA256).Hash
+        if (-not $want -or $got -ne $want) { throw "Prüfsumme von $f stimmt nicht. Nichts geändert." }
+      }
+      Write-Host "    Prüfsummen stimmen."
+    }
+    foreach ($f in $files) { Move-Item -Force "$f.tmp" $f }
+  } finally {
+    Remove-Item -Force -ErrorAction SilentlyContinue "docker-compose.yml.tmp", ".env.example.tmp", $sums, "$sums.sig", "$sums.pem"
+  }
+}
+
+# Checks exactly the image that was pulled, not whatever the tag points to now.
+function Confirm-Image {
+  $ref = & docker image inspect --format '{{index .RepoDigests 0}}' $Image
+  & cosign verify $ref @SignedBy | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Die Signatur des Images ist ungültig. Der Container wurde nicht gestartet." }
+  Write-Host "==> Signatur des Images stimmt."
 }
 
 function Ensure-SourceForBuild {
@@ -156,6 +215,10 @@ Anderes TEAMVAULT_DIR wählen oder Repo klonen und dort TEAMVAULT_BUILD=1 setzen
 
 Need-Cmd docker
 docker compose version | Out-Null
+if ($VerifySignature) {
+  Need-Cmd cosign
+  if ($ForceBuild) { throw "TEAMVAULT_VERIFY_SIGNATURE=1 passt nicht zu TEAMVAULT_BUILD=1 (eigenes Image)." }
+}
 
 Write-Host "==> TeamVault Docker-Installation"
 $Dest = Prompt-InstallDir $DefaultDir
@@ -173,6 +236,7 @@ if ($ForceBuild) {
   Write-Host "==> Lade Docker-Dateien ($RawBase) …"
   Fetch-Raw "docker-compose.yml" "docker-compose.yml"
   Fetch-Raw ".env.example" ".env.example"
+  Accept-Downloads
 }
 
 $Port = Resolve-Port
@@ -233,6 +297,7 @@ if ($ForceBuild) {
   if ($LASTEXITCODE -ne 0) {
     throw "GHCR-Pull fehlgeschlagen. docker login ghcr.io prüfen oder TEAMVAULT_BUILD=1 für lokalen Build."
   }
+  if ($VerifySignature) { Confirm-Image }
   & docker compose @composeArgs up -d
   if ($LASTEXITCODE -ne 0) { throw "docker compose up fehlgeschlagen" }
 }

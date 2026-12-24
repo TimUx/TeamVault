@@ -446,7 +446,7 @@ Unlock-Key nie ins Image legen.
 
 ### 4.1 Client-Downloads (CLI & Desktop)
 
-**Docker-Image:** `tvcli` (vier Plattformen) und in Release-Images auch die Desktop-App sind unter `/opt/teamvault/bundled-downloads/` enthalten. Beim Serverstart werden fehlende oder ältere Dateien nach **`<data-dir>/downloads/`** kopiert und unter **`/downloads/`** ausgeliefert.
+**Docker-Image:** `tvcli` (vier Plattformen) und in Release-Images auch die Desktop-App sind unter `/opt/teamvault/bundled-downloads/` enthalten. Beim Serverstart werden fehlende oder ältere Dateien nach **`<data-dir>/downloads/`** kopiert und unter **`/downloads/`** ausgeliefert. `/downloads/SHA256SUMS` nennt die Prüfsummen der gerade ausgelieferten Dateien. Weicht eine Datei von der im Image ab, steht das beim Start im Log. Haben Sie dort keinen eigenen Build abgelegt, löschen Sie die Datei und starten den Server neu.
 
 **Web-App:** Nutzer finden Downloads unter **Konto & Sicherheit → Clients**; die Hilfe unter **`/help/cli`** und **`/help/desktop`** zeigt dieselben Buttons und Installations-Einzeiler.
 

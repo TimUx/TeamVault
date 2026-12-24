@@ -247,6 +247,23 @@ build_binary_in_dir() {
   )
 }
 
+# Ends the installation when the file is not the one listed in the release.
+check_release_binary() {
+  local ref="$1" asset="$2" file="$3" want got
+  want="$(curl -fsSL "$(release_download_url "$ref" SHA256SUMS)" | awk -v name="$asset" '$2 == name { print $1 }')" || want=""
+  if command -v sha256sum >/dev/null 2>&1; then
+    got="$(sha256sum "$file" | awk '{ print $1 }')"
+  else
+    got="$(shasum -a 256 "$file" | awk '{ print $1 }')"
+  fi
+  if [[ -z "$want" || "$got" != "$want" ]]; then
+    rm -f "$file"
+    echo "Prüfsumme von ${asset} stimmt nicht oder fehlt (SHA256SUMS von ${ref}). Nichts installiert." >&2
+    exit 1
+  fi
+  echo "    Prüfsumme stimmt."
+}
+
 download_release_binary() {
   local ref="$1" dest="$2"
   local asset url
@@ -255,6 +272,7 @@ download_release_binary() {
   echo "==> Lade Release-Binary (${ref}) …"
   echo "    ← ${asset}"
   if curl -fsSL "$url" -o "${dest}.tmp"; then
+    check_release_binary "$ref" "$asset" "${dest}.tmp"
     mv "${dest}.tmp" "$dest"
     chmod +x "$dest"
     return 0

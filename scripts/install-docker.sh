@@ -8,7 +8,8 @@
 #   TEAMVAULT_REF   branch/tag for raw file fetch (default: latest release, else main)
 #   TEAMVAULT_PORT  host port (default: first free from 8080)
 #   TEAMVAULT_BUILD=1  local image build (clones full repo — needs source + Dockerfile)
-#   TEAMVAULT_RAW_BASE  override raw URL prefix (advanced)
+#   TEAMVAULT_RAW_BASE  override raw URL prefix (advanced; no checksums)
+#   TEAMVAULT_VERIFY_SIGNATURE=1  also check the release signatures (needs cosign)
 
 set -euo pipefail
 
@@ -33,6 +34,10 @@ REPO_REF="${REPO_REF:-main}"
 IMAGE="$(image_for_ref "$REPO_REF")"
 FORCE_BUILD="${TEAMVAULT_BUILD:-0}"
 RAW_BASE="${TEAMVAULT_RAW_BASE:-https://raw.githubusercontent.com/TimUx/TeamVault/${REPO_REF}}"
+VERIFY_SIGNATURE="${TEAMVAULT_VERIFY_SIGNATURE:-0}"
+RELEASE_URL="https://github.com/TimUx/TeamVault/releases/download/${REPO_REF}"
+SIGNER="https://github.com/TimUx/TeamVault/.github/workflows/release.yml@refs/tags/${REPO_REF}"
+ISSUER="https://token.actions.githubusercontent.com"
 REPO_URL="${TEAMVAULT_REPO:-https://github.com/TimUx/TeamVault.git}"
 DEFAULT_DIR="${HOME}/teamvault"
 
@@ -151,7 +156,69 @@ fetch_raw() {
   local url="${RAW_BASE}/${rel}"
   echo "    ← ${rel}"
   curl -fsSL "$url" -o "${out}.tmp"
-  mv "${out}.tmp" "$out"
+}
+
+# Releases after 1.6.11 publish checksums and signatures for these files.
+release_has_checksums() {
+  [[ "$REPO_REF" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || return 1
+  local a="${BASH_REMATCH[1]}" b="${BASH_REMATCH[2]}" c="${BASH_REMATCH[3]}"
+  ((a > 1 || (a == 1 && (b > 6 || (b == 6 && c > 11)))))
+}
+
+abort_download() {
+  rm -f docker-compose.yml.tmp .env.example.tmp SHA256SUMS.docker SHA256SUMS.docker.sig SHA256SUMS.docker.pem
+  echo "$1 Nichts geändert." >&2
+  exit 1
+}
+
+# Checks the downloaded *.tmp files, then puts them in place.
+accept_downloads() {
+  local f want got
+  if [[ -n "${TEAMVAULT_RAW_BASE:-}" ]] || ! release_has_checksums; then
+    [[ "$VERIFY_SIGNATURE" != "1" ]] ||
+      abort_download "Für ${REPO_REF} von ${RAW_BASE} gibt es keine Signaturen."
+    echo "    Hinweis: Für ${REPO_REF} von dieser Quelle gibt es keine Prüfsummen."
+  else
+    curl -fsSL "${RELEASE_URL}/SHA256SUMS.docker" -o SHA256SUMS.docker ||
+      abort_download "Prüfsummen von ${REPO_REF} nicht abrufbar. Wird das Release gerade erst gebaut?"
+    if [[ "$VERIFY_SIGNATURE" == "1" ]]; then
+      for f in sig pem; do
+        curl -fsSL "${RELEASE_URL}/SHA256SUMS.docker.${f}" -o "SHA256SUMS.docker.${f}" ||
+          abort_download "Signatur von ${REPO_REF} nicht abrufbar."
+      done
+      cosign verify-blob SHA256SUMS.docker --signature SHA256SUMS.docker.sig --certificate SHA256SUMS.docker.pem \
+        --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" ||
+        abort_download "Die Signatur der Prüfsummen ist ungültig."
+    fi
+    for f in docker-compose.yml .env.example; do
+      want="$(awk -v name="$f" '$2 == name { print $1; exit }' SHA256SUMS.docker)"
+      got="$(sha256_of "${f}.tmp")"
+      [[ -n "$want" && "$got" == "$want" ]] || abort_download "Prüfsumme von ${f} stimmt nicht."
+    done
+    rm -f SHA256SUMS.docker SHA256SUMS.docker.sig SHA256SUMS.docker.pem
+    echo "    Prüfsummen stimmen."
+  fi
+  mv docker-compose.yml.tmp docker-compose.yml
+  mv .env.example.tmp .env.example
+}
+
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{ print $1 }'
+  else
+    shasum -a 256 "$1" | awk '{ print $1 }'
+  fi
+}
+
+# Checks exactly the image that was pulled, not whatever the tag points to now.
+verify_image() {
+  local ref
+  ref="$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
+  cosign verify "$ref" --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" >/dev/null || {
+    echo "Die Signatur des Images ist ungültig. Der Container wurde nicht gestartet." >&2
+    exit 1
+  }
+  echo "==> Signatur des Images stimmt."
 }
 
 # Keyfile must be readable by container user (distroless nonroot = UID 65532).
@@ -211,6 +278,13 @@ ensure_source_for_build() {
 
 need curl
 need docker
+if [[ "$VERIFY_SIGNATURE" == "1" ]]; then
+  need cosign
+  if [[ "$FORCE_BUILD" == "1" ]]; then
+    echo "TEAMVAULT_VERIFY_SIGNATURE=1 passt nicht zu TEAMVAULT_BUILD=1 (eigenes Image)." >&2
+    exit 1
+  fi
+fi
 if ! docker compose version >/dev/null 2>&1; then
   echo "Fehlt: Docker Compose v2 (docker compose)." >&2
   exit 1
@@ -230,6 +304,7 @@ else
   echo "==> Lade Docker-Dateien (${RAW_BASE}) …"
   fetch_raw "docker-compose.yml" "docker-compose.yml"
   fetch_raw ".env.example" ".env.example"
+  accept_downloads
 fi
 
 PORT="$(resolve_port)"
@@ -284,6 +359,7 @@ else
     echo "  • Oder lokal bauen: TEAMVAULT_BUILD=1 (klont dann den Quellcode)" >&2
     exit 1
   fi
+  [[ "$VERIFY_SIGNATURE" != "1" ]] || verify_image
   "${COMPOSE[@]}" up -d
 fi
 

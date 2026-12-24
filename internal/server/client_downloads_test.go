@@ -42,6 +42,12 @@ func TestClientDownloadsAPI(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
+	sums := httptest.NewRecorder()
+	api.handleDownloads(sums, httptest.NewRequest(http.MethodGet, "/downloads/SHA256SUMS", nil))
+	const hashX = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+	if want := hashX + "  tvcli-linux-amd64\n" + hashX + "  teamvault-desktop-linux-amd64.AppImage\n"; sums.Body.String() != want {
+		t.Fatalf("checksums %q", sums.Body.String())
+	}
 	var body struct {
 		CLI []struct {
 			Name string `json:"name"`
