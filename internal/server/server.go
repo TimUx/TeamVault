@@ -32,22 +32,23 @@ import (
 )
 
 type API struct {
-	App           *bootstrap.Result
-	Sessions      *session.Store
-	Passkeys      *passkey.Manager
-	loginRL       *rateLimiter
-	pendingLogins *pendingLoginStore
-	configMu      sync.RWMutex
-	escrowMu      sync.Mutex
-	escrowReplace map[store.TenantID]escrowReplacePending
-	totpMu        sync.Mutex
-	totpCounters  map[store.UserID]int64
-	totpSetups    map[string]totpSetup // tenant/user -> not yet confirmed secret
-	ldapCreateMu  sync.Mutex
-	sso           *ssoStore
-	ssoLinkMu     sync.Mutex // makes "is it free, then link or create" one step
-	leaks         *breach.List
-	secretEditMu  sync.Mutex // makes "compare revision, then write" one step
+	App            *bootstrap.Result
+	Sessions       *session.Store
+	Passkeys       *passkey.Manager
+	loginRL        *rateLimiter
+	pendingLogins  *pendingLoginStore
+	configMu       sync.RWMutex
+	escrowMu       sync.Mutex
+	escrowReplace  map[store.TenantID]escrowReplacePending
+	totpMu         sync.Mutex
+	totpCounters   map[store.UserID]int64
+	totpSetups     map[string]totpSetup // tenant/user -> not yet confirmed secret
+	ldapCreateMu   sync.Mutex
+	sso            *ssoStore
+	ssoLinkMu      sync.Mutex // makes "is it free, then link or create" one step
+	leaks          *breach.List
+	secretEditMu   sync.Mutex // makes "compare revision, then write" one step
+	tenantStatusMu sync.Mutex // "own tenant is active, then change another" is one step
 
 	backupMu     sync.Mutex // one automatic backup at a time
 	backupErr    string     // reason if the last automatic backup failed

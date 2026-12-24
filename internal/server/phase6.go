@@ -42,6 +42,7 @@ func (a *API) registerPhase6(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/tenants", a.requireAuth(a.requirePlatformAdmin(a.handleListTenants)))
 	mux.HandleFunc("POST /api/admin/tenants", a.requireAuth(a.requirePlatformAdmin(a.handleCreateTenant)))
 	mux.HandleFunc("POST /api/admin/tenants/{id}/disable", a.requireAuth(a.requirePlatformAdmin(a.handleDisableTenant)))
+	mux.HandleFunc("POST /api/admin/tenants/{id}/enable", a.requireAuth(a.requirePlatformAdmin(a.handleEnableTenant)))
 	mux.HandleFunc("GET /api/admin/audit", a.requireAuth(a.requireAdminOrAuditor(a.handleListAudit)))
 	mux.HandleFunc("GET /api/admin/api-keys", a.requireAuth(a.requirePlatformAdmin(a.handleListAPIKeys)))
 	mux.HandleFunc("POST /api/admin/api-keys", a.requireAuth(a.requirePlatformAdmin(a.handleCreateAPIKey)))
@@ -505,6 +506,7 @@ func (a *API) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) handleListTenants(w http.ResponseWriter, r *http.Request) {
+	sess, _ := a.sessionFrom(r)
 	list, err := a.App.Vault.ListTenants(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
@@ -516,10 +518,11 @@ func (a *API) handleListTenants(w http.ResponseWriter, r *http.Request) {
 		Slug         string `json:"slug"`
 		Status       string `json:"status"`
 		RecoveryMode string `json:"recovery_mode"`
+		Current      bool   `json:"current"` // the caller's own tenant, cannot be disabled
 	}
 	out := make([]row, 0, len(list))
 	for _, t := range list {
-		out = append(out, row{ID: string(t.ID), Name: t.Name, Slug: t.Slug, Status: t.Status, RecoveryMode: t.RecoveryMode})
+		out = append(out, row{ID: string(t.ID), Name: t.Name, Slug: t.Slug, Status: t.Status, RecoveryMode: t.RecoveryMode, Current: t.ID == sess.TenantID})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -556,26 +559,53 @@ func (a *API) handleCreateTenant(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) handleDisableTenant(w http.ResponseWriter, r *http.Request) {
+	a.setTenantStatus(w, r, "disabled", "admin.tenant.disable")
+}
+
+func (a *API) handleEnableTenant(w http.ResponseWriter, r *http.Request) {
+	a.setTenantStatus(w, r, "active", "admin.tenant.enable")
+}
+
+// setTenantStatus never touches the caller's own tenant. Since that one must be
+// active, at least one tenant with a platform admin always stays usable.
+func (a *API) setTenantStatus(w http.ResponseWriter, r *http.Request, status, action string) {
 	sess, _ := a.sessionFrom(r)
 	id := store.TenantID(r.PathValue("id"))
+	// Two admins must not be able to disable each other's tenant at the same time.
+	a.tenantStatusMu.Lock()
+	defer a.tenantStatusMu.Unlock()
+	own, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	if err != nil || own.Status == "disabled" {
+		writeErr(w, http.StatusForbidden, "tenant disabled")
+		return
+	}
 	t, err := a.App.Vault.GetTenant(r.Context(), id)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "tenant not found")
 		return
 	}
-	t.Status = "disabled"
+	if status == "disabled" && t.ID == own.ID {
+		writeErr(w, http.StatusConflict, "cannot disable your own tenant")
+		return
+	}
+	wasDisabled := t.Status == "disabled"
+	t.Status = status
 	if err := a.App.Vault.PutTenant(r.Context(), *t); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	a.Sessions.DeleteByTenant(id)
+	// Also when enabling: a login that was under way while the tenant got disabled
+	// may have left a session, which must not come back to life.
+	if status == "disabled" || wasDisabled {
+		a.Sessions.DeleteByTenant(id)
+	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{
 		TenantID: sess.TenantID, ActorID: string(sess.UserID),
-		Action: "admin.tenant.disable", ResourceType: "tenant", ResourceID: string(id),
+		Action: action, ResourceType: "tenant", ResourceID: string(id),
 	}) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "disabled"})
+	writeJSON(w, http.StatusOK, map[string]string{"status": status})
 }
 
 func (a *API) handleGetTenantSettings(w http.ResponseWriter, r *http.Request) {
