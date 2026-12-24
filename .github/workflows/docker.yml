@@ -1,4 +1,5 @@
-# Build and publish TeamVault container images to GitHub Container Registry.
+# Build TeamVault container images and publish the state of main as :main.
+# :latest and the version tags come from release.yml only.
 name: Docker
 
 on:
@@ -86,7 +87,6 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
             type=ref,event=branch
             type=sha,prefix=sha-,format=short
             type=semver,pattern={{version}}

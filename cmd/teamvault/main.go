@@ -18,6 +18,7 @@ func main() {
 	addr := flag.String("addr", envOr("TEAMVAULT_ADDR", ":8080"), "listen address")
 	dataDir := flag.String("data", envOr("TEAMVAULT_DATA_DIR", "./data"), "data directory")
 	showVersion := flag.Bool("version", false, "print version and exit")
+	checkHealth := flag.Bool("healthcheck", false, "ask the running server whether it is healthy and exit")
 	flag.Parse()
 
 	if *showVersion {
@@ -27,6 +28,13 @@ func main() {
 	}
 
 	log.SetFlags(0)
+	if *checkHealth {
+		if err := healthcheck(*addr); err != nil {
+			log.Fatalf("unhealthy: %v", err)
+		}
+		return
+	}
+	restrictUmask()
 	app, err := bootstrap.Run(bootstrap.Options{DataDir: *dataDir})
 	if err != nil {
 		log.Fatalf("bootstrap failed: %v", err)

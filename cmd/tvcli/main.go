@@ -16,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -51,6 +52,9 @@ func main() {
 	if args[0] == "version" || args[0] == "-version" || args[0] == "--version" {
 		fmt.Printf("tvcli %s (%s) %s/%s\n", version, commit, runtime.GOOS, runtime.GOARCH)
 		return
+	}
+	if plainHTTP(*base) {
+		fmt.Fprintln(os.Stderr, "WARNUNG: Verbindung ohne HTTPS. Login-Passwort und Sitzung sind im Netzwerk mitlesbar.")
 	}
 	c, err := newClient(*base, *apiKey)
 	if err != nil {
@@ -299,6 +303,16 @@ func absoluteURL(base, ref string) string {
 		return ref
 	}
 	return strings.TrimRight(base, "/") + "/" + strings.TrimLeft(ref, "/")
+}
+
+// plainHTTP reports whether base sends data unencrypted over a network.
+func plainHTTP(base string) bool {
+	u, err := url.Parse(strings.TrimSpace(base))
+	if err != nil || !strings.EqualFold(u.Scheme, "http") {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return !strings.EqualFold(u.Hostname(), "localhost") && (ip == nil || !ip.IsLoopback())
 }
 
 func newClient(base, apiKey string) (*client, error) {
