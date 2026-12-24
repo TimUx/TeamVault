@@ -342,6 +342,61 @@ function setupSharing(ui) {
     return normalizeShareCap(n.querySelector(id)?.value || "write");
   }
 
+  // Recipients picked but not shared with yet, per panel: "user:<id>" → {kind, id, name}.
+  const picked = { detail: new Map(), modal: new Map() };
+  let pickedFor = ""; // the secret they were picked for
+
+  function pickRecipient(panel, p, on = !picked[panel].has(`${p.kind}:${p.id}`)) {
+    if (on) picked[panel].set(`${p.kind}:${p.id}`, p);
+    else picked[panel].delete(`${p.kind}:${p.id}`);
+    paintPicked(panel);
+  }
+
+  /** Marks the picked recipients and says on the button what a click will do. */
+  function paintPicked(panel) {
+    const { availEl, shareBtn, clearBtn } = accessPanelTargets(panel);
+    availEl.querySelectorAll(".access-chip[data-kind]").forEach((chip) => {
+      chip.setAttribute("aria-pressed", String(picked[panel].has(`${chip.dataset.kind}:${chip.dataset.id}`)));
+    });
+    const list = [...picked[panel].values()];
+    shareBtn.disabled = !list.length;
+    clearBtn.hidden = !list.length;
+    shareBtn.textContent = list.length
+      ? `Mit ${recipientsText(list)} teilen (${capLabel(selectedShareCapability(panel))})`
+      : "Erst Empfänger auswählen";
+  }
+
+  async function shareWithPicked(panel) {
+    const { errEl } = accessPanelTargets(panel);
+    const secretId = ui.currentSecret?.id;
+    if (ui.accessDnDBusy || !secretId || pickedFor !== secretId) return;
+    const list = [...picked[panel].values()];
+    const cap = selectedShareCapability(panel);
+    const failed = [];
+    let shared = 0;
+    ui.accessDnDBusy = true;
+    try {
+      for (const p of list) {
+        if (ui.currentSecret?.id !== secretId) return; // closed meanwhile
+        try {
+          const done = p.kind === "user" ? await sendUserShare(p.id, cap) : await sendGroupShare(p.id, cap);
+          if (done) shared++;
+          picked[panel].delete(`${p.kind}:${p.id}`);
+        } catch (e) {
+          failed.push(`${p.name}: ${e.message}`);
+        }
+      }
+    } finally {
+      ui.accessDnDBusy = false;
+      if (shared && ui.currentSecret?.id === secretId) await afterShareMutation();
+      else paintPicked(panel);
+    }
+    if (failed.length) {
+      errEl.hidden = false;
+      errEl.textContent = "Nicht geteilt mit " + failed.join("; ");
+    }
+  }
+
   function accessPanelTargets(kind) {
     if (kind === "modal") {
       return {
@@ -349,6 +404,8 @@ function setupSharing(ui) {
         availEl: n.querySelector("#smAccessAvailable"),
         curEl: n.querySelector("#smAccessCurrent"),
         errEl: n.querySelector("#smAccessErr"),
+        shareBtn: n.querySelector("#smShareGo"),
+        clearBtn: n.querySelector("#smShareClear"),
         getFilter: () => accessFilterModal,
       };
     }
@@ -357,6 +414,8 @@ function setupSharing(ui) {
       availEl: n.querySelector("#accessAvailable"),
       curEl: n.querySelector("#accessCurrent"),
       errEl: n.querySelector("#derr"),
+      shareBtn: n.querySelector("#dShareGo"),
+      clearBtn: n.querySelector("#dShareClear"),
       getFilter: () => accessFilterDetail,
     };
   }
@@ -391,12 +450,12 @@ function setupSharing(ui) {
     return `<select class="access-cap-inline" ${attrs || ""} aria-label="Rechte">${opts}</select>`;
   }
 
-  /** Offers "Nur lesen" for new shares only if the company policy allows it. */
+  /** Offers "Nur lesen" for new shares only if the company policy allows it, then as the default. */
   function syncReadOnlyOption() {
     const allowed = !!vault.policy?.read_only_shares_allowed;
     n.querySelectorAll("#dShareCap, #smShareCap, #screateCap, #sBatchShareCap").forEach((sel) => {
       const opt = sel.querySelector('option[value="read"]');
-      if (allowed && !opt) sel.prepend(new Option("Nur lesen", "read"));
+      if (allowed && !opt) sel.prepend(new Option("Nur lesen", "read", true, true));
       else if (!allowed && opt) opt.remove();
     });
   }
@@ -415,6 +474,18 @@ function setupSharing(ui) {
     const access = await api("/api/secrets/" + ui.currentSecret.id + "/access");
     vault.secretAccess = access;
     syncCacheShareMeta(ui.currentSecret.id, access);
+    if (pickedFor !== ui.currentSecret.id) {
+      pickedFor = ui.currentSecret.id;
+      picked.detail.clear();
+      picked.modal.clear();
+    }
+    const available = new Set([
+      ...(access.available_users || []).map((u) => "user:" + u.id),
+      ...(access.available_groups || []).map((g) => "group:" + g.id),
+    ]);
+    for (const map of Object.values(picked)) {
+      for (const key of map.keys()) if (!available.has(key)) map.delete(key);
+    }
 
     for (const t of targets) {
       const { availEl, curEl, errEl, getFilter } = t;
@@ -424,11 +495,11 @@ function setupSharing(ui) {
       const match = (s) => !q || String(s || "").toLowerCase().includes(q);
 
       const availParts = [];
-      (access.available_users || []).filter((u) => match(u.username)).forEach((u) => {
-        availParts.push(`<div class="access-chip" data-kind="user" data-id="${ui.escHtml(u.id)}"><span>${ui.escHtml(u.username)} <span class="chip-meta">Benutzer</span></span></div>`);
+      (access.available_users || []).filter((u) => match(u.username) || picked[t.kind].has("user:" + u.id)).forEach((u) => {
+        availParts.push(`<div class="access-chip" role="button" tabindex="0" data-kind="user" data-id="${ui.escHtml(u.id)}" data-name="${ui.escHtml(u.username)}"><span>${ui.escHtml(u.username)} <span class="chip-meta">Benutzer</span></span></div>`);
       });
-      (access.available_groups || []).filter((g) => match(g.name)).forEach((g) => {
-        availParts.push(`<div class="access-chip" data-kind="group" data-id="${ui.escHtml(g.id)}"><span>${ui.escHtml(g.name)} <span class="chip-meta">Gruppe</span></span></div>`);
+      (access.available_groups || []).filter((g) => match(g.name) || picked[t.kind].has("group:" + g.id)).forEach((g) => {
+        availParts.push(`<div class="access-chip" role="button" tabindex="0" data-kind="group" data-id="${ui.escHtml(g.id)}" data-name="${ui.escHtml(g.name)}"><span>${ui.escHtml(g.name)} <span class="chip-meta">Gruppe</span></span></div>`);
       });
       availEl.innerHTML = availParts.join("") || `<p class="hint group-drop-hint">Keine weiteren Ziele</p>`;
 
@@ -449,17 +520,21 @@ function setupSharing(ui) {
       const canShare = capAtLeast(myCap, "share");
       const canAdmin = capAtLeast(myCap, "admin");
       availEl.querySelectorAll(".access-chip[data-kind]").forEach((el) => {
-        wireAccessChip(el, el.dataset.kind, el.dataset.id, el.textContent.trim());
-        el.addEventListener("click", async () => {
+        wireAccessChip(el, el.dataset.kind, el.dataset.id, el.dataset.name);
+        const toggle = () => {
           if (ui.accessDnDBusy || !canShare) return;
-          try {
-            if (el.dataset.kind === "user") await shareSecretWithUser(el.dataset.id, selectedShareCapability(t.kind));
-            else if (el.dataset.kind === "group") await shareSecretWithGroup(el.dataset.id, selectedShareCapability(t.kind));
-          } catch (e) {
-            if (errEl) { errEl.hidden = false; errEl.textContent = e.message; }
-          }
+          pickRecipient(t.kind, { kind: el.dataset.kind, id: el.dataset.id, name: el.dataset.name });
+        };
+        el.addEventListener("click", toggle);
+        el.addEventListener("keydown", (ev) => {
+          if (ev.key !== "Enter" && ev.key !== " ") return;
+          ev.preventDefault();
+          toggle();
         });
-        if (!canShare) el.classList.add("access-chip-disabled");
+        if (!canShare) {
+          el.classList.add("access-chip-disabled");
+          el.setAttribute("aria-disabled", "true");
+        }
       });
       curEl.querySelectorAll(".access-chip[data-kind]").forEach((el) => {
         wireAccessChip(el, el.dataset.kind, el.dataset.id, el.textContent.trim());
@@ -537,8 +612,7 @@ function setupSharing(ui) {
       };
       wireZone(curEl, async (p) => {
         if (!canShare) throw new Error("Keine Teilen-Berechtigung");
-        if (p.kind === "user") await shareSecretWithUser(p.id, selectedShareCapability(t.kind));
-        else if (p.kind === "group") await shareSecretWithGroup(p.id, selectedShareCapability(t.kind));
+        if (available.has(`${p.kind}:${p.id}`)) pickRecipient(t.kind, { kind: p.kind, id: p.id, name: p.label }, true);
       });
       wireZone(availEl, async (p) => {
         if (!canAdmin) throw new Error("Keine Verwalten-Berechtigung zum Entfernen");
@@ -556,7 +630,11 @@ function setupSharing(ui) {
           const ok = Array.from(capPick.options).find((o) => !o.disabled);
           if (ok) capPick.value = ok.value;
         }
+        capPick.onchange = () => paintPicked(t.kind);
       }
+      t.shareBtn.onclick = () => shareWithPicked(t.kind).catch((e) => { errEl.hidden = false; errEl.textContent = e.message; });
+      t.clearBtn.onclick = () => { picked[t.kind].clear(); paintPicked(t.kind); };
+      paintPicked(t.kind);
       if (t.kind === "detail") {
         const editBtn = n.querySelector("#dedit");
         const delBtn = n.querySelector("#sdel");
@@ -575,7 +653,7 @@ function setupSharing(ui) {
       if (users.length) bits.push("Benutzer: " + users.join(", "));
       if (groups.length) bits.push("Gruppen: " + groups.join(", "));
       const my = access.my_capability ? "Ihre Rechte: " + capLabel(access.my_capability) : "";
-      sub.textContent = [bits.length ? bits.join(" · ") : "Noch nicht geteilt — Ziele links hinzufügen.", my].filter(Boolean).join(" · ");
+      sub.textContent = [bits.length ? bits.join(" · ") : "Noch nicht geteilt", my].filter(Boolean).join(" · ");
     }
   }
 
@@ -627,6 +705,7 @@ function setupSharing(ui) {
     const modal = n.querySelector("#shareAccessModal");
     if (modal) modal.hidden = true;
     ui.shareEditorOpen = false;
+    picked.modal.clear();
     const detailOpen = n.querySelector("#sdetail") && !n.querySelector("#sdetail").hidden;
     if (!detailOpen) {
       document.body.classList.remove("secret-modal-open");
@@ -644,66 +723,71 @@ function setupSharing(ui) {
     if (ui.accessDnDBusy || !ui.currentSecret || !userId) return;
     ui.accessDnDBusy = true;
     try {
-      const pks = await api("/api/users/public-keys");
-      const pk = pks.find((p) => p.user_id === userId);
-      if (!pk) throw new Error("Pubkey fehlt");
-      if (!(await confirmRecipientKey(userId, pk.username, pk.public_key_b64, { ask: true }))) return;
-      const dk = openDKFromEnvelope(ui.currentSecret.envelope);
-      const env = TVCrypto.sealDataKeyForRecipient(dk, recipientPubForUser(userId, pk.public_key_b64), ui.currentSecret.key_version);
-      dk.fill(0);
-      await api("/api/secrets/" + ui.currentSecret.id + "/share", {
-        method: "POST",
-        body: JSON.stringify({
-          capability: normalizeShareCap(capability),
-          envelopes: [TVCrypto.envelopeToAPI(userId, env)],
-        }),
-      });
-      await afterShareMutation();
+      if (await sendUserShare(userId, capability)) await afterShareMutation();
     } finally {
       ui.accessDnDBusy = false;
     }
+  }
+
+  /** Resolves to false if the recipient's key was not confirmed. */
+  async function sendUserShare(userId, capability) {
+    const secret = ui.currentSecret;
+    const pks = await api("/api/users/public-keys");
+    const pk = pks.find((p) => p.user_id === userId);
+    if (!pk) throw new Error("Pubkey fehlt");
+    if (!(await confirmRecipientKey(userId, pk.username, pk.public_key_b64, { ask: true }))) return false;
+    const dk = openDKFromEnvelope(secret.envelope);
+    const env = TVCrypto.sealDataKeyForRecipient(dk, recipientPubForUser(userId, pk.public_key_b64), secret.key_version);
+    dk.fill(0);
+    await api("/api/secrets/" + secret.id + "/share", {
+      method: "POST",
+      body: JSON.stringify({
+        capability: normalizeShareCap(capability),
+        envelopes: [TVCrypto.envelopeToAPI(userId, env)],
+      }),
+    });
+    return true;
   }
 
   async function shareSecretWithGroup(groupId, capability) {
     if (ui.accessDnDBusy || !ui.currentSecret || !groupId) return;
     ui.accessDnDBusy = true;
     try {
-      let pks = null;
-      try {
-        pks = await api("/api/secrets/" + ui.currentSecret.id + "/group-member-keys?group_id=" + encodeURIComponent(groupId));
-      } catch (e) {
-        if (e && e.status === 403) {
-          pks = await api("/api/groups/" + encodeURIComponent(groupId) + "/member-keys");
-        } else {
-          throw e;
-        }
-      }
-      if (!pks.length) throw new Error("Keine registrierten Gruppenmitglieder");
-      const allowed = [];
-      for (const p of pks) {
-        if (await confirmRecipientKey(p.user_id, p.username, p.public_key_b64, { ask: true })) allowed.push(p);
-      }
-      if (!allowed.length) return;
-      const dk = openDKFromEnvelope(ui.currentSecret.envelope);
-      const envelopes = allowed.map((p) =>
-        TVCrypto.envelopeToAPI(
-          p.user_id,
-          TVCrypto.sealDataKeyForRecipient(dk, recipientPubForUser(p.user_id, p.public_key_b64), ui.currentSecret.key_version)
-        )
-      );
-      dk.fill(0);
-      await api("/api/secrets/" + ui.currentSecret.id + "/share-group", {
-        method: "POST",
-        body: JSON.stringify({
-          group_id: groupId,
-          capability: normalizeShareCap(capability),
-          envelopes,
-        }),
-      });
-      await afterShareMutation();
+      if (await sendGroupShare(groupId, capability)) await afterShareMutation();
     } finally {
       ui.accessDnDBusy = false;
     }
+  }
+
+  /** Resolves to false if no member's key was confirmed. */
+  async function sendGroupShare(groupId, capability) {
+    const secret = ui.currentSecret;
+    let pks = null;
+    try {
+      pks = await api("/api/secrets/" + secret.id + "/group-member-keys?group_id=" + encodeURIComponent(groupId));
+    } catch (e) {
+      if (e?.status !== 403) throw e;
+      pks = await api("/api/groups/" + encodeURIComponent(groupId) + "/member-keys");
+    }
+    if (!pks.length) throw new Error("Keine registrierten Gruppenmitglieder");
+    const allowed = [];
+    for (const p of pks) {
+      if (await confirmRecipientKey(p.user_id, p.username, p.public_key_b64, { ask: true })) allowed.push(p);
+    }
+    if (!allowed.length) return false;
+    const dk = openDKFromEnvelope(secret.envelope);
+    const envelopes = allowed.map((p) =>
+      TVCrypto.envelopeToAPI(
+        p.user_id,
+        TVCrypto.sealDataKeyForRecipient(dk, recipientPubForUser(p.user_id, p.public_key_b64), secret.key_version)
+      )
+    );
+    dk.fill(0);
+    await api("/api/secrets/" + secret.id + "/share-group", {
+      method: "POST",
+      body: JSON.stringify({ group_id: groupId, capability: normalizeShareCap(capability), envelopes }),
+    });
+    return true;
   }
 
   /** Encrypts a secret with a new data key and seals it for keepUsers only. */
@@ -809,4 +893,15 @@ function setupSharing(ui) {
   }
   n.querySelector("#shareAccessClose").onclick = closeShareEditor;
   n.querySelector("#shareAccessBackdrop").onclick = closeShareEditor;
+}
+
+/** "berta", "Gruppe Betrieb" or "2 Personen und 1 Gruppe". */
+function recipientsText(list) {
+  if (list.length === 1) return (list[0].kind === "group" ? "Gruppe " : "") + list[0].name;
+  const users = list.filter((p) => p.kind === "user").length;
+  const groups = list.length - users;
+  return [
+    users && (users === 1 ? "1 Person" : `${users} Personen`),
+    groups && (groups === 1 ? "1 Gruppe" : `${groups} Gruppen`),
+  ].filter(Boolean).join(" und ");
 }

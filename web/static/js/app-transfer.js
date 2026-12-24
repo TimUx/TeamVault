@@ -201,7 +201,7 @@ function setupTransfer(ui) {
     tbody.innerHTML = "";
     items.forEach((it, i) => {
       const tr = el(`<tr>
-        <td><input type="checkbox" class="imp-check" checked data-i="${i}" /></td>
+        <td><input type="checkbox" class="imp-check" aria-label="${ui.escHtml(it.title || "Import")} übernehmen" checked data-i="${i}" /></td>
         <td></td><td></td><td class="muted"></td><td class="muted"></td>
       </tr>`);
       tr.children[1].textContent = it.title || "Import";

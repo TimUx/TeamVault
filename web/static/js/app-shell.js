@@ -106,7 +106,7 @@ function appShellHTML() {
           <label id="offlineHardwareUnlockWrap" hidden>FIDO2-Security-Key
             <select id="offlineHardwareUnlockKey"></select>
           </label>
-          <label>Master-Passwort</label><input id="mpw" type="password" autocomplete="current-password" />
+          <label for="mpw">Master-Passwort</label><input id="mpw" type="password" autocomplete="current-password" />
           <div class="error" id="uerr" hidden role="alert" aria-live="assertive"></div>
           <div class="row"><button class="btn-accent btn-with-ico" type="button" id="ulock">${btnLabel("unlock", "Entsperren")}</button></div>
           <div class="unlock-recovery-section" id="unlockRecoverySection" hidden>
@@ -116,9 +116,9 @@ function appShellHTML() {
               <div class="row unlock-secondary-row" id="unlockOnlineRecoveryRow" hidden><button class="btn-ghost btn-sm" type="button" id="unlockOnlineRecovery">Online anmelden für Recovery</button></div>
               <div class="row unlock-secondary-row" id="unlockRecoveryRow" hidden><button class="btn-ghost btn-sm" type="button" id="unlockRecoveryToggle" aria-controls="unlockRecoveryWrap" aria-expanded="false">Master-Passwort wiederherstellen</button></div>
               <div id="unlockRecoveryWrap" hidden>
-                <label>Recovery-Kit (Base64)</label><input id="recoverKit" type="text" autocomplete="off" />
-                <label>Neues Master-Passwort (${MASTER_PASSWORD_POLICY})</label><input id="recoverMpw" type="password" data-strength autocomplete="new-password" />
-                <label>Neues Master-Passwort wiederholen</label><input id="recoverMpw2" type="password" autocomplete="new-password" />
+                <label for="recoverKit">Recovery-Kit (Base64)</label><input id="recoverKit" type="text" autocomplete="off" />
+                <label for="recoverMpw">Neues Master-Passwort (${MASTER_PASSWORD_POLICY})</label><input id="recoverMpw" type="password" data-strength autocomplete="new-password" />
+                <label for="recoverMpw2">Neues Master-Passwort wiederholen</label><input id="recoverMpw2" type="password" autocomplete="new-password" />
                 <div class="row"><button class="btn-accent" type="button" id="unlockRecover">Mit Recovery-Kit wiederherstellen</button></div>
               </div>
               <div id="escrowRecovery" hidden>
@@ -212,17 +212,17 @@ function appShellHTML() {
                   </div>
                   <div class="secrets-sidebar-section secrets-sidebar-static" id="sBatchWrap" hidden>
                     <p class="secrets-actions-heading">Auswahl bearbeiten</p>
-                    <label>Tags ergänzen</label>
+                    <label for="sBatchTags">Tags ergänzen</label>
                     <input id="sBatchTags" type="text" placeholder="prod, storage (Komma)" autocomplete="off" />
                     <div class="secrets-batch-row">
                       <button type="button" class="btn-ghost btn-sm" id="sBatchApplyTags">Auf Auswahl anwenden</button>
                     </div>
-                    <label class="secrets-batch-share-label">Tags entfernen</label>
+                    <label class="secrets-batch-share-label" for="sBatchTagsRemove">Tags entfernen</label>
                     <input id="sBatchTagsRemove" type="text" placeholder="alt, test (Komma)" autocomplete="off" />
                     <div class="secrets-batch-row">
                       <button type="button" class="btn-ghost btn-sm" id="sBatchRemoveTags">Von Auswahl entfernen</button>
                     </div>
-                    <label class="secrets-batch-share-label">Favorit</label>
+                    <label class="secrets-batch-share-label" for="sBatchFavMode">Favorit</label>
                     <div class="secrets-batch-share-grid">
                       <select id="sBatchFavMode" aria-label="Auswahl: Favorit">
                         <option value="on">Als Favorit markieren</option>
@@ -230,7 +230,7 @@ function appShellHTML() {
                       </select>
                       <button type="button" class="btn-ghost btn-sm" id="sBatchApplyFavorite">Auf Auswahl anwenden</button>
                     </div>
-                    <label class="secrets-batch-share-label">Teilen</label>
+                    <label class="secrets-batch-share-label" for="sBatchShareKind">Teilen</label>
                     <div class="secrets-batch-share-grid">
                       <select id="sBatchShareKind" aria-label="Auswahl: Teilen Typ">
                         <option value="user" selected>Benutzer</option>
@@ -258,7 +258,7 @@ function appShellHTML() {
                   </div>
                   <div class="secrets-sidebar-section secrets-sidebar-static tag-filter-wrap">
                     <p class="secrets-actions-heading">Filter</p>
-                    <label>Tags</label>
+                    <p class="field-title">Tags</p>
                     <div class="tag-filter panel-inset" id="stagFilter">
                       <div class="tag-filter-head">
                         <button type="button" class="btn-ghost btn-sm btn-with-ico tag-filter-clear" id="stagClear" title="Tag-Filter leeren" aria-label="Tag-Filter leeren">${btnLabel("close", "Leeren")}</button>
@@ -284,7 +284,7 @@ function appShellHTML() {
                     <p class="hint" id="drec"></p>
                     <div id="accessPanel" class="access-panel" hidden>
                       <h3 class="access-panel-title">Zugriff</h3>
-                      ${hintBox("Klicken oder per Drag &amp; Drop hinzufügen. Beim Entfernen wird das Secret neu verschlüsselt.")}
+                      ${hintBox("Empfänger auswählen, Rechte prüfen, dann unten bestätigen. Wer das Secret einmal gesehen hat, kennt es auch nach dem Entziehen. Ändern Sie dann das Passwort selbst.")}
                       <label class="inline access-cap-pick">Rechte für neue Freigaben
                         <select id="dShareCap" aria-label="Rechte für neue Freigaben">
                           <option value="write" selected>Bearbeiten</option>
@@ -295,8 +295,12 @@ function appShellHTML() {
                       <div class="access-workspace">
                         <div class="panel-inset access-col">
                           <h3>Verfügbar</h3>
-                          <input id="accessAvailSearch" type="search" placeholder="Suchen…" autocomplete="off" />
+                          <input id="accessAvailSearch" type="search" aria-label="Verfügbare Empfänger suchen" placeholder="Suchen…" autocomplete="off" />
                           <div id="accessAvailable" class="access-list drag-pool" data-zone="available"></div>
+                          <div class="row access-confirm">
+                            <button type="button" class="btn-accent btn-sm" id="dShareGo" disabled>Erst Empfänger auswählen</button>
+                            <button type="button" class="btn-ghost btn-sm" id="dShareClear" hidden>Auswahl aufheben</button>
+                          </div>
                         </div>
                         <div class="panel-inset access-col">
                           <h3>Aktueller Zugriff</h3>
@@ -314,17 +318,17 @@ function appShellHTML() {
                     </div>
                   </div>
                   <div id="deditForm" hidden>
-                    <label>Titel</label><input id="edtitle" />
-                    <label>Tags</label><input id="edtags" placeholder="storage, prod (Komma)" autocomplete="off" />
-                    <label>Benutzername</label><input id="eduser" autocomplete="off" />
-                    <label>Passwort</label>
+                    <label for="edtitle">Titel</label><input id="edtitle" />
+                    <label for="edtags">Tags</label><input id="edtags" placeholder="storage, prod (Komma)" autocomplete="off" />
+                    <label for="eduser">Benutzername</label><input id="eduser" autocomplete="off" />
+                    <label for="edpw">Passwort</label>
                     <div class="row gen-row" style="margin-top:0.35rem">
                       <input id="edpw" type="password" data-strength autocomplete="off" style="flex:1" />
                       <button class="btn-ghost btn-sm btn-with-ico" type="button" id="edpwShow">${btnLabel("eye", "Anzeigen")}</button>
                       <button class="btn-ghost btn-sm btn-with-ico" type="button" id="edpwGen">${btnLabel("spark", "Generator")}</button>
                     </div>
                     <div class="gen-opts hint">
-                      Länge <input id="edpwLen" type="number" min="12" max="64" value="20" style="width:4rem" />
+                      <label class="inline" for="edpwLen">Länge</label> <input id="edpwLen" type="number" min="12" max="64" value="20" style="width:4rem" />
                       <label class="inline"><input id="edpwSym" type="checkbox" checked /> Symbole</label>
                     </div>
                     <div id="eextraSlots" class="extra-slots"></div>
@@ -353,7 +357,7 @@ function appShellHTML() {
                     ${closeButtonHtml("shareAccessClose")}
                   </div>
                   <p class="hint" id="shareAccessSubtitle"></p>
-                  ${hintBox("Klicken oder per Drag &amp; Drop hinzufügen. Beim Entfernen wird das Secret neu verschlüsselt.")}
+                  ${hintBox("Empfänger auswählen, Rechte prüfen, dann unten bestätigen. Wer das Secret einmal gesehen hat, kennt es auch nach dem Entziehen. Ändern Sie dann das Passwort selbst.")}
                   <label class="inline access-cap-pick">Rechte für neue Freigaben
                     <select id="smShareCap" aria-label="Rechte für neue Freigaben">
                       <option value="write" selected>Bearbeiten</option>
@@ -364,8 +368,12 @@ function appShellHTML() {
                   <div class="access-workspace">
                     <div class="panel-inset access-col">
                       <h3>Verfügbar</h3>
-                      <input id="smAccessSearch" type="search" placeholder="Suchen…" autocomplete="off" />
+                      <input id="smAccessSearch" type="search" aria-label="Verfügbare Empfänger suchen" placeholder="Suchen…" autocomplete="off" />
                       <div id="smAccessAvailable" class="access-list drag-pool" data-zone="available"></div>
+                      <div class="row access-confirm">
+                        <button type="button" class="btn-accent btn-sm" id="smShareGo" disabled>Erst Empfänger auswählen</button>
+                        <button type="button" class="btn-ghost btn-sm" id="smShareClear" hidden>Auswahl aufheben</button>
+                      </div>
                     </div>
                     <div class="panel-inset access-col">
                       <h3>Aktueller Zugriff</h3>
@@ -379,23 +387,23 @@ function appShellHTML() {
 
             <div class="vault-section" data-vault="create">
               <div class="panel">
-                ${hintBox("Privat = nur Sie unter „Meine Secrets“. Geteilt = Team-Eintrag unter „Geteilte Secrets“; Rechte der Empfänger unten wählbar (Standard: Bearbeiten).")}
+                ${hintBox("Privat = nur Sie unter „Meine Secrets“. Geteilt = Team-Eintrag unter „Geteilte Secrets“; Rechte der Empfänger unten wählbar.")}
                 <div class="panel-tabs" role="tablist" aria-label="Secret-Typ" id="svisTabs">
                   <button type="button" class="panel-tab active" role="tab" data-svis="private" aria-selected="true">Privat</button>
                   <button type="button" class="panel-tab" role="tab" data-svis="shared" aria-selected="false">Geteilt</button>
                 </div>
                 <input type="hidden" id="svis" value="private" />
-                <label>Titel</label><input id="stitle" />
-                <label>Tags</label><input id="stagsIn" placeholder="storage, prod (Komma)" autocomplete="off" />
-                <label>Benutzername</label><input id="suser" autocomplete="off" />
-                <label>Passwort</label>
+                <label for="stitle">Titel</label><input id="stitle" />
+                <label for="stagsIn">Tags</label><input id="stagsIn" placeholder="storage, prod (Komma)" autocomplete="off" />
+                <label for="suser">Benutzername</label><input id="suser" autocomplete="off" />
+                <label for="spw">Passwort</label>
                 <div class="row gen-row" style="margin-top:0.35rem">
                   <input id="spw" type="password" data-strength autocomplete="new-password" style="flex:1" />
                   <button class="btn-ghost btn-with-ico" type="button" id="spwShow">${btnLabel("eye", "Anzeigen")}</button>
                   <button class="btn-ghost btn-with-ico" type="button" id="spwGen">${btnLabel("spark", "Generator")}</button>
                 </div>
                 <div class="gen-opts hint">
-                  Länge <input id="spwLen" type="number" min="12" max="64" value="20" style="width:4rem" />
+                  <label class="inline" for="spwLen">Länge</label> <input id="spwLen" type="number" min="12" max="64" value="20" style="width:4rem" />
                   <label class="inline"><input id="spwSym" type="checkbox" checked /> Symbole</label>
                 </div>
                 <div id="sextraSlots" class="extra-slots"></div>
@@ -409,11 +417,11 @@ function appShellHTML() {
                   <button class="btn-ghost" type="button" id="sextraAddBtn">Hinzufügen</button>
                 </div>
                 <div id="sshareWrap" hidden>
-                  <label>Teilen mit Benutzern</label>
+                  <label for="screateUsers">Teilen mit Benutzern</label>
                   <select id="screateUsers" multiple size="4"></select>
                   ${hintBox("Strg/Cmd-Klick für Mehrfachauswahl. Mindestens ein Benutzer oder eine Gruppe.")}
                   <div id="screateGroupsWrap" hidden>
-                    <label>Gruppen</label>
+                    <label for="screateGroups">Gruppen</label>
                     <select id="screateGroups" multiple size="3"></select>
                   </div>
                   <label class="inline access-cap-pick">Rechte der Empfänger
@@ -432,9 +440,9 @@ function appShellHTML() {
             <div class="vault-section" data-vault="import">
               <div class="panel">
                 ${hintBox("Unterstützt: TeamVault JSON/.tvbak, Bitwarden JSON, KeePass XML, KeePassXC/Chrome/Firefox/LastPass/1Password-CSV, Proton Pass JSON, 1Password 1PUX (<code>export.data</code>). Parsing und Verschlüsselung nur im Browser.")}
-                <input id="simport" type="file" accept=".json,.csv,.xml,.tvbak,text/csv,application/json,text/xml" />
+                <input id="simport" type="file" aria-label="Datei für den Import" accept=".json,.csv,.xml,.tvbak,text/csv,application/json,text/xml" />
                 <div id="simportPwWrap" hidden>
-                  <label>Backup-Passwort</label>
+                  <label for="simportPw">Backup-Passwort</label>
                   <input id="simportPw" type="password" autocomplete="off" />
                   <div class="row">
                     <button class="btn-accent btn-with-ico" type="button" id="simportUnlock">${btnLabel("unlock", "Sicherung entsperren")}</button>
@@ -487,9 +495,9 @@ function appShellHTML() {
                 </div>
                 <div class="panel-tab-pane active" role="tabpanel" data-panel-pane="export">
                   ${hintBox("Alle Secrets, die Sie entschlüsseln können, als <code>.tvbak</code> (Argon2id + AES-GCM). Backup-Passwort mindestens 12 Zeichen — getrennt vom Master-Passwort wählen.")}
-                  <label>Backup-Passwort</label>
+                  <label for="bak_pw">Backup-Passwort</label>
                   <input id="bak_pw" type="password" data-strength autocomplete="new-password" />
-                  <label>Wiederholen</label>
+                  <label for="bak_pw2">Wiederholen</label>
                   <input id="bak_pw2" type="password" autocomplete="new-password" />
                   <div class="row">
                     <button class="btn-accent btn-with-ico" type="button" id="bak_create">${btnLabel("download", "Sicherung herunterladen")}</button>
@@ -497,8 +505,8 @@ function appShellHTML() {
                 </div>
                 <div class="panel-tab-pane" role="tabpanel" data-panel-pane="restore" hidden>
                   ${hintBox("TeamVault-Sicherung (<code>.tvbak</code>) oder Klartext-Export. Einträge werden als neue Secrets angelegt (kein Überschreiben bestehender IDs).")}
-                  <input id="bak_file" type="file" accept=".tvbak,.json,application/json" />
-                  <label>Backup-Passwort (bei .tvbak)</label>
+                  <input id="bak_file" type="file" aria-label="Sicherungsdatei" accept=".tvbak,.json,application/json" />
+                  <label for="bak_restore_pw">Backup-Passwort (bei .tvbak)</label>
                   <input id="bak_restore_pw" type="password" autocomplete="off" />
                   <div class="row">
                     <button class="btn-ghost btn-with-ico" type="button" id="bak_restore">${btnLabel("upload", "Wiederherstellen")}</button>
@@ -546,7 +554,7 @@ function appShellHTML() {
                       <p class="hint secret-reveal" id="otpSecret" hidden></p>
                     </div>
                   </div>
-                  <label>Code bestätigen</label><input id="code" inputmode="numeric" autocomplete="one-time-code" />
+                  <label for="code">Code bestätigen</label><input id="code" inputmode="numeric" autocomplete="one-time-code" />
                   <div class="row"><button class="btn-accent" type="button" id="en">Aktivieren</button></div>
                   <div class="error" id="terr" hidden></div>
                 </div>
@@ -554,7 +562,7 @@ function appShellHTML() {
 
               <div class="panel-tab-pane account-page" role="tabpanel" data-panel-pane="passkeys">
                 ${hintBox("Passkeys werden vom Browser bzw. Betriebssystem eingerichtet (Windows Hello, Face ID, Sicherheitsschlüssel). TeamVault erzeugt dafür keinen eigenen QR.")}
-                <label>Name</label><input id="pkname" value="Mein Passkey" />
+                <label for="pkname">Name</label><input id="pkname" value="Mein Passkey" />
                 <div id="pklist" class="list"></div>
                 <div class="row"><button class="btn-accent" type="button" id="pkreg">Registrieren</button></div>
                 <div class="error" id="pkerr" hidden></div>
@@ -572,16 +580,16 @@ function appShellHTML() {
 
               <div class="panel-tab-pane account-page" role="tabpanel" data-panel-pane="login">
                 ${hintBox("Nur für lokale Konten. LDAP- und SSO-Benutzer ändern das Passwort im Firmenverzeichnis.")}
-                <label>Aktuelles Login-Passwort</label><input id="lpw_cur" type="password" autocomplete="current-password" />
-                <label>Neues Login-Passwort (${PASSWORD_POLICY})</label><input id="lpw_new" type="password" data-strength autocomplete="new-password" minlength="16" />
+                <label for="lpw_cur">Aktuelles Login-Passwort</label><input id="lpw_cur" type="password" autocomplete="current-password" />
+                <label for="lpw_new">Neues Login-Passwort (${PASSWORD_POLICY})</label><input id="lpw_new" type="password" data-strength autocomplete="new-password" minlength="16" />
                 <div class="row"><button class="btn-accent" type="button" id="lpw_save">Login-Passwort speichern</button></div>
               </div>
 
               <div class="panel-tab-pane account-page" role="tabpanel" data-panel-pane="master">
-                ${hintBox("Ihr Vault-Schlüssel wird auf diesem Gerät neu verschlüsselt; der Server sieht das Master-Passwort nie. Die Wiederherstellung wird dabei mit erneuert. Neues Passwort: " + PASSWORD_POLICY + ".")}
-                <label>Aktuelles Master-Passwort</label><input id="mpw_cur" type="password" autocomplete="current-password" />
-                <label>Neues Master-Passwort (${MASTER_PASSWORD_POLICY})</label><input id="mpw_new" type="password" data-strength autocomplete="new-password" minlength="16" />
-                <label>Recovery-Kit speichern (bei user_kit)</label><input id="mpw_kit" type="text" readonly placeholder="wird erzeugt…" />
+                ${hintBox("Ihr Vault-Schlüssel wird auf diesem Gerät neu verschlüsselt; der Server sieht das Master-Passwort nie. Die Wiederherstellung wird dabei mit erneuert. Niemand kann das neue Passwort zurücksetzen. Ein neues Recovery-Kit ersetzt das alte; bewahren Sie es außerhalb von TeamVault auf, am besten ausgedruckt.")}
+                <label for="mpw_cur">Aktuelles Master-Passwort</label><input id="mpw_cur" type="password" autocomplete="current-password" />
+                <label for="mpw_new">Neues Master-Passwort (${MASTER_PASSWORD_POLICY})</label><input id="mpw_new" type="password" data-strength autocomplete="new-password" minlength="16" />
+                <label for="mpw_kit">Recovery-Kit speichern (bei user_kit)</label><input id="mpw_kit" type="text" readonly placeholder="wird erzeugt…" />
                 <div class="row"><button class="btn-accent" type="button" id="mpw_save">Master-Passwort speichern</button></div>
               </div>
 
@@ -700,7 +708,7 @@ function appShellHTML() {
                     <h3 class="admin-subhead">LDAP-Verzeichnis</h3>
                     ${hintBox("Benutzer vor der ersten Anmeldung importieren — danach in Gruppen zuweisen.")}
                     <div class="row">
-                      <input id="ldap_user_q" placeholder="Suche (mind. 2 Zeichen)…" />
+                      <input id="ldap_user_q" aria-label="LDAP-Verzeichnis durchsuchen" placeholder="Suche (mind. 2 Zeichen)…" />
                       <button class="btn-ghost" type="button" id="ldap_user_search">Suchen</button>
                     </div>
                     <div id="ldap_user_results" class="list"></div>
@@ -718,7 +726,7 @@ function appShellHTML() {
                     </aside>
                     <div class="groups-board">
                       <div class="groups-toolbar row">
-                        <input id="gname" placeholder="Neue Gruppe…" />
+                        <input id="gname" aria-label="Name der neuen Gruppe" placeholder="Neue Gruppe…" />
                         <button class="btn-accent" type="button" id="gcreate">Gruppe anlegen</button>
                       </div>
                       <div id="glist" class="groups-grid"></div>
@@ -733,16 +741,16 @@ function appShellHTML() {
                       <h2 id="userCreateTitle">Neuer Benutzer</h2>
                       ${closeButtonHtml("userCreateClose")}
                     </div>
-                    <label>Auth-Backend</label>
+                    <label for="nauth">Auth-Backend</label>
                     <select id="nauth">
                       <option value="local">Lokal (Passwort)</option>
                       <option value="ldap">LDAP / AD</option>
                     </select>
-                    <label>Username</label><input id="nuser" autocomplete="off" />
-                    <label>Anzeigename</label><input id="ndisplay" />
-                    <label>E-Mail</label><input id="nemail" type="email" autocomplete="off" />
+                    <label for="nuser">Username</label><input id="nuser" autocomplete="off" />
+                    <label for="ndisplay">Anzeigename</label><input id="ndisplay" />
+                    <label for="nemail">E-Mail</label><input id="nemail" type="email" autocomplete="off" />
                     <div id="npw_block">
-                      <label>Einmalpasswort (${PASSWORD_POLICY}). Bei der ersten Anmeldung muss die Person ein eigenes festlegen.</label><input id="npw" type="password" data-strength data-strength-names="nuser,ndisplay,nemail" autocomplete="new-password" minlength="16" />
+                      <label for="npw">Einmalpasswort (${PASSWORD_POLICY}). Bei der ersten Anmeldung muss die Person ein eigenes festlegen.</label><input id="npw" type="password" data-strength data-strength-names="nuser,ndisplay,nemail" autocomplete="new-password" minlength="16" />
                     </div>
                     <div class="error" id="uc_err" hidden></div>
                     <div class="row">
@@ -758,10 +766,10 @@ function appShellHTML() {
                       ${closeButtonHtml("userEditClose")}
                     </div>
                     <p class="hint" id="userEditMeta"></p>
-                    <label>Anzeigename</label><input id="ue_display" />
-                    <label>E-Mail</label><input id="ue_email" type="email" autocomplete="off" />
+                    <label for="ue_display">Anzeigename</label><input id="ue_display" />
+                    <label for="ue_email">E-Mail</label><input id="ue_email" type="email" autocomplete="off" />
                     <div id="ue_local_block">
-                      <label>Neues Einmalpasswort (optional, ${PASSWORD_POLICY}). Bei der nächsten Anmeldung muss die Person ein eigenes festlegen.</label><input id="ue_password" type="password" data-strength data-strength-names="ue_display,ue_email" autocomplete="new-password" minlength="16" />
+                      <label for="ue_password">Neues Einmalpasswort (optional, ${PASSWORD_POLICY}). Bei der nächsten Anmeldung muss die Person ein eigenes festlegen.</label><input id="ue_password" type="password" data-strength data-strength-names="ue_display,ue_email" autocomplete="new-password" minlength="16" />
                     </div>
                     <fieldset class="role-fieldset">
                       <legend>Rollen</legend>
@@ -778,9 +786,9 @@ function appShellHTML() {
                 </div>
                 <div class="admin-section" data-admin-section="trust">
                   ${hintBox("Instanzweites Firmen-Root-Zertifikat (PEM). Gilt für LDAPS, SMTP und spätere TLS-Verbindungen (z. B. interne Dienste). Mehrere Zertifikate in einer Datei sind möglich (Root + Zwischen-CAs).")}
-                  <label>Firmen-Root-Zertifikat (PEM)</label>
+                  <label for="trust_ca_file">Firmen-Root-Zertifikat (PEM)</label>
                   <input id="trust_ca_file" type="file" accept=".pem,.crt,.cer,.txt,application/x-pem-file,application/x-x509-ca-cert" />
-                  <textarea id="trust_ca_pem" rows="8" class="mono" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+                  <textarea id="trust_ca_pem" aria-label="Firmen-Root-Zertifikat als Text (PEM)" rows="8" class="mono" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
                   <p class="hint" id="trust_ca_status"></p>
                   <div class="row">
                     <button class="btn-accent" type="button" id="trust_ca_save">CA speichern</button>
@@ -790,9 +798,9 @@ function appShellHTML() {
                 <div class="admin-section" data-admin-section="access">
                   ${hintBox("Öffentlicher Zugriff: Domain, Subdomain oder Unterpfad. Standalone ohne Proxy: Felder leer lassen, „Proxy-Header vertrauen“ aus.")}
                   ${hintBox("Einige Werte werden durch Umgebungsvariablen überschrieben (Container-Bootstrap).", { id: "pa_env_hint", hidden: true })}
-                  <label>URL-Pfad-Präfix</label>
+                  <label for="pa_base">URL-Pfad-Präfix</label>
                   <input id="pa_base" placeholder="/vault (leer = Domain-Root)" />
-                  <label>Öffentliche URL (optional)</label>
+                  <label for="pa_url">Öffentliche URL (optional)</label>
                   <input id="pa_url" placeholder="https://storage.example.com/vault" />
                   <label class="inline"><input id="pa_trust" type="checkbox" /> Proxy-Header vertrauen (X-Forwarded-Proto/Host/For)</label>
                   <label class="inline"><input id="pa_prefix" type="checkbox" /> Pfad aus X-Forwarded-Prefix ableiten (wenn Präfix leer)</label>
@@ -804,14 +812,14 @@ function appShellHTML() {
                 <div class="admin-section" data-admin-section="ldap">
                   ${hintBox("LDAP/AD nur für Login-Bind (tenant-spezifisch). Host muss zum Zertifikatsnamen (CN/SAN) passen. Die instanzweite Firmen-CA verwaltet der Plattform-Administrator.")}
                   <label class="inline"><input id="ldap_en" type="checkbox" /> Aktiv</label>
-                  <label>Host</label><input id="ldap_host" />
-                  <label>Port</label><input id="ldap_port" type="number" placeholder="636 bei LDAPS" />
+                  <label for="ldap_host">Host</label><input id="ldap_host" />
+                  <label for="ldap_port">Port</label><input id="ldap_port" type="number" placeholder="636 bei LDAPS" />
                   <label class="inline"><input id="ldap_tls" type="checkbox" checked /> LDAPS / TLS</label>
                   <p class="error" id="ldap_plain_warn" role="status" hidden>Ohne TLS gehen alle Anmeldepasswörter und das Bind-Passwort im Klartext durchs Netz. Bitte LDAPS verwenden.</p>
-                  <label>Base DN</label><input id="ldap_base" />
-                  <label>Bind DN</label><input id="ldap_bind" />
-                  <label>Bind-Passwort</label><input id="ldap_pw" type="password" placeholder="leer = behalten; bei neuem Server neu eingeben" />
-                  <label>Benutzer-Filter</label><input id="ldap_filter" placeholder="(uid=%s)" />
+                  <label for="ldap_base">Base DN</label><input id="ldap_base" />
+                  <label for="ldap_bind">Bind DN</label><input id="ldap_bind" />
+                  <label for="ldap_pw">Bind-Passwort</label><input id="ldap_pw" type="password" placeholder="leer = behalten; bei neuem Server neu eingeben" />
+                  <label for="ldap_filter">Benutzer-Filter</label><input id="ldap_filter" placeholder="(uid=%s)" />
                   <p class="hint" id="ldap_trust_hint"></p>
                   <label class="inline"><input id="ldap_skip_tls" type="checkbox" /> TLS-Zertifikatsfehler ignorieren</label>
                   ${hintBox("Unsicher: Signatur und Hostname werden nicht geprüft. Nur wenn keine Firmen-CA hinterlegt werden kann. Anschließend Test-Bind nutzen.")}
@@ -840,11 +848,11 @@ function appShellHTML() {
                 <div class="admin-section" data-admin-section="smtp">
                   ${hintBox("SMTP-TLS nutzt die zentrale Firmen-CA (Administration → Firmen-CA).")}
                   <label class="inline"><input id="mail_en" type="checkbox" /> Aktiv</label>
-                  <label>Host</label><input id="mail_host" />
-                  <label>Port</label><input id="mail_port" type="number" />
-                  <label>From</label><input id="mail_from" />
-                  <label>Username</label><input id="mail_user" />
-                  <label>Passwort</label><input id="mail_pw" type="password" placeholder="unverändert lassen = behalten" />
+                  <label for="mail_host">Host</label><input id="mail_host" />
+                  <label for="mail_port">Port</label><input id="mail_port" type="number" />
+                  <label for="mail_from">From</label><input id="mail_from" />
+                  <label for="mail_user">Username</label><input id="mail_user" />
+                  <label for="mail_pw">Passwort</label><input id="mail_pw" type="password" placeholder="unverändert lassen = behalten" />
                   <div class="row">
                     <button class="btn-accent" type="button" id="mail_save">Mail speichern</button>
                     <button class="btn-ghost" type="button" id="mail_test">SMTP testen</button>
@@ -865,9 +873,9 @@ function appShellHTML() {
                   <div class="panel-tab-pane active" role="tabpanel" data-panel-pane="kdf">
                     ${hintBox("Argon2id-Presets (Vault-KDF):")}
                     <div class="preset-row" id="presetRow"></div>
-                    <label>Argon2 Memory (KiB)</label><input id="arg_mem" type="number" min="19456" />
-                    <label>Argon2 Time</label><input id="arg_time" type="number" min="2" />
-                    <label>Argon2 Threads</label><input id="arg_threads" type="number" value="1" />
+                    <label for="arg_mem">Argon2 Memory (KiB)</label><input id="arg_mem" type="number" min="19456" />
+                    <label for="arg_time">Argon2 Time</label><input id="arg_time" type="number" min="2" />
+                    <label for="arg_threads">Argon2 Threads</label><input id="arg_threads" type="number" value="1" />
                     <div class="row">
                       <button class="btn-accent" type="button" id="crypto_save">Krypto speichern</button>
                     </div>
@@ -956,13 +964,13 @@ function appShellHTML() {
                     <div class="row"><button class="btn-accent" type="button" id="tenant_policy_save" disabled>Tenant-Policy speichern</button></div>
                     <hr />
                     ${hintBox("Nach dem Wechsel müssen alle Benutzer ihren Vault neu einrichten. Erzeugen Sie bei Admin-Escrow danach unter „Escrow-Schlüssel“ den Schlüssel, sobald die Verwahrer ihren Vault eingerichtet haben. Bestätigung: <code>REONBOARD</code>")}
-                    <label>Modus</label>
+                    <label for="rec_mode">Modus</label>
                     <select id="rec_mode">
                       <option value="user_kit">Recovery-Kit pro Benutzer</option>
                       <option value="admin_escrow">Admin-Escrow</option>
                     </select>
                     <label class="inline"><input id="rec_escrow" type="checkbox" /> Escrow erlauben</label>
-                    <label>Bestätigung</label><input id="rec_confirm" placeholder="REONBOARD" autocomplete="off" />
+                    <label for="rec_confirm">Bestätigung</label><input id="rec_confirm" placeholder="REONBOARD" autocomplete="off" />
                     <div class="row"><button class="btn-danger" type="button" id="rec_save">Recovery-Modus ändern</button></div>
                   </div>
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="escrow" hidden>
@@ -1005,7 +1013,7 @@ function appShellHTML() {
                 <div class="admin-section" data-admin-section="apikeys">
                   ${hintBox("Vergeben Sie nur die nötigen Rechte. Die Rollen des Benutzers gelten zusätzlich.")}
                   <div id="klist" class="list"></div>
-                  <label>Name</label><input id="kname" />
+                  <label for="kname">Name</label><input id="kname" />
                   <label class="inline"><input id="kscope_read" type="checkbox" checked /> Lesen (<code>read</code>)</label>
                   <label class="inline"><input id="kscope_vault" type="checkbox" /> Secrets ändern (<code>vault</code>)</label>
                   <label class="inline"><input id="kscope_admin" type="checkbox" /> Administration (<code>admin</code>)</label>
@@ -1028,16 +1036,16 @@ function appShellHTML() {
                   <div class="panel-tab-pane active" role="tabpanel" data-panel-pane="tenants">
                     ${hintBox("Tenants anlegen und verwalten (Plattform-Administrator).")}
                     <div id="tlist" class="list"></div>
-                    <label>Name</label><input id="tname" />
-                    <label>Slug</label><input id="tslug" />
+                    <label for="tname">Name</label><input id="tname" />
+                    <label for="tslug">Slug</label><input id="tslug" />
                     <div class="row"><button class="btn-accent" type="button" id="tcreate">Tenant anlegen</button></div>
                   </div>
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="migrate" hidden>
                     ${hintBox("Überträgt nur verschlüsselte Daten. Bestätigung: MIGRATE")}
-                    <label>Ziel-Backend</label>
+                    <label for="mig_backend">Ziel-Backend</label>
                     <select id="mig_backend"><option value="json">json</option><option value="sqlite">sqlite</option></select>
-                    <label>DSN / Pfad</label><input id="mig_dsn" placeholder="leer = data/vault-migrated.*" />
-                    <label>Bestätigung</label><input id="mig_confirm" placeholder="MIGRATE" />
+                    <label for="mig_dsn">DSN / Pfad</label><input id="mig_dsn" placeholder="leer = data/vault-migrated.*" />
+                    <label for="mig_confirm">Bestätigung</label><input id="mig_confirm" placeholder="MIGRATE" />
                     <div class="row"><button class="btn-danger" type="button" id="mig_go">Migrieren</button></div>
                   </div>
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="instance" hidden>
@@ -1051,9 +1059,9 @@ function appShellHTML() {
                     <div class="row"><button class="btn-ghost" type="button" id="srv_bak_run">Jetzt auf dem Server sichern</button></div>
                     <div id="srv_bak_list" class="list"></div>
                     <h3>Aus Datei wiederherstellen</h3>
-                    <label>Snapshot-Datei</label>
+                    <label for="inst_bak_file">Snapshot-Datei</label>
                     <input id="inst_bak_file" type="file" accept=".json,application/json" />
-                    <label>Bestätigung</label>
+                    <label for="inst_bak_confirm">Bestätigung</label>
                     <input id="inst_bak_confirm" placeholder="RESTORE" autocomplete="off" />
                     <div class="row">
                       <button class="btn-danger" type="button" id="inst_bak_restore">Wiederherstellen</button>

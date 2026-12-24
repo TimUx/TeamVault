@@ -151,35 +151,37 @@ function addExtraSlot(slotsEl, type, prefill) {
   row.dataset.slotType = type;
   row.dataset.slotId = id;
   const label = def.label;
+  // Stored ids may repeat between secrets or hold anything; the label needs a unique one.
+  const fieldId = newExtraId();
   let body = "";
   if (type === "url") {
-    body = `<label>Website (URL)</label><input type="url" class="slot-val" placeholder="https://…" />`;
+    body = `<label for="${fieldId}">Website (URL)</label><input type="url" id="${fieldId}" class="slot-val" placeholder="https://…" />`;
   } else if (type === "totp") {
-    body = `<label>TOTP-Seed (base32 oder otpauth://)</label><input class="slot-val" autocomplete="off" />`;
+    body = `<label for="${fieldId}">TOTP-Seed (base32 oder otpauth://)</label><input id="${fieldId}" class="slot-val" autocomplete="off" />`;
   } else if (type === "notes") {
-    body = `<label>Notizen</label><textarea class="slot-val" rows="3"></textarea>`;
+    body = `<label for="${fieldId}">Notizen</label><textarea id="${fieldId}" class="slot-val" rows="3"></textarea>`;
   } else if (type === "tags") {
-    body = `<label>Tags (Komma)</label><input class="slot-val" placeholder="vpn, prod" />`;
+    body = `<label for="${fieldId}">Tags (Komma)</label><input id="${fieldId}" class="slot-val" placeholder="vpn, prod" />`;
   } else if (type === "expiry") {
-    body = `<label>Ablaufdatum (Erinnerung ab ${TVSecretCheck.EXPIRY_NOTICE_DAYS} Tage vorher)</label><input type="date" class="slot-val" />`;
+    body = `<label for="${fieldId}">Ablaufdatum (Erinnerung ab ${TVSecretCheck.EXPIRY_NOTICE_DAYS} Tage vorher)</label><input type="date" id="${fieldId}" class="slot-val" />`;
   } else if (type === "favorite") {
     body = `<label class="inline"><input type="checkbox" class="slot-fav" /> Favorit</label>`;
   } else if (type === "text" || type === "secret") {
     const inpType = type === "secret" ? "password" : "text";
     const lab = String(pf.label || label).replace(/"/g, "&quot;");
-    body = `<label>Bezeichnung</label><input class="slot-label" value="${lab}" />
-      <label>Wert</label><input type="${inpType}" class="slot-val" autocomplete="off" />`;
+    body = `<label for="${fieldId}_label">Bezeichnung</label><input id="${fieldId}_label" class="slot-label" value="${lab}" />
+      <label for="${fieldId}">Wert</label><input type="${inpType}" id="${fieldId}" class="slot-val" autocomplete="off" />`;
   } else {
     const multiline = isMultilineExtraType(type);
     const secret = isSecretExtraType(type);
-    body = `<label>${label}</label>`;
+    body = `<label for="${fieldId}">${label}</label>`;
     if (multiline) {
-      body += `<textarea class="slot-val mono" rows="4" autocomplete="off"></textarea>`;
+      body += `<textarea id="${fieldId}" class="slot-val mono" rows="4" autocomplete="off"></textarea>`;
     } else {
-      body += `<input type="${secret ? "password" : "text"}" class="slot-val" autocomplete="off" />`;
+      body += `<input type="${secret ? "password" : "text"}" id="${fieldId}" class="slot-val" autocomplete="off" />`;
     }
     if (extraSupportsFile(type)) {
-      body += `<div class="row gen-row"><input type="file" class="slot-file" accept=".pem,.crt,.cer,.key,.pub,.txt,text/plain" />
+      body += `<div class="row gen-row"><input type="file" class="slot-file" aria-label="${label} aus Datei laden" accept=".pem,.crt,.cer,.key,.pub,.txt,text/plain" />
         <span class="hint slot-file-hint"></span></div>`;
     }
   }

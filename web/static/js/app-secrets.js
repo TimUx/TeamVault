@@ -705,7 +705,7 @@ function setupSecrets(ui) {
         let tr;
         if (sharedView) {
           tr = el(`<tr>
-            <td class="st-check"><input type="checkbox" class="sec-check" ${it.has_access ? "" : "disabled"} /></td>
+            <td class="st-check"><input type="checkbox" class="sec-check" aria-label="${escHtml(secretTitleLabel(it))} auswählen" ${it.has_access ? "" : "disabled"} /></td>
             <td class="st-title"></td>
             <td class="st-user">${escHtml(it._username || "—")}</td>
             <td class="st-tags"></td>
@@ -719,7 +719,7 @@ function setupSecrets(ui) {
           </tr>`);
         } else {
           tr = el(`<tr>
-            <td class="st-check"><input type="checkbox" class="sec-check" ${it.has_access ? "" : "disabled"} /></td>
+            <td class="st-check"><input type="checkbox" class="sec-check" aria-label="${escHtml(secretTitleLabel(it))} auswählen" ${it.has_access ? "" : "disabled"} /></td>
             <td class="st-title"></td>
             <td class="st-user">${escHtml(it._username || "—")}</td>
             <td class="st-tags"></td>
@@ -756,7 +756,7 @@ function setupSecrets(ui) {
         for (const it of group.items) {
         const tile = el(`<article class="secret-tile">
           <div class="secret-tile-head">
-            <input type="checkbox" class="sec-check" ${it.has_access ? "" : "disabled"} />
+            <input type="checkbox" class="sec-check" aria-label="${escHtml(secretTitleLabel(it))} auswählen" ${it.has_access ? "" : "disabled"} />
             <span class="list-row-ico" aria-hidden="true">${icon("key")}</span>
             <span class="secret-tile-fav">${favoriteToggleButton(it)}</span>
             <span class="secret-tile-share">${shareBadgeButton(it)}</span>
@@ -795,7 +795,7 @@ function setupSecrets(ui) {
         }
         for (const it of group.items) {
         const row = el(`<div class="list-row">
-          <input type="checkbox" class="sec-check" ${it.has_access ? "" : "disabled"} />
+          <input type="checkbox" class="sec-check" aria-label="${escHtml(secretTitleLabel(it))} auswählen" ${it.has_access ? "" : "disabled"} />
           <span class="list-row-fav">${favoriteToggleButton(it)}</span>
           <span class="list-row-main"></span>
           ${shareBadgeButton(it)}
