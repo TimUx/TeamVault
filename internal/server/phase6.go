@@ -588,12 +588,15 @@ func (a *API) setTenantStatus(w http.ResponseWriter, r *http.Request, status, ac
 		writeErr(w, http.StatusConflict, "cannot disable your own tenant")
 		return
 	}
+	wasDisabled := t.Status == "disabled"
 	t.Status = status
 	if err := a.App.Vault.PutTenant(r.Context(), *t); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if status == "disabled" {
+	// Also when enabling: a login that was under way while the tenant got disabled
+	// may have left a session, which must not come back to life.
+	if status == "disabled" || wasDisabled {
 		a.Sessions.DeleteByTenant(id)
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{

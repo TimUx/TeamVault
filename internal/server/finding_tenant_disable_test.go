@@ -3,9 +3,11 @@ package server_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 
+	"github.com/teamvault/teamvault/internal/server"
 	"github.com/teamvault/teamvault/internal/store"
 )
 
@@ -101,4 +103,58 @@ func TestTenantDisableIsSafe(t *testing.T) {
 			t.Fatalf("%d active tenants: %s", active, raw)
 		}
 	})
+}
+
+// A login that passed its checks just before the tenant was disabled stores its
+// session afterwards. Enabling the tenant must not make that session valid.
+func TestTenantEnableDropsLeftoverSessions(t *testing.T) {
+	e, admin := newPolicyEnv(t, "sqlite")
+	ctx := t.Context()
+	other, _ := postJSONCookie(t, e.url+"/api/admin/tenants", map[string]any{"name": "Zwei", "slug": "zwei"}, e.admin)["id"].(string)
+	me, err := e.app.Vault.GetTenantBySlug(ctx, "tenant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := e.app.Vault.GetUser(ctx, me.ID, store.UserID(admin.id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := *u
+	second.ID, second.TenantID = "usr_second", store.TenantID(other)
+	if err := e.app.Vault.UpsertUser(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+
+	api := server.New(e.app)
+	ts := httptest.NewServer(api.Handler())
+	t.Cleanup(ts.Close)
+	e.url = ts.URL
+	session := func(tenant store.TenantID, user store.UserID) *cookieJar {
+		s := api.Sessions.Create(user, tenant, "admin", []string{"platform_admin"})
+		return &cookieJar{m: map[string]string{"tv_session": s.ID}}
+	}
+	status := func(jar *cookieJar) int {
+		code, _ := getJSONCookieStatus(t, e.url+"/api/me", jar)
+		return code
+	}
+	adm := session(me.ID, u.ID)
+	set := func(action string) {
+		t.Helper()
+		if code := e.post("/api/admin/tenants/"+other+"/"+action, map[string]any{}, adm); code != http.StatusOK {
+			t.Fatalf("%s: %d", action, code)
+		}
+	}
+
+	set("disable")
+	late := session(store.TenantID(other), second.ID)
+	set("enable")
+	if code := status(late); code != http.StatusUnauthorized {
+		t.Fatalf("leftover session after enable: %d", code)
+	}
+	// Enabling an active tenant again logs nobody out.
+	fresh := session(store.TenantID(other), second.ID)
+	set("enable")
+	if code := status(fresh); code != http.StatusOK {
+		t.Fatalf("session after repeated enable: %d", code)
+	}
 }
