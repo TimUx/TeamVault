@@ -9,6 +9,8 @@ import (
 	"github.com/teamvault/teamvault/internal/clients"
 )
 
+var downloadSums clients.Checksums
+
 func (a *API) handleDownloads(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -18,6 +20,17 @@ func (a *API) handleDownloads(w http.ResponseWriter, r *http.Request) {
 	rel = filepath.Clean(filepath.FromSlash(rel))
 	if rel == "." || strings.HasPrefix(rel, "..") {
 		http.NotFound(w, r)
+		return
+	}
+	if rel == "SHA256SUMS" { // always about the files as they are served now
+		sums, err := downloadSums.List(filepath.Join(a.App.DataDir, "downloads"))
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "checksums unavailable")
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(sums)
 		return
 	}
 	full := filepath.Join(a.App.DataDir, "downloads", rel)

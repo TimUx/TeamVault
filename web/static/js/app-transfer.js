@@ -7,6 +7,8 @@ function setupTransfer(ui) {
   Object.assign(ui, {
     ensureAllSecretsLoaded,
     downloadBlob,
+    resetCreateForm,
+    resetImportUi,
   });
 
   async function ensureAllSecretsLoaded() {
@@ -17,6 +19,7 @@ function setupTransfer(ui) {
   }
 
   async function collectDecryptedExportItems(ids) {
+    const locks = vault.lockCount;
     const want = ids && ids.length ? new Set(ids) : null;
     const items = [];
     for (const it of vault.secretsCache) {
@@ -41,6 +44,7 @@ function setupTransfer(ui) {
         const payload = normalizeSecretPayload(JSON.parse(new TextDecoder().decode(pt)));
         items.push({ title, payload: mergeFolderIntoTags(payload, it.collection_id) });
       } catch (_) { /* skip undecryptable */ }
+      assertStillOpen(locks); // never offer a partial export as a complete one
     }
     return items;
   }

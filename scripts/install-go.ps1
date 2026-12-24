@@ -179,12 +179,26 @@ function Download-ReleaseBinary([string]$Ref, [string]$Dest) {
   Write-Host "    ← $asset"
   try {
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile "$Dest.tmp"
-    Move-Item -Force "$Dest.tmp" $Dest
-    return $true
   } catch {
     Remove-Item -Force "$Dest.tmp" -ErrorAction SilentlyContinue
     return $false
   }
+  # A file that is not the one listed in the release ends the installation.
+  try {
+    $want = ""
+    Invoke-WebRequest -UseBasicParsing -Uri (Get-ReleaseDownloadUrl $Ref "SHA256SUMS") -OutFile "$Dest.sums"
+    foreach ($line in Get-Content "$Dest.sums") {
+      $parts = $line -split '\s+', 2
+      if ($parts.Count -eq 2 -and $parts[1] -eq $asset) { $want = $parts[0] }
+    }
+    $got = (Get-FileHash -Path "$Dest.tmp" -Algorithm SHA256).Hash
+    if (-not $want -or $got -ne $want) { throw "Prüfsumme von $asset stimmt nicht oder fehlt. Nichts installiert." }
+    Write-Host "    Prüfsumme stimmt."
+    Move-Item -Force "$Dest.tmp" $Dest
+  } finally {
+    Remove-Item -Force -ErrorAction SilentlyContinue "$Dest.tmp", "$Dest.sums"
+  }
+  return $true
 }
 
 function Build-BinaryFromArchive([string]$Ref, [string]$Dest) {

@@ -2,6 +2,9 @@
 # TeamVault tvcli installer (Linux/macOS)
 # Usage:
 #   curl -fsSL https://vault.example/help/install/tvcli.sh | TEAMVAULT_URL=https://vault.example bash
+#
+# The download is compared with the checksum the server states. Optional:
+#   TEAMVAULT_SHA256=<value>  expected checksum from another source, e.g. your administrator
 
 set -euo pipefail
 
@@ -34,14 +37,38 @@ DEST_DIR="${HOME}/.local/bin"
 mkdir -p "$DEST_DIR"
 DEST="${DEST_DIR}/tvcli"
 
+# An installed version stays in place until the new file has been checked.
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
 echo "Lade ${URL} …"
-if ! curl -fsSL "$URL" -o "$DEST"; then
+if ! curl -fsSL "$URL" -o "$TMP/$NAME"; then
   echo "" >&2
   echo "Download fehlgeschlagen. Liegt die Datei unter ${URL}?" >&2
   echo "Admin: scripts/build-tvcli.sh und nach <data-dir>/downloads/ kopieren." >&2
   exit 1
 fi
-chmod +x "$DEST"
+
+WANT="${TEAMVAULT_SHA256:-}"
+if [[ -z "$WANT" ]]; then
+  if ! curl -fsSL "${BASE}/downloads/SHA256SUMS" -o "$TMP/SHA256SUMS"; then
+    echo "Prüfsummen nicht abrufbar (${BASE}/downloads/SHA256SUMS). Nichts installiert." >&2
+    exit 1
+  fi
+  WANT="$(awk -v name="$NAME" '$2 == name { print $1; exit }' "$TMP/SHA256SUMS")"
+fi
+WANT="$(printf '%s' "$WANT" | tr '[:upper:]' '[:lower:]')"
+GOT="$(sha256sum "$TMP/$NAME" | awk '{ print $1 }')"
+if [[ ! "$WANT" =~ ^[0-9a-f]{64}$ || "$GOT" != "$WANT" ]]; then
+  echo "Prüfsumme stimmt nicht. Nichts installiert." >&2
+  echo "  erwartet: ${WANT:-keine Angabe}" >&2
+  echo "  erhalten: $GOT" >&2
+  echo "Bitte den Administrator informieren." >&2
+  exit 1
+fi
+echo "Prüfsumme stimmt: $GOT"
+chmod 755 "$TMP/$NAME"
+mv -f "$TMP/$NAME" "$DEST"
 
 echo "Installiert: $DEST"
 if ! echo ":$PATH:" | grep -q ":${DEST_DIR}:"; then

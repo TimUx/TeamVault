@@ -5,6 +5,7 @@ function setupSharing(ui) {
   const n = ui.n;
   // Used by other parts of the app page.
   Object.assign(ui, {
+    closeShareEditor,
     confirmRecipientKey,
     recipientPubForUser,
     normalizeShareUsersFromPublicKeys,
@@ -676,6 +677,7 @@ function setupSharing(ui) {
   }
 
   async function openShareEditor(id) {
+    const locks = vault.lockCount;
     if (vault.offlineMode) throw new Error("Offline — Teilen nicht möglich");
     const err = n.querySelector("#smAccessErr");
     if (err) { err.hidden = true; err.textContent = ""; }
@@ -693,6 +695,7 @@ function setupSharing(ui) {
       );
       dk.fill(0);
     } catch (_) {}
+    assertStillOpen(locks);
     n.querySelector("#shareAccessTitle").textContent = "Zugriff: " + title;
     ui.shareEditorOpen = true;
     const modal = n.querySelector("#shareAccessModal");

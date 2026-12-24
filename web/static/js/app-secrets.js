@@ -850,11 +850,13 @@ function setupSecrets(ui) {
   // A failed load must not look like an empty vault: entries that are already
   // loaded stay, and the reason is shown.
   async function refreshSecrets(reset, opts = {}) {
+    const locks = vault.lockCount;
     const before = [vault.secretsCache, vault.secretsTotal, vault.secretsOffset];
     try {
       await loadSecrets(reset, opts);
       n.querySelector("#slistErr").hidden = true;
     } catch (e) {
+      if (vault.lockCount !== locks) throw e; // the earlier state is gone for good
       [vault.secretsCache, vault.secretsTotal, vault.secretsOffset] = before;
       let text = e.message;
       if (e.code === "unreachable") {
@@ -873,6 +875,7 @@ function setupSecrets(ui) {
   };
 
   async function loadSecrets(reset, opts) {
+    const locks = vault.lockCount;
     const preserveLoaded = reset && opts.preserveLoaded !== false;
     const baseTargetLoaded = preserveLoaded ? Math.max(vault.secretsCache.length, vault.pageLimit) : vault.pageLimit;
     const maxTargetLoaded = Number.isFinite(opts.maxTargetLoaded)
@@ -885,6 +888,7 @@ function setupSecrets(ui) {
         vault.secretsTotal = vault.secretsCache.length;
         vault.secretsOffset = vault.secretsCache.length;
         await decryptListTitles(vault.secretsCache);
+        assertStillOpen(locks);
       }
       paintSecretList();
       return;
@@ -897,9 +901,10 @@ function setupSecrets(ui) {
       const data = normalizeSecretsList(
         await api(`/api/secrets?limit=${vault.pageLimit}&offset=${vault.secretsOffset}`)
       );
-      vault.secretsTotal = data.total;
       const page = data.items;
       await decryptListTitles(page);
+      assertStillOpen(locks);
+      vault.secretsTotal = data.total;
       vault.secretsCache = vault.secretsCache.concat(page);
       vault.secretsOffset = vault.secretsCache.length;
       if (!reset || !preserveLoaded || vault.secretsCache.length >= vault.secretsTotal) break;

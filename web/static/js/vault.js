@@ -13,6 +13,9 @@ const vault = {
   offlineSnapshot: null,
   offlineCacheEnvelope: null,
   offlinePicker: false,
+  // Counts locks, so that data decrypted for an earlier session is dropped.
+  lockCount: 0,
+  clearView: null, // set by the app page: removes decrypted data
   lastActivity: 0,
   idleTimer: null,
   idleBound: false,
@@ -245,14 +248,21 @@ function downloadOfflineSoftwareKey(key) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Locks an open vault and covers the page. */
+/** For work that spans a lock: throws when the vault was locked since `locks`. */
+function assertStillOpen(locks) {
+  if (vault.lockCount !== locks) throw new Error("Der Vault wurde gesperrt.");
+}
+
+/** Locks an open vault, removes decrypted data and covers the page. */
 function lockVaultNow() {
   if (!vault.sk) return;
   clearVaultKey();
   clearTimeout(vault.idleTimer);
+  vault.lockCount++;
   const overlay = document.getElementById("lockOverlay");
+  if (overlay) overlay.hidden = false; // first, so that nothing stays visible
+  vault.clearView?.();
   if (!overlay) return;
-  overlay.hidden = false;
   const status = document.getElementById("securityStatus");
   if (status) status.textContent = "Vault gesperrt";
   const mpw = overlay.querySelector("#lockMpw");

@@ -24,7 +24,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/teamvault/teamvault/internal/cryptocore"
@@ -42,7 +41,9 @@ var (
 
 func main() {
 	base := flag.String("base", envOr("TEAMVAULT_BASE", "http://127.0.0.1:8080"), "API base URL")
-	apiKey := flag.String("api-key", os.Getenv("TEAMVAULT_API_KEY"), "Bearer API key (optional)")
+	// No environment value as default: "-help" would print the key.
+	apiKey := flag.String("api-key", "", "deprecated: use -api-key-file or TEAMVAULT_API_KEY")
+	apiKeyFile := flag.String("api-key-file", "", "file with the API key (- = standard input)")
 	flag.Parse()
 	args := flag.Args()
 	if len(args) < 1 {
@@ -56,7 +57,20 @@ func main() {
 	if plainHTTP(*base) {
 		fmt.Fprintln(os.Stderr, "WARNUNG: Verbindung ohne HTTPS. Login-Passwort und Sitzung sind im Netzwerk mitlesbar.")
 	}
-	c, err := newClient(*base, *apiKey)
+	warnSecretArgs(os.Stderr, flag.CommandLine)
+	key := *apiKey
+	switch {
+	case args[0] == "login" || args[0] == "logout": // about the stored session
+		key = ""
+	case *apiKeyFile != "":
+		var err error
+		if key, err = readInput(*apiKeyFile, "API-Key", true); err != nil {
+			fatal(err)
+		}
+	case key == "":
+		key = os.Getenv("TEAMVAULT_API_KEY")
+	}
+	c, err := newClient(*base, key)
 	if err != nil {
 		fatal(err)
 	}
@@ -94,6 +108,11 @@ func main() {
 		}
 		zero(pw)
 		fmt.Println("logged in (session cookie stored)")
+	case "logout":
+		if err := c.logout(); err != nil {
+			fatal(err)
+		}
+		fmt.Println("logged out")
 	case "secrets":
 		if len(args) < 2 {
 			fatal(fmt.Errorf("secrets requires list|get|create|update"))
@@ -121,12 +140,14 @@ func main() {
 			id := fs.String("id", "", "secret id (update only)")
 			title := fs.String("title", "", "title (required for create)")
 			user := fs.String("username", "", "username field")
-			pass := fs.String("password", "", "password field (prefer prompt if empty)")
+			pass := fs.String("password", "", "deprecated: use -password-file")
+			passFile := fs.String("password-file", "", "file with the password (- = standard input or prompt)")
 			urlsFlag := fs.String("urls", "", "URLs separated by ;")
 			urlFlags := stringSlice{}
 			fs.Var(&urlFlags, "url", "single URL (repeatable)")
 			notes := fs.String("notes", "", "notes")
-			totp := fs.String("totp", "", "TOTP seed or otpauth URL")
+			totp := fs.String("totp", "", "deprecated: use -totp-file")
+			totpFile := fs.String("totp-file", "", "file with TOTP seed or otpauth URL (- = standard input or prompt)")
 			tags := fs.String("tags", "", "comma-separated tags")
 			favorite := fs.Bool("favorite", false, "mark favorite")
 			folder := fs.String("folder", "", "collection / folder id")
@@ -136,12 +157,13 @@ func main() {
 			fs.Var(&shareUsers, "share-user", "user id to share with (repeatable; create)")
 			fs.Var(&shareGroups, "share-group", "group id to share with (repeatable; create)")
 			acceptKeys := fs.Bool("accept-changed-keys", false, "accept changed recipient keys after comparing the fingerprints (create)")
-			sshPriv := fs.String("ssh-private", "", "SSH private key (PEM text)")
-			sshPrivFile := fs.String("ssh-private-file", "", "SSH private key file")
+			sshPriv := fs.String("ssh-private", "", "deprecated: use -ssh-private-file")
+			sshPrivFile := fs.String("ssh-private-file", "", "SSH private key file (- = standard input)")
 			sshPub := fs.String("ssh-public", "", "SSH public key")
 			sshPubFile := fs.String("ssh-public-file", "", "SSH public key file")
 			s3Access := fs.String("s3-access", "", "S3 access key")
-			s3Secret := fs.String("s3-secret", "", "S3 secret key")
+			s3Secret := fs.String("s3-secret", "", "deprecated: use -s3-secret-file")
+			s3SecretFile := fs.String("s3-secret-file", "", "file with the S3 secret key (- = standard input or prompt)")
 			cert := fs.String("cert", "", "certificate PEM text")
 			certFile := fs.String("cert-file", "", "certificate PEM file")
 			extraFlags := stringSlice{}
@@ -151,6 +173,13 @@ func main() {
 			_ = fs.Parse(args[2:])
 			provided := map[string]bool{}
 			fs.Visit(func(f *flag.Flag) { provided[f.Name] = true })
+			warnSecretArgs(os.Stderr, fs)
+			for _, e := range extraFlags {
+				if strings.HasPrefix(strings.TrimSpace(e), "secret=") {
+					warnSecretArg(os.Stderr, "-extra secret=…", "-extra-file")
+					break
+				}
+			}
 			if args[1] == "update" {
 				if *id == "" && fs.NArg() > 0 {
 					*id = fs.Arg(0)
@@ -160,6 +189,18 @@ func main() {
 				}
 			} else if *title == "" {
 				fatal(fmt.Errorf("create requires -title"))
+			}
+			for _, f := range []struct {
+				name, label, path string
+				value             *string
+			}{
+				{"password", "Secret password", *passFile, pass},
+				{"totp", "TOTP seed", *totpFile, totp},
+				{"s3-secret", "S3 secret key", *s3SecretFile, s3Secret},
+			} {
+				if err := resolveSecretFile(provided, f.name, f.label, f.path, f.value); err != nil {
+					fatal(err)
+				}
 			}
 			in := secretFlagInput{
 				title: *title, username: *user, password: *pass,
@@ -211,26 +252,29 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `tvcli — TeamVault CLI (standalone; client-side crypto via cryptocore)
 
 Usage:
-  tvcli -base URL [-api-key KEY] login -tenant SLUG -user NAME
-  tvcli [-api-key KEY] whoami
+  tvcli -base URL login -tenant SLUG -user NAME
+  tvcli -base URL logout
+  tvcli [-api-key-file PATH] whoami
   tvcli secrets list
   tvcli secrets get -id ID
-  tvcli secrets create -title TITLE [-username U] [-password P]
-      [-url URL]… [-urls "a;b"] [-notes N] [-totp SEED] [-tags t1,t2] [-favorite]
+  tvcli secrets create -title TITLE [-username U] [-password-file PATH]
+      [-url URL]… [-urls "a;b"] [-notes N] [-totp-file PATH] [-tags t1,t2] [-favorite]
       [-folder NAME] [-visibility private|shared]
       [-share-user UID]… [-share-group GID]… [-accept-changed-keys]
-      [-ssh-private TEXT|-ssh-private-file PATH] [-ssh-public …]
-      [-s3-access KEY] [-s3-secret KEY]
+      [-ssh-private-file PATH] [-ssh-public TEXT|-ssh-public-file PATH]
+      [-s3-access KEY] [-s3-secret-file PATH]
       [-cert PEM|-cert-file PATH]
       [-extra type=label:value]… [-extra-file type=label:path]…
   tvcli secrets update -id ID [-title T] [-username U] … (same field flags as create)
 
   tvcli escrow-split -k 3 -n 5 -in escrow.sk
-  tvcli escrow-combine share1.hex share2.hex share3.hex
+  tvcli escrow-combine share1.txt share2.txt share3.txt
   tvcli -base URL update-check
   tvcli version
 
-Auth: session cookie after login, or TEAMVAULT_API_KEY / -api-key.
+Auth: session per server address after login, or TEAMVAULT_API_KEY / -api-key-file.
+Secret values: PATH "-" reads standard input, or asks without echo in a terminal.
+  Passing them as arguments still works but is deprecated (process list, history).
 Unlock: master password prompted when decrypting (never sent to server).
 No Go toolchain or other runtime required for release binaries.
 `)
@@ -330,7 +374,9 @@ func newClient(base, apiKey string) (*client, error) {
 		return c, nil
 	}
 	c.state = filepath.Join(dir, "teamvault", "cookies.json")
-	_ = c.loadCookies()
+	if apiKey == "" { // the server would prefer the session to the key
+		_ = c.loadCookies()
+	}
 	return c, nil
 }
 
@@ -651,11 +697,7 @@ func splitComma(s string) []string {
 
 func valueOrFile(text, path string) (string, error) {
 	if path != "" {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return "", err
-		}
-		return string(b), nil
+		return readInput(path, "Value", false)
 	}
 	return text, nil
 }
@@ -675,11 +717,10 @@ func parseExtraFlag(spec string, fromFile bool) (map[string]string, error) {
 	label := strings.TrimSpace(rest[:colon])
 	val := rest[colon+1:]
 	if fromFile {
-		b, err := os.ReadFile(val)
-		if err != nil {
+		var err error
+		if val, err = readInput(val, label, false); err != nil {
 			return nil, err
 		}
-		val = string(b)
 	}
 	if typ == "" {
 		typ = "text"
@@ -1168,47 +1209,14 @@ func (c *client) getRaw(path string) ([]byte, error) {
 	return b, nil
 }
 
-type cookieFile struct {
-	Cookies []*http.Cookie `json:"cookies"`
-}
-
-func (c *client) saveCookies() error {
-	if c.state == "" || c.apiKey != "" {
-		return nil
-	}
-	u, err := url.Parse(c.base)
-	if err != nil {
-		return err
-	}
-	_ = os.MkdirAll(filepath.Dir(c.state), 0o700)
-	cf := cookieFile{Cookies: c.http.Jar.Cookies(u)}
-	b, _ := json.Marshal(cf)
-	return os.WriteFile(c.state, b, 0o600)
-}
-
-func (c *client) loadCookies() error {
-	if c.state == "" {
-		return nil
-	}
-	b, err := os.ReadFile(c.state)
-	if err != nil {
-		return err
-	}
-	var cf cookieFile
-	if err := json.Unmarshal(b, &cf); err != nil {
-		return err
-	}
-	u, err := url.Parse(c.base)
-	if err != nil {
-		return err
-	}
-	c.http.Jar.SetCookies(u, cf.Cookies)
-	return nil
-}
-
 func readSecret(prompt string) ([]byte, error) {
+	in, done, err := openTerminal()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	fmt.Fprint(os.Stderr, prompt)
-	pw, err := term.ReadPassword(int(syscall.Stdin))
+	pw, err := term.ReadPassword(int(in.Fd()))
 	fmt.Fprintln(os.Stderr)
 	return pw, err
 }
@@ -1291,12 +1299,16 @@ func escrowCombine(paths []string) error {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			// treat as hex string
+			warnSecretArg(os.Stderr, "escrow-combine", "eine Datei je Share")
 			b, err = hex.DecodeString(strings.TrimSpace(p))
 			if err != nil {
 				return err
 			}
 		} else {
 			b = bytes.TrimSpace(b)
+			if bytes.HasPrefix(b, []byte("share_")) { // line printed by escrow-split
+				_, b, _ = bytes.Cut(b, []byte("="))
+			}
 			if decoded, err := hex.DecodeString(string(b)); err == nil {
 				b = decoded
 			}

@@ -215,6 +215,7 @@ function setupDetail(ui) {
   // --- Trash ---
 
   async function loadTrash() {
+    const locks = vault.lockCount;
     const box = n.querySelector("#trashList");
     const err = n.querySelector("#trashErr"); err.hidden = true;
     const act = (fn) => async () => {
@@ -225,6 +226,7 @@ function setupDetail(ui) {
       const { items, retention_days: days } = await api("/api/trash");
       setHintBox(n.querySelector("#trashHint"), `Gelöschte Secrets lassen sich ${days === 1 ? "einen Tag" : days + " Tage"} lang wiederherstellen. Freigaben bleiben dabei erhalten. Danach werden sie endgültig gelöscht.`);
       await ui.decryptListTitles(items.map((it) => Object.assign(it, { has_access: true })));
+      assertStillOpen(locks);
       box.replaceChildren();
       if (!items.length) box.append(el(`<p class="hint">Der Papierkorb ist leer.</p>`));
       items.sort((a, b) => b.deleted_at.localeCompare(a.deleted_at));
@@ -294,6 +296,7 @@ function setupDetail(ui) {
   }
 
   async function runSecretCheck({ leaks = false } = {}) {
+    const locks = vault.lockCount;
     const status = n.querySelector("#checkStatus");
     const box = n.querySelector("#checkList");
     const btn = n.querySelector("#checkRun");
@@ -316,6 +319,7 @@ function setupDetail(ui) {
         leaked = await TVSecretCheck.findLeaked(entries.map((e) => e.payload?.password),
           async (prefix) => (await api("/api/breach/range/" + prefix)).suffixes);
       }
+      assertStillOpen(locks);
       const found = TVSecretCheck.check(entries, Date.now(), leaked);
       const checked = entries.length === 1 ? "1 Eintrag" : `${entries.length} Einträge`;
       status.textContent = (found.length
@@ -395,6 +399,7 @@ function setupDetail(ui) {
   };
 
   async function openSecret(id) {
+    const locks = vault.lockCount;
     const err = n.querySelector("#derr"); err.hidden = true;
     const panel = n.querySelector("#sdetail");
     panel.hidden = false;
@@ -435,6 +440,7 @@ function setupDetail(ui) {
       );
       const payload = normalizeSecretPayload(JSON.parse(new TextDecoder().decode(pt)));
       dk.fill(0);
+      assertStillOpen(locks);
       ui.applyReadOnlyFavorite(det, payload);
       ui.currentSecretPayload = payload;
       ui.currentSecretTitle = title;
@@ -555,6 +561,7 @@ function setupDetail(ui) {
           }
         };
         await tick();
+        assertStillOpen(locks);
         vault.totpTimer = setInterval(tick, 1000);
         if (copyBtn) {
           copyBtn.onclick = async () => {

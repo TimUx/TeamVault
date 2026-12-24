@@ -50,7 +50,7 @@
             <button type="button" class="btn-icon" data-copy="cmdUnix" data-copy-icon-only="1" aria-label="Linux/macOS-Einzeiler kopieren" title="Linux/macOS-Einzeiler kopieren"></button>
             <span class="hint help-copy-feedback" aria-live="polite"></span>
           </div>
-          <p class="help-note">Das Skript wählt amd64 oder arm64 und legt <code>tvcli</code> nach <code>~/.local/bin</code>.</p>
+          <p class="help-note">Das Skript wählt amd64 oder arm64 und legt <code>tvcli</code> nach <code>~/.local/bin</code>. Stimmt die Prüfsumme nicht, installiert es nichts.</p>
         </div>
         <div class="help-step">
           <h3>Manuell</h3>
@@ -89,8 +89,11 @@
 tvcli secrets list
 tvcli secrets get -id sec_…
 tvcli secrets create -title "VPN" -username alice
-tvcli secrets update -id sec_… -title "VPN neu"</code>
+tvcli secrets update -id sec_… -title "VPN neu"
+tvcli secrets update -id sec_… -password-file -
+tvcli logout</code>
           <p class="help-note">Master-Passwort wird nur lokal abgefragt — nicht an den Server gesendet.</p>
+          <p class="help-note"><strong>Geheimnisse nicht als Argument übergeben</strong>, sonst stehen sie in Prozessliste und Shell-Historie. <code>-password-file</code>, <code>-totp-file</code>, <code>-s3-secret-file</code>, <code>-ssh-private-file</code> und <code>-api-key-file</code> lesen aus einer Datei. <code>-</code> steht für die Standardeingabe oder eine verdeckte Abfrage.</p>
         </div>
         <p class="help-note"><strong>Version veraltet:</strong> Lehnt der Server <code>tvcli</code> als veraltet ab, das Programm wie oben durch die aktuelle Version ersetzen.</p>
         <p class="help-note"><strong>Image/Docker:</strong> Die CLI ist im Server-Image enthalten, in Release-Images auch die Desktop-App. Beides wird beim Start nach <code>/downloads/</code> bereitgestellt. Manuell: <code>scripts/pack-clients.ps1</code>.</p>

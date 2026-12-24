@@ -465,6 +465,52 @@ function setupSession(ui) {
     btn.onclick = () => applyAccent(btn.dataset.accentChoice);
   });
 
+  let afterLockNotice = "";
+  function showAfterLockNotice() {
+    if (afterLockNotice) addNotice("afterLockNotice", afterLockNotice);
+    afterLockNotice = "";
+  }
+
+  /** Removes everything decrypted from memory and page. Runs on every lock. */
+  function clearView() {
+    const val = (sel) => n.querySelector(sel)?.value || "";
+    const lost = [];
+    if (val("#stitle") || val("#suser") || val("#spw") || n.querySelector("#sextraSlots").children.length ||
+        !n.querySelector("#deditForm").hidden || val("#simport")) {
+      lost.push("Nicht gespeicherte Eingaben wurden beim Sperren verworfen.");
+    }
+    if (val("#mpw_kit") || val("#rk_kit")) {
+      lost.push("Das angezeigte Recovery-Kit wurde beim Sperren entfernt. Haben Sie es noch nicht gespeichert, erzeugen Sie bitte ein neues.");
+    }
+    if (n.querySelector("#ktoken").textContent) {
+      lost.push("Der angezeigte API-Key wurde beim Sperren entfernt. Haben Sie ihn noch nicht gespeichert, erstellen Sie bitte einen neuen.");
+    }
+    afterLockNotice = lost.join(" ");
+
+    n.querySelector("#vaultui").hidden = true;
+    document.querySelectorAll("dialog[open]").forEach((dlg) => dlg.close()); // counts as cancelled
+    vault.secretsCache = [];
+    vault.secretsTotal = 0;
+    vault.secretsOffset = 0;
+    vault.selectedIds.clear();
+    vault.searchQuery = "";
+    vault.tagFilters = [];
+    vault.secretAccess = null;
+    ui.closeShareEditor();
+    ui.closeSecretModal();
+    ui.currentSecret = null;
+    ui.currentSecretPayload = null;
+    ui.currentSecretTitle = "";
+    ui.resetCreateForm();
+    ui.resetImportUi();
+    n.querySelectorAll("#dtitle, #dfields, #drec, #dversionList, #slist, #stagOptions, #trashList, #checkList, #checkStatus, #shareAccessTitle, #expiryBannerText, #ktoken")
+      .forEach((box) => box.replaceChildren());
+    n.querySelectorAll("#edtitle, #edtags, #eduser, #edpw, #ssearch, #sBatchTags, #sBatchTagsRemove, #simport, #bak_file, #mpw_kit, #rk_kit, #vaultui input[type=password]")
+      .forEach((input) => { input.value = ""; });
+    n.querySelectorAll("#expiryBanner, #rk_kitWrap, #ktoken").forEach((box) => { box.hidden = true; });
+  }
+  vault.clearView = clearView;
+
   async function afterUnlock() {
     try {
       vault.me = await api("/api/me");
@@ -493,6 +539,7 @@ function setupSession(ui) {
     }
     n.querySelector("#vaultui").hidden = false;
     n.querySelector("#mpw").value = "";
+    showAfterLockNotice();
     // Start page first: loading takes a while, and a later jump would undo
     // whatever the user has opened in the meantime.
     vault.secretsCache = [];
@@ -682,23 +729,23 @@ function setupSession(ui) {
       } else {
         await unlockVault(mpw);
       }
-      n.querySelector("#lockOverlay").hidden = true;
       n.querySelector("#lockMpw").value = "";
       const status = n.querySelector("#securityStatus");
       if (status) status.textContent = "Vault entsperrt";
-      touchIdle();
-      try {
-        await ui.autoRefreshSecrets("unlock", { force: true, propagateAuth: true });
-      } catch (e) {
-        if (e?.status === 401 || e?.status === 403) {
-          clearVaultKey();
-          announceA11y("Sitzung abgelaufen. Bitte erneut anmelden.");
-          tvGo("/login");
-          return;
-        }
-        throw e;
+      // Locking has emptied the page, so it is built up as after signing in.
+      if (vault.offlineMode) {
+        await ui.afterOfflineUnlock();
+        showAfterLockNotice();
+      } else {
+        await afterUnlock();
       }
     } catch (e) {
+      if (e?.status === 401 && !vault.offlineMode) {
+        clearVaultKey();
+        announceA11y("Sitzung abgelaufen. Bitte erneut anmelden.");
+        tvGo("/login");
+        return;
+      }
       err.hidden = false; err.textContent = e.message;
       if (vault.offlineMode) clearVaultKey();
     } finally {

@@ -20,7 +20,7 @@ $env:TEAMVAULT_URL='https://IHRE-VAULT-URL'; irm "$env:TEAMVAULT_URL/help/instal
 curl -fsSL "https://IHRE-VAULT-URL/help/install/tvcli.sh" | TEAMVAULT_URL="https://IHRE-VAULT-URL" bash
 ```
 
-Die Skripte laden das Binary von `https://…/downloads/` (im Docker-Image automatisch bereitgestellt).
+Die Skripte laden das Binary von `https://…/downloads/` (im Docker-Image automatisch bereitgestellt) und vergleichen es mit `https://…/downloads/SHA256SUMS`. Passt es nicht, wird nichts installiert, eine vorhandene Version bleibt. Das erkennt beschädigte Downloads, aber keinen manipulierten Server. Dagegen hilft eine Prüfsumme aus anderer Quelle, zum Beispiel vom Administrator: vorher `TEAMVAULT_SHA256` setzen.
 
 In der Web-App: **Konto & Sicherheit → Clients** oder Hilfe **`/help/cli`** — Download und Installations-Einzeiler für Ihre Instanz (sichtbar nur, wenn der Plattform-Administrator die CLI-Integration unter **Administration → Client-Integrationen** aktiviert hat; `/downloads/` bleibt immer verfügbar).
 
@@ -57,12 +57,9 @@ $env:TEAMVAULT_API_KEY = "tvk_…"
 tvcli -base https://IHRE-VAULT-URL whoami
 ```
 
-Mit API-Key:
+Statt der Umgebungsvariable geht auch eine Datei: `tvcli -api-key-file PFAD whoami`.
 
-```powershell
-$env:TEAMVAULT_API_KEY = "tvk_…"
-tvcli -base https://IHRE-VAULT-URL whoami
-```
+Die Sitzung gilt nur für die Server-Adresse, an der Sie sich angemeldet haben, und wird an keine andere gesendet. `tvcli -base https://IHRE-VAULT-URL logout` beendet sie. Mit API-Key wird die gespeicherte Sitzung nicht benutzt. Nach dem Update von einer Version bis 1.6.11 ist einmal eine neue Anmeldung nötig.
 
 ## Nutzen
 
@@ -72,6 +69,26 @@ tvcli secrets get -id sec_…
 tvcli secrets create -title "VPN" -username alice
 tvcli secrets update -id sec_… -title "VPN neu" -notes "…"
 ```
+
+**Geheimnisse nicht als Argument übergeben.** Argumente stehen in der Prozessliste und in der Shell-Historie. Ohne Angabe fragt `create` das Passwort verdeckt ab. Für alles andere gibt es Dateien:
+
+| Statt | Verwenden |
+|-------|-----------|
+| `-password` | `-password-file PFAD` |
+| `-totp` | `-totp-file PFAD` |
+| `-s3-secret` | `-s3-secret-file PFAD` |
+| `-ssh-private` | `-ssh-private-file PFAD` |
+| `-extra secret=…` | `-extra-file secret=Label:PFAD` |
+| `-api-key` | `-api-key-file PFAD` oder `TEAMVAULT_API_KEY` |
+
+`-` als Pfad liest die Standardeingabe (nur für einen Wert je Aufruf). Bei Passwort, TOTP, S3- und API-Key fragt `tvcli` im Terminal stattdessen verdeckt nach. Das Master-Passwort wird immer am Terminal abgefragt:
+
+```bash
+pwgen -s 24 1 | tvcli secrets create -title "VPN" -username alice -password-file -
+tvcli secrets update -id sec_… -password-file -
+```
+
+Die alten Argumente funktionieren weiter, `tvcli` warnt aber davor.
 
 Hat ein Empfänger (`-share-user`, `-share-group`) einen anderen Vault-Schlüssel als bisher, bricht der Befehl ab und zeigt beide Fingerabdrücke. Nach dem Vergleich mit der Person den Befehl mit `-accept-changed-keys` wiederholen.
 

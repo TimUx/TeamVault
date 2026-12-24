@@ -47,6 +47,13 @@ jobs:
       - name: Docker installer test
         run: bash scripts/test-install-docker.sh
 
+      - name: Installer download tests (tvcli, server binary)
+        run: bash scripts/test-install-downloads.sh
+
+      - name: Installer tests (PowerShell)
+        shell: pwsh
+        run: ./scripts/test-install.ps1
+
       - name: Run pentest / finding regression tests
         run: go test ./internal/server/ -run 'TestPentest|TestFinding|TestAuthz|TestAdmin' -count=1 -timeout 10m
 
