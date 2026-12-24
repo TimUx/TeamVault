@@ -85,7 +85,7 @@ func TestAdminRecovery(t *testing.T) {
 			postJSONCookie(t, e.url+"/api/vault/onboard", map[string]any{
 				"public_key_b64": b64(kp.Public[:]), "encrypted_private_key_b64": b64(sealed.Ciphertext),
 				"encrypted_private_key_nonce_b64": b64(sealed.Nonce), "salt_b64": b64(sealed.Salt),
-				"escrow_envelope_b64": b64(pack(env)), "argon2": e.argon,
+				"escrow_envelope_b64": b64(pack(env)), "escrow_public_key_b64": b64(escrow.Public[:]), "argon2": e.argon,
 			}, jar)
 			id := getJSONCookie(t, e.url+"/api/me", jar)["user_id"].(string)
 			return policyUser{id: id, jar: jar, pub: bytes.Clone(kp.Public[:])}, bytes.Clone(kp.Private[:])
@@ -177,7 +177,7 @@ func TestAdminRecovery(t *testing.T) {
 		escrowAgain, _ := cryptocore.SealDataKeyForRecipient(sk, escrow.Public[:], 1)
 		do("store new master password", alice, http.MethodPost, "/api/vault/change-master", map[string]any{
 			"encrypted_private_key_b64": b64(bytes.Repeat([]byte{1}, 48)), "encrypted_private_key_nonce_b64": b64(make([]byte, 24)),
-			"salt_b64": b64(make([]byte, 16)), "escrow_envelope_b64": b64(pack(escrowAgain)), "argon2": e.argon, "reauth_password": pw,
+			"salt_b64": b64(make([]byte, 16)), "escrow_envelope_b64": b64(pack(escrowAgain)), "escrow_public_key_b64": b64(escrow.Public[:]), "argon2": e.argon, "reauth_password": pw,
 		}, http.StatusOK)
 		if st := do("after", alice, http.MethodGet, "/api/vault/recovery", nil, http.StatusOK); st["status"] != "none" {
 			t.Fatalf("request left over: %v", st)

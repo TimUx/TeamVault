@@ -1199,8 +1199,10 @@ func (a *API) handlePersistKDFParams(w http.ResponseWriter, r *http.Request) {
 // setEscrowEnvelope takes over the private key sealed for the escrow key. While
 // the tenant has none yet, the client deposits it later.
 func setEscrowEnvelope(w http.ResponseWriter, u *store.UserRecord, ten *store.Tenant, req onboardReq) bool {
-	if req.EscrowKey != "" && req.EscrowKey != base64.StdEncoding.EncodeToString(ten.EscrowPublicKey) {
-		writeErr(w, http.StatusConflict, "Der Escrow-Schlüssel wurde gerade geändert. Bitte noch einmal versuchen.")
+	// A page from before the update does not name the key; its envelope may be
+	// sealed for a former one.
+	if req.EscrowKey != base64.StdEncoding.EncodeToString(ten.EscrowPublicKey) {
+		writeErr(w, http.StatusConflict, "Der Escrow-Schlüssel wurde geändert. Bitte die Seite neu laden und noch einmal versuchen.")
 		return false
 	}
 	u.EscrowEnvelope, u.EscrowEnvelopeKey = nil, nil

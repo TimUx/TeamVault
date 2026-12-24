@@ -168,7 +168,7 @@ func TestEscrowCustodians(t *testing.T) {
 		// Renewing vault keys takes the share along.
 		pub, sk, renew := identity()
 		renew["reauth_password"], renew["envelopes"] = pw, []any{}
-		renew["escrow_envelope_b64"] = seal(sk, escrow.Public[:])
+		renew["escrow_envelope_b64"], renew["escrow_public_key_b64"] = seal(sk, escrow.Public[:]), enc(escrow.Public[:])
 		do("renew without the share", bob, http.MethodPost, "/api/vault/renew-keys", renew, http.StatusConflict)
 		renew["escrow_shares"] = []any{map[string]any{"escrow_public_key_b64": enc(escrow.Public[:]), "sealed_b64": seal(bytes.Repeat([]byte{2}, 32), pub)}}
 		do("renew", bob, http.MethodPost, "/api/vault/renew-keys", renew, http.StatusOK)
@@ -204,7 +204,7 @@ func TestEscrowCustodians(t *testing.T) {
 
 		// berta receives her share while her new master password is still uploading.
 		_, _, change := identity()
-		change["reauth_password"], change["escrow_envelope_b64"] = pw, seal(sks[berta.id], next.Public[:])
+		change["reauth_password"], change["escrow_envelope_b64"], change["escrow_public_key_b64"] = pw, seal(sks[berta.id], next.Public[:]), enc(next.Public[:])
 		raw, _ = json.Marshal(change)
 		slow, upload := io.Pipe()
 		slowReq, _ := http.NewRequest(http.MethodPost, e.url+"/api/vault/change-master", slow)
@@ -232,6 +232,13 @@ func TestEscrowCustodians(t *testing.T) {
 		if len(own(berta)) != 1 {
 			t.Fatal("share lost with a simultaneous change of the master password")
 		}
+
+		// A page from before the update does not say which key it sealed for.
+		_, _, stale := identity()
+		stale["reauth_password"], stale["escrow_envelope_b64"] = pw, seal(sks[alice.id], escrow.Public[:])
+		do("envelope without its key", alice, http.MethodPost, "/api/vault/change-master", stale, http.StatusConflict)
+		stale["escrow_public_key_b64"] = enc(escrow.Public[:])
+		do("envelope for the former key", alice, http.MethodPost, "/api/vault/change-master", stale, http.StatusConflict)
 
 		// The former shares stay until no vault depends on them.
 		if len(own(admin)) != 1 || len(own(bob)) != 2 {
