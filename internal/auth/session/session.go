@@ -178,6 +178,14 @@ func (s *Store) DeleteByTenant(tenantID store.TenantID) {
 	s.persist()
 }
 
+// DeleteAll signs everybody out.
+func (s *Store) DeleteAll() {
+	s.mu.Lock()
+	clear(s.sessions)
+	s.mu.Unlock()
+	s.persist()
+}
+
 func (s *Store) persist() {
 	if s.path == "" {
 		return

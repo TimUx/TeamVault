@@ -45,6 +45,19 @@ check pinned-ref v9.8.7 v1.2.3 v1.2.3 1.2.3
 check branch v9.8.7 main main latest
 check api-down "" "" main latest
 
+# Update of an installation from before TEAMVAULT_PUBLISH_BIND: local port, with a note.
+old="$T/update"
+mkdir -p "$old"
+printf 'TEAMVAULT_PUBLISH_PORT=18080\nTEAMVAULT_IMAGE=x\n' >"$old/.env"
+check update v9.8.7 "" v9.8.7 9.8.7
+grep -q '^TEAMVAULT_PUBLISH_BIND=127.0.0.1$' "$old/.env" && grep -q "ACHTUNG" "$T/update.out" ||
+  { echo "FAIL update: port binding"; exit 1; }
+# A chosen address survives the next run, without the note.
+sed -i 's/^TEAMVAULT_PUBLISH_BIND=.*/TEAMVAULT_PUBLISH_BIND=192.0.2.7/' "$old/.env"
+check update v9.8.7 "" v9.8.7 9.8.7
+grep -q '^TEAMVAULT_PUBLISH_BIND=192.0.2.7$' "$old/.env" && ! grep -q "ACHTUNG" "$T/update.out" ||
+  { echo "FAIL update: chosen address"; exit 1; }
+
 if grep -nE 'teamvault:[0-9]+\.[0-9]|"v[0-9]+\.[0-9]+\.[0-9]+"' docker-compose.yml .env.example scripts/install-docker.sh scripts/install-docker.ps1; then
   echo "FAIL: hard-coded version"
   exit 1

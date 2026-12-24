@@ -19,6 +19,7 @@ function stepView(repaint) {
   if (state.step === 0) {
     const n = el(`<div>
       <h1>Willkommen bei TeamVault</h1>
+      ${insecureConnectionHtml()}
       ${hintBox("Zero-Knowledge Passwortmanager. Secrets werden nur clientseitig entschlüsselt. Genau ein Bootstrap-Secret entsperrt die Config.")}
       ${hintBox("Der erste Admin ist immer lokal authentifiziert (Schutz vor LDAP-Aussperrung).")}
       <div class="row"><button class="btn-accent" type="button">Weiter</button></div>
@@ -260,6 +261,7 @@ function renderLogin(app) {
   const n = el(`<div class="panel">
     <h1>Login</h1>
     <div id="loginStep1">
+      ${insecureConnectionHtml()}
       ${hintBox("Login-Passwort oder Passkey. Zum Entschlüsseln des Vaults brauchen Sie weiterhin Ihr Master-Passwort.")}
       ${hintBox("Für die Wiederherstellung per Recovery-Kit ist eine Online-Anmeldung erforderlich. Danach öffnet sich im Entsperrbildschirm direkt der Recovery-Bereich.", { id: "loginRecoverHint", hidden: true })}
       <div id="tenantChoice">
@@ -456,7 +458,10 @@ function renderLogin(app) {
       });
       await finishAuth(res, tenant);
     } catch (e) {
-      setLoginErr(e.message);
+      // The server does not tell whether the account has a passkey.
+      setLoginErr(e.name === "NotAllowedError" || e.message === "passkey verification failed"
+        ? "Passkey-Anmeldung abgebrochen, oder für dieses Konto gibt es auf diesem Gerät keinen Passkey. Sie können sich mit dem Login-Passwort anmelden."
+        : e.message);
     }
   };
   n.querySelector("#doTotpLogin").onclick = async () => {

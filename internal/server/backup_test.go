@@ -92,6 +92,7 @@ func TestAdminBackupRestoreAndMigratePreservesCiphertext(t *testing.T) {
 	if ok["status"] != "ok" {
 		t.Fatal(ok)
 	}
+	postJSON(t, ts.URL+"/api/auth/login", map[string]string{"username": "admin", "password": testPW}, jar)
 	got := getJSONCookie(t, ts.URL+"/api/secrets/"+sid, jar)
 	if got["id"] != sid {
 		t.Fatalf("secret lost after restore: %#v", got)

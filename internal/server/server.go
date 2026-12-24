@@ -565,6 +565,7 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// JIT LDAP provision on first successful bind
 		if !ldapCfg.Enabled {
+			password.Burn(req.Password)
 			a.loginGuard.failed(key, ip, nil)
 			a.auditLoginFailed(r, tenant.ID, nil, "unknown_user")
 			writeErr(w, http.StatusUnauthorized, "invalid credentials")
@@ -572,6 +573,7 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		dn, lerr := ldapauth.Authenticate(ldapCfg, req.Username, req.Password)
 		if lerr != nil {
+			password.Burn(req.Password)
 			a.loginGuard.failed(key, ip, nil)
 			a.auditLoginFailed(r, tenant.ID, nil, "unknown_user")
 			writeErr(w, http.StatusUnauthorized, "invalid credentials")
@@ -598,18 +600,25 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 			}
 		case "ldap":
 			if !ldapCfg.Enabled {
-				writeErr(w, http.StatusUnauthorized, "ldap unavailable")
+				password.Burn(req.Password)
+				a.loginGuard.failed(key, ip, user)
+				a.auditLoginFailed(r, tenant.ID, user, "ldap_off")
+				writeErr(w, http.StatusUnauthorized, "invalid credentials")
 				return
 			}
 			// Bind with the stored name: the account was found ignoring case, but a
 			// DN typed in another case may belong to somebody else.
 			if _, lerr := ldapauth.Authenticate(ldapCfg, user.Username, req.Password); lerr != nil {
+				password.Burn(req.Password)
 				a.loginGuard.failed(key, ip, user)
 				a.auditLoginFailed(r, tenant.ID, user, "password")
 				writeErr(w, http.StatusUnauthorized, "invalid credentials")
 				return
 			}
 		default:
+			password.Burn(req.Password)
+			a.loginGuard.failed(key, ip, user)
+			a.auditLoginFailed(r, tenant.ID, user, "no_password")
 			writeErr(w, http.StatusUnauthorized, "invalid credentials")
 			return
 		}
@@ -635,22 +644,26 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 	var users, failed []*store.UserRecord
 	var reasons []string
 	ip := a.clientIP(r)
-	wait := a.loginGuard.wait(guardKey("", req.Username), ip)
-	known := false
+	// Failures count in every tenant, whether or not the name exists there. The
+	// waiting time would otherwise show which names exist.
+	var wait time.Duration
+	var unknown []string
+	checked := false
 	for _, tenant := range tenants {
 		if tenant.Status == "disabled" {
 			continue
 		}
 		user, uerr := a.App.Vault.GetUserByUsername(r.Context(), tenant.ID, req.Username)
-		if uerr != nil {
-			continue
-		}
-		known = true
 		key := guardKey(tenant.ID, req.Username)
 		if left := a.loginGuard.wait(key, ip); left > 0 {
 			wait = max(wait, left)
 			continue
 		}
+		if uerr != nil {
+			unknown = append(unknown, key)
+			continue
+		}
+		checked = true
 		if !authenticateUser(a, &tenant, user, req.Password) {
 			a.loginGuard.failed(key, ip, user)
 			failed = append(failed, user)
@@ -669,12 +682,15 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 		for i, u := range failed {
 			a.auditLoginFailed(r, u.TenantID, u, reasons[i])
 		}
+		for _, key := range unknown {
+			a.loginGuard.failed(key, ip, nil)
+		}
+		if !checked && len(unknown) > 0 {
+			password.Burn(req.Password)
+		}
 		if wait > 0 {
 			writeLoginWait(w, wait)
 			return
-		}
-		if !known {
-			a.loginGuard.failed(guardKey("", req.Username), ip, nil)
 		}
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return
@@ -712,11 +728,16 @@ func authenticateUser(a *API, tenant *store.Tenant, user *store.UserRecord, pass
 	case "ldap":
 		cfg := a.ldapConfigFor(tenant.ID)
 		if !cfg.Enabled {
+			password.Burn(pass)
 			return false
 		}
-		_, err := ldapauth.Authenticate(cfg, user.Username, pass)
-		return err == nil
+		if _, err := ldapauth.Authenticate(cfg, user.Username, pass); err != nil {
+			password.Burn(pass)
+			return false
+		}
+		return true
 	default:
+		password.Burn(pass)
 		return false
 	}
 }

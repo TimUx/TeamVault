@@ -337,12 +337,12 @@ function askReauth(message) {
   });
 }
 
-/** POST that repeats itself with a proof of identity when the server asks for one. */
-async function postConfirmed(path, body) {
+/** Request that repeats itself with a proof of identity when the server asks for one. */
+async function postConfirmed(path, body, method = "POST") {
   let proof = {};
   for (;;) {
     try {
-      return await api(path, { method: "POST", body: JSON.stringify({ ...body, ...proof }) });
+      return await api(path, { method, body: JSON.stringify({ ...body, ...proof }) });
     } catch (e) {
       if (e.code !== "reauth_required") throw e;
       proof = await askReauth(e.message);
@@ -452,6 +452,12 @@ function brandMark(cls) {
 }
 
 /** Info callout with icon — for explanatory hints (not status lines or inline labels). */
+// Shown where passwords are entered; localhost counts as secure.
+function insecureConnectionHtml() {
+  if (window.isSecureContext !== false) return "";
+  return `<p class="error" role="alert">Diese Verbindung ist nicht verschlüsselt. Passwörter sind im Netzwerk mitlesbar, und der Vault funktioniert so nur eingeschränkt. Bitte TeamVault über https:// öffnen oder die IT informieren.</p>`;
+}
+
 function hintBox(bodyHtml, opts = {}) {
   const { id, hidden, className } = opts;
   let cls = "hint-box";

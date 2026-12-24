@@ -188,7 +188,8 @@ func TestTenantTOTPPolicyAndMiniOnboarding(t *testing.T) {
 		t.Fatalf("missing user id: %v", u)
 	}
 	postJSONCookie(t, ts.URL+"/api/admin/users/"+uid+"/roles", map[string]any{
-		"roles": []string{"tenant_admin"},
+		"reauth_password": testPW,
+		"roles":           []string{"tenant_admin"},
 	}, platJar)
 
 	tenantJar := &cookieJar{m: map[string]string{}}

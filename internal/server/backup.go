@@ -104,6 +104,10 @@ func (a *API) restoreSnapshot(w http.ResponseWriter, r *http.Request, sess sessi
 		writeErr(w, http.StatusInternalServerError, "nothing changed, import failed: "+err.Error())
 		return
 	}
+	// Accounts and roles are those of the snapshot now: everybody signs in again.
+	a.Sessions.DeleteAll()
+	a.pendingLogins.clear()
+	a.clearSessionCookie(w, r)
 	audit := a.mutationAudit(r, sess, "admin.backup.restore", "storage", "snapshot")
 	audit.Metadata, _ = json.Marshal(map[string]string{
 		"exported_at": snap.ExportedAt.Format(time.RFC3339), "previous_state": saved,
@@ -115,5 +119,6 @@ func (a *API) restoreSnapshot(w http.ResponseWriter, r *http.Request, sess sessi
 		"status":         "ok",
 		"exported_at":    snap.ExportedAt.Format(time.RFC3339),
 		"previous_state": saved,
+		"signed_out":     true,
 	})
 }

@@ -54,6 +54,13 @@ func Verify(plain, encoded string) (bool, error) {
 	return false, nil
 }
 
+// Burn costs as much time as Verify. Call it where no hash was checked, so that
+// the response time does not show whether an account exists.
+func Burn(plain string) {
+	p := Default
+	argon2.IDKey([]byte(plain), make([]byte, saltLen), p.Time, p.Memory, p.Threads, p.KeyLen)
+}
+
 func decode(encoded string) (Params, []byte, []byte, error) {
 	parts := strings.Split(encoded, "$")
 	// "", "argon2id", "v=19", "m=..,t=..,p=..", salt, hash

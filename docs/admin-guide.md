@@ -87,12 +87,13 @@ New-Item -ItemType Directory -Force secrets | Out-Null
 | `TEAMVAULT_MASTER_UNLOCK_KEY` | Nur Dev/Test-Fallback (Key-Bytes in Env) |
 | `TEAMVAULT_PUBLISH_PORT` / `TEAMVAULT_UNLOCK_KEY_HOST` | Docker Compose via `.env` |
 | `TEAMVAULT_IMAGE` | GHCR-Image, z. B. `ghcr.io/timux/teamvault:1.6.5` |
-| `TEAMVAULT_PULL_POLICY` | Default `always` |
+| `TEAMVAULT_PUBLISH_BIND` | Host-Adresse des Ports, Default `127.0.0.1` (nur dieser Rechner) |
+| `TEAMVAULT_PULL_POLICY` | Default `missing` (Update nur mit `docker compose pull`) |
 
 ### 2.4 Start
 
 ```bash
-# Docker: immer zuerst pullen (CI-Images)
+# Docker
 docker compose pull && docker compose up -d
 
 # Go: .env laden
@@ -159,7 +160,7 @@ Topbar-Theme nutzt flache Inline-SVG-Icons (kein externes Icon-CDN). Jeder Unter
 
 - **Benutzer anlegen** öffnet ein **Modal** (nicht mehr am Seitenende): Auth-Backend (lokal / LDAP), Username, Anzeigename, E-Mail; bei **lokal** Login-Passwort (Policy wie Setup-Admin). LDAP-User ohne Passwort in TeamVault.
 - **Ansicht:** Tabelle (Standard), Liste oder Kacheln — Umschalter in der Toolbar
-- **Bearbeiten:** Anzeigename, E-Mail, Rollen (deutsche Bezeichnungen in der UI); für lokale User optional neues Login-Passwort (gleiche Policy)
+- **Bearbeiten:** Anzeigename, E-Mail, Rollen (deutsche Bezeichnungen in der UI); für lokale User optional neues Login-Passwort (gleiche Policy). Neues Passwort oder geänderte Rollen bestätigt der Admin mit dem eigenen 2FA-Code oder Login-Passwort
 - Status und Auth-Backend mit **deutschen Labels** (z. B. *Aktiv*, *Lokal*, *LDAP/AD*)
 - **LDAP-Verzeichnis** (wenn LDAP aktiv): Verzeichnis durchsuchen und User **vor der ersten Anmeldung importieren** — danach Gruppen zuweisen ohne JIT-Login
 
@@ -411,7 +412,7 @@ Beteiligt sind die betroffene Person, **ein Admin** und so viele **Verwahrer**, 
   | `admin` | `/api/admin/*` — zusätzlich müssen die **User-Rollen** Admin erlauben |
 
 - Cookie-Sessions ohne Scope-Einschränkung. **Legacy-Keys ohne Scopes** (`legacy_no_scopes` in der Key-Liste): nur **read-only** GET-Allowlist — keine Schreib- oder Admin-Aktionen. Key mit expliziten Scopes neu ausstellen und alten Key widerrufen.
-- **Sitzungswiderruf:** Cookie-Sessions des Users werden nach Login-Passwortwechsel/-reset, Rollenänderung und User-Disable gelöscht; Tenant-Disable widerruft alle Sessions des Tenants. Jede Cookie-Session wird zusätzlich gegen aktuellen User-/Tenant-Status geprüft (`disabled` → 401). API-Key-Sessions liegen nicht im Cookie-Store.
+- **Sitzungswiderruf:** Cookie-Sessions des Users werden nach Login-Passwortwechsel/-reset, Rollenänderung und User-Disable gelöscht; Tenant-Disable widerruft alle Sessions des Tenants, ein Restore die Sessions aller Benutzer. Jede Cookie-Session wird zusätzlich gegen aktuellen User-/Tenant-Status geprüft (`disabled` → 401). API-Key-Sessions liegen nicht im Cookie-Store.
 - Nach User-Disable: Secrets mit Envelope dieses Users rotieren (Hinweis + Liste `accessible-secrets` in Admin-UI; kein Auto-Rotate wegen ZK)
 - Tenant-Admins sehen standardmäßig in der Secret-Liste **Metadaten** (IDs, Title-Ciphertext) auch ohne eigenen Envelope — optional einschränkbar über Policy (siehe §3.8)
 
@@ -429,7 +430,9 @@ Siehe [Installationsanleitung](install-guide.md) und Root-[README](../README.md#
 - Volume `/data` — Vault/Config
 - Unlock-Datei → `/run/secrets/teamvault_unlock` (read-only), Host-Pfad über `TEAMVAULT_UNLOCK_KEY_HOST`
 
-Default-Image: `ghcr.io/timux/teamvault:latest` (`TEAMVAULT_IMAGE`) — von CI nach Push auf `main` / Tags `v*` veröffentlicht. Compose hat **keinen** lokalen `build:`-Schritt; nur Pull (`pull_policy: always`).
+Default-Image: `ghcr.io/timux/teamvault:latest` (`TEAMVAULT_IMAGE`) — das neueste Release. Pushes auf `main` erscheinen nur als `:main`. Compose hat **keinen** lokalen `build:`-Schritt. Updates kommen erst mit `docker compose pull`, ein Neustart ändert die Version nicht.
+
+Der Container läuft ohne Root, mit schreibgeschütztem Dateisystem, ohne Capabilities und mit eigenem Healthcheck (`docker ps` zeigt `healthy`). Der Port liegt nur auf `127.0.0.1`; siehe [Installationsanleitung](install-guide.md#env-und-unlock-key) für den HTTPS-Proxy und Server ohne Internet.
 
 ```bash
 docker compose pull && docker compose up -d
@@ -487,7 +490,7 @@ Liegt eine eigene Liste vor, wird der Online-Dienst nie gefragt. Eine unsortiert
 1. Als `platform_admin` anmelden, Vault entsperren.
 2. **Tenants & Migration → Snapshot herunterladen** (`GET /api/admin/backup`).
 3. Unlock-Keyfile und User-Recovery-Kits **nicht** in derselben Ablage wie den Snapshot.
-4. Restore: Snapshot-Datei wählen, `RESTORE` tippen → **Wiederherstellen**. Danach Login prüfen.
+4. Restore: Snapshot-Datei wählen, `RESTORE` tippen → **Wiederherstellen**. Alle Benutzer werden dabei abgemeldet, auch Sie. Danach neu anmelden und prüfen. API-Keys gehören zur Konfiguration und bleiben gültig.
 
 **Automatisch auf dem Server:** In **Krypto & Policy → Policy** den Abstand in Stunden eintragen. Die Dateien liegen unter `<data>/backups/teamvault-auto-<Zeit>.json`, ein anderer Ort lässt sich mit der Umgebungsvariable `TEAMVAULT_BACKUP_DIR` setzen. Unter **Tenants & Migration → Instanz-Backup** lassen sie sich ansehen, sofort anlegen, herunterladen und wiederherstellen; dort steht auch ein Fehler des letzten Laufs.
 
@@ -524,7 +527,7 @@ Liegt eine eigene Liste vor, wird der Online-Dienst nie gefragt. Eine unsortiert
 
 ### 6.3 Unterpfad, Domain & Reverse Proxy
 
-TeamVault passt sich pro Installation an — **Standalone** (direkt auf `:8080`), **Subdomain** (`https://vault.firma.de/`) oder **Unterpfad** (`https://storage.firma.de/vault/`). Domain und Subdomain erfordern keine Sonderkonfiguration; nur ein URL-Pfad-Präfix und ggf. Proxy-Header.
+TeamVault passt sich pro Installation an — **Standalone** (direkt auf `:8080`, nur lokal), **Subdomain** (`https://vault.firma.de/`) oder **Unterpfad** (`https://storage.firma.de/vault/`). Domain und Subdomain erfordern keine Sonderkonfiguration; nur ein URL-Pfad-Präfix und ggf. Proxy-Header.
 
 **Wichtig:** Am Proxy **kein** `uri strip_prefix` — der volle Pfad muss bei TeamVault ankommen.
 

@@ -209,11 +209,14 @@ if (-not (Test-Path ".env")) {
       "TEAMVAULT_PUBLISH_PORT=$Port"
       "TEAMVAULT_UNLOCK_KEY_HOST=./secrets/teamvault_unlock"
       "TEAMVAULT_IMAGE=$Image"
-      "TEAMVAULT_PULL_POLICY=always"
+      "TEAMVAULT_PULL_POLICY=missing"
     ) | Set-Content -Encoding ascii ".env"
   }
 }
 Set-EnvKey ".env" "TEAMVAULT_PUBLISH_PORT" "$Port"
+# Installations before the setting existed published the port on all addresses.
+$BindNote = -not (Get-Content ".env" | Where-Object { $_ -match '^TEAMVAULT_PUBLISH_BIND=' })
+if ($BindNote) { Set-EnvKey ".env" "TEAMVAULT_PUBLISH_BIND" "127.0.0.1" }
 Set-EnvKey ".env" "TEAMVAULT_UNLOCK_KEY_HOST" "./secrets/teamvault_unlock"
 
 Write-Host "==> Starte Container …"
@@ -237,6 +240,14 @@ if ($ForceBuild) {
 Write-Host ""
 Write-Host "Fertig. Browser öffnen:"
 Write-Host "  http://127.0.0.1:${Port}/setup"
+Write-Host ""
+if ($BindNote) {
+  Write-Host "ACHTUNG: Der Port ist jetzt nur noch auf diesem Rechner erreichbar (127.0.0.1)."
+  Write-Host "  Läuft der HTTPS-Proxy auf einem anderen Rechner, in $(Join-Path $Dest '.env')"
+  Write-Host "  TEAMVAULT_PUBLISH_BIND=<Adresse dieses Rechners> setzen und docker compose up -d ausführen."
+  Write-Host ""
+}
+Write-Host "Für den Zugriff aus dem Netz einen Reverse Proxy mit HTTPS davorschalten."
 Write-Host ""
 Write-Host "Unlock-Key: $KeyFull"
 Write-Host "Konfig:     $(Join-Path $Dest '.env')"

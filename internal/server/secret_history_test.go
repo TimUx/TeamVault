@@ -195,6 +195,7 @@ func TestSecretVersions(t *testing.T) {
 		if code := e.post("/api/admin/backup/restore", map[string]any{"confirm": "RESTORE", "snapshot": snap}, e.admin); code != http.StatusOK {
 			t.Fatalf("restore: %d", code)
 		}
+		e.relogin("admin", e.admin)
 		snap["checksum_sha256"] = "00"
 		if code := e.post("/api/admin/backup/restore", map[string]any{"confirm": "RESTORE", "snapshot": snap}, e.admin); code < 400 {
 			t.Fatalf("wrong checksum accepted: %d", code)
@@ -385,6 +386,7 @@ func TestAutomaticBackups(t *testing.T) {
 	if code := e.post(restore, map[string]string{"confirm": "RESTORE"}, e.admin); code != http.StatusOK {
 		t.Fatalf("restore: %d", code)
 	}
+	e.relogin("admin", e.admin)
 	if got := e.items("/api/secrets", admin); len(got) != 1 || got[0]["id"] != id {
 		t.Fatalf("after restore: %v", got)
 	}
