@@ -523,8 +523,10 @@ function setupSession(ui) {
     }
     await ui.refreshSecrets(true).catch(() => {}); // shown above the list
     try {
-      ui.offerSkippedKeys(await ui.sealGroupShareGaps());
-    } catch (_) {}
+      await ui.offerGroupShareGaps();
+    } catch (e) {
+      console.warn("group share gaps", e);
+    }
     ui.paintSecretList();
     if (offlineStoreReady()) {
       try {

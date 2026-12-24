@@ -89,17 +89,29 @@ function setupUsers(ui) {
     });
     if (vault.sk && !vault.offlineMode) {
       try {
-        const r = await ui.sealGroupShareGaps({ groupId: gid, userId: uid, ask: true });
-        if (r.sealed || r.failed) {
-          announceA11y(
-            r.failed
-              ? `Gruppen-Freigaben: ${r.sealed} nachgeteilt, ${r.failed} fehlgeschlagen`
-              : `Gruppen-Freigaben: ${r.sealed} an neues Mitglied nachgeteilt`
-          );
-        }
+        ui.reportGroupAccess(await ui.confirmGroupShareGaps({ groupId: gid, userId: uid }));
       } catch (e) {
-        console.warn("auto reseal after member add", e);
+        console.warn("access for new member", e);
       }
+    }
+  }
+
+  /** Deletes a group and renews the keys its members knew, where possible. */
+  async function groupDelete(gid) {
+    const res = await api("/api/admin/groups/" + encodeURIComponent(gid), { method: "DELETE" });
+    const open = [];
+    for (const sid of res.rotate_secret_ids || []) {
+      try {
+        if (!vault.sk || vault.offlineMode) throw new Error("Vault gesperrt");
+        await ui.renewDataKey(await api("/api/secrets/" + sid));
+      } catch (e) {
+        console.warn("rotate after group delete", sid, e);
+        open.push(sid);
+      }
+    }
+    if (vault.sk && !vault.offlineMode) await ui.refreshSecrets(true).catch(() => {}); // shown above the list
+    if (open.length) {
+      ui.addNotice("groupRotateNotice", `Der Zugriff ist entzogen. Für ${open.length === 1 ? "1 Secret" : open.length + " Secrets"} konnte der Schlüssel nicht erneuert werden (${secretNames(open)}). Bitte den Eigentümer, das nachzuholen und das Passwort im Zielsystem zu ändern.`);
     }
   }
 
@@ -226,10 +238,10 @@ function setupUsers(ui) {
     });
     glist.querySelectorAll(".group-del").forEach((btn) => {
       btn.onclick = async () => {
-        if (!confirm("Gruppe wirklich löschen? Mitglieder-Zuordnungen werden entfernt.")) return;
+        if (!confirm("Gruppe wirklich löschen?\n\nDie Mitglieder verlieren den Zugriff auf alle Secrets, die nur über diese Gruppe mit ihnen geteilt sind. Bereits gelesene Passwörter kennen sie weiterhin; ändern Sie diese im Zielsystem.")) return;
         const errEl = n.querySelector("#aerr");
         try {
-          await api("/api/admin/groups/" + encodeURIComponent(btn.dataset.gid), { method: "DELETE" });
+          await groupDelete(btn.dataset.gid);
           await ui.refreshAdmin();
           await ui.refreshSharePickers();
         } catch (e) {

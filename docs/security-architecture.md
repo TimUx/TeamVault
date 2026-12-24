@@ -298,7 +298,7 @@ Clients merken sich die SHA-256-Fingerprints der Empfängerschlüssel lokal: die
 
 - Der erste Schlüssel einer Person wird **ohne Rückfrage** eingetragen (Trust on first use).
 - Hat sich ein bekannter Schlüssel geändert, verschlüsselt der Client erst nach ausdrücklicher Bestätigung dafür. WebUI und Desktop zeigen alten und neuen Fingerprint; die CLI bricht ab und verlangt `-accept-changed-keys`.
-- Die automatische Nachpflege von Gruppenfreigaben überspringt geänderte Schlüssel und weist darauf hin.
+- Neue Gruppenmitglieder bekommen Envelopes nur nach Bestätigung durch eine Person mit dem Recht `share`; WebUI-Dialog mit Name, Gruppe und Fingerprint. Auch eine Rotation bezieht Mitglieder ohne bisherigen Zugriff nicht ein.
 - Den eigenen Fingerprint zeigt die WebUI unter **Passwörter & 2FA → Schlüssel**.
 
 **Grenzen:** Ob wirklich verglichen wurde, kann die Software nicht prüfen. Der Speicher gilt je Gerät; auf einem neuen Gerät oder nach dem Löschen der Browserdaten gilt wieder der erste Schlüssel. Ein untergeschobener Schlüssel beim **ersten** Kontakt fällt nicht auf. Der Speicher ist weder eine unternehmensweite PKI noch ein signiertes Key-Transparency-Verzeichnis, und eine manipulierte Web-Auslieferung könnte ihn umgehen.
@@ -871,7 +871,7 @@ Die folgenden Pfade sind die maßgeblichen Einstiegspunkte zur technischen Nachp
 |---|---|
 | Client-Vault-Krypto | [`web/static/cryptocore.js`](../web/static/cryptocore.js): `createIdentity`, `unlockPrivateKey`, `encryptPayload`, `sealDataKeyForRecipient`; [`internal/cryptocore/cryptocore.go`](../internal/cryptocore/cryptocore.go) |
 | Login-Hash und Regeln | [`internal/auth/password/password.go`](../internal/auth/password/password.go): `Hash`, `Verify`; [`policy.go`](../internal/auth/password/policy.go): `ValidateLocal` |
-| Master-Passwort, Web-Unlock, Fingerprints, Gruppen-Catch-up | [`web/static/js/`](../web/static/js) (`core.js`, `vault.js`, `app-session.js`, `app-sharing.js`): `masterPasswordError`, `clearVaultKey`, `touchIdle`, `confirmRecipientKey`, `sealGroupShareGaps`, `afterUnlock`, `recoverVaultWithKit` |
+| Master-Passwort, Web-Unlock, Fingerprints, Gruppen-Catch-up | [`web/static/js/`](../web/static/js) (`core.js`, `vault.js`, `app-session.js`, `app-sharing.js`): `masterPasswordError`, `clearVaultKey`, `touchIdle`, `confirmRecipientKey`, `confirmGroupShareGaps`, `afterUnlock`, `recoverVaultWithKit` |
 | Login, TOTP, API-Key-Prüfung | [`internal/server/server.go`](../internal/server/server.go): `handleLogin`, `validateTOTP`, `writeLoginSuccess`, `apiKeyScopesOK`, `sessionFromAPIKey`; [`login_pending.go`](../internal/server/login_pending.go) |
 | Passwortstärke, Einmalpasswort, Passkey-Pflicht, Wartezeit | [`strength.go`](../internal/auth/password/strength.go): `EstimateBits`; [`account_steps.go`](../internal/server/account_steps.go); [`login_guard.go`](../internal/server/login_guard.go); Tests: [`finding_bsi_a_test.go`](../internal/server/finding_bsi_a_test.go), [`login_guard_test.go`](../internal/server/login_guard_test.go) |
 | Datenleck-Abgleich | [`internal/breach/breach.go`](../internal/breach/breach.go); [`breach_check.go`](../internal/server/breach_check.go); Web: `TVSecretCheck.findLeaked` |

@@ -192,10 +192,10 @@ Sidebar **Administration → Benutzer & Gruppen → Gruppen**:
 
 - **Zwei Bereiche:** links aktive User (ziehbar), rechts Gruppen-Karten mit Drop-Zone
 - User per **Drag & Drop** in eine Gruppe ziehen; aus Gruppe zurück in den Pool ziehen = Mitgliedschaft entfernen; zwischen Gruppen ziehen = zusätzliche Mitgliedschaft
-- Gruppe anlegen; **Name** und **Beschreibung** in der Karte bearbeiten (Speichern beim Verlassen des Feldes); **Löschen** mit Bestätigung
+- Gruppe anlegen; **Name** und **Beschreibung** in der Karte bearbeiten (Speichern beim Verlassen des Feldes); **Löschen** mit Bestätigung. Die Mitglieder verlieren dabei den Zugriff auf Secrets, die nur über diese Gruppe geteilt sind; danach die Schlüssel dieser Secrets erneuern und die Passwörter im Zielsystem ändern
 - Rechte/Sharing bleiben über lokale Zuordnung — **keine** LDAP-Gruppen-Autorisierung
 - Secrets können an Gruppen geteilt werden (pro Mitglied eigener Envelope) — siehe User Guide
-- **Neue Gruppenmitglieder:** Die aktuelle WebUI kann fehlende Envelopes bestehender Gruppenfreigaben beim Unlock und bei Gruppenänderungen automatisch nachpflegen (`GET /api/secrets/group-share-gaps`). Das lokale Fingerprint-Verzeichnis ist keine unabhängig bestätigte Empfänger-PKI; Details und Grenzen in der [Sicherheitsdokumentation](security-architecture.md#63-vertrauen-in-öffentliche-empfängerschlüssel).
+- **Neue Gruppenmitglieder** erhalten bestehende Gruppen-Secrets nicht automatisch. Eine Person mit dem Recht **Teilen** muss den Zugriff bestätigen (`GET /api/secrets/group-share-gaps` listet die offenen Fälle). Das lokale Fingerprint-Verzeichnis ist keine unabhängig bestätigte Empfänger-PKI; Details und Grenzen in der [Sicherheitsdokumentation](security-architecture.md#63-vertrauen-in-öffentliche-empfängerschlüssel).
 
 ### 3.4 Zugriff & Proxy
 
