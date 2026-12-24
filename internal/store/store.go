@@ -369,7 +369,8 @@ type VaultStore interface {
 	// change through UpdateUser, which keeps what others changed meanwhile.
 	UpsertUser(ctx context.Context, u UserRecord) error
 	// UpdateUser stores the fields that differ between before (as read) and
-	// after, see Merge. ErrConflict: someone else changed one of them.
+	// after, see MergeUser. ErrConflict: someone else changed one of them or
+	// the roles.
 	UpdateUser(ctx context.Context, before, after UserRecord) error
 	GetUser(ctx context.Context, tenant TenantID, id UserID) (*UserRecord, error)
 	GetUserByUsername(ctx context.Context, tenant TenantID, username string) (*UserRecord, error)

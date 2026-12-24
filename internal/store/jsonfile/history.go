@@ -250,7 +250,7 @@ func (s *Store) ReplaceUserKeys(_ context.Context, before, u store.UserRecord, e
 	if !ok {
 		return store.ErrNotFound
 	}
-	u, err := store.Merge(current, before, u)
+	u, err := store.MergeUser(current, before, u)
 	if err != nil {
 		return err
 	}

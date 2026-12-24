@@ -179,3 +179,27 @@ func TestFindingLDAPSyncKeepsChangesMadeMeanwhile(t *testing.T) {
 		}
 	})
 }
+
+// A tenant admin may reset a member, not a platform admin. If the member
+// becomes one between the check and the save, the reset must fail.
+func TestFindingRoleChangeStopsRunningReset(t *testing.T) {
+	eachBackend(t, func(t *testing.T, backend string) {
+		e, _ := newPolicyEnv(t, backend)
+		bob := e.user("bob")
+		v, ctx := e.app.Vault, t.Context()
+		checked, err := v.GetUser(ctx, e.tenant(), store.UserID(bob.id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		postJSONCookie(t, e.url+"/api/admin/users/"+bob.id+"/roles", map[string]any{"reauth_password": testPW, "roles": []string{"platform_admin"}}, e.admin)
+		reset := *checked
+		reset.LocalPasswordHash = "attacker"
+		if err := v.UpdateUser(ctx, *checked, reset); !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("reset after promotion: %v", err)
+		}
+		u, err := v.GetUser(ctx, e.tenant(), store.UserID(bob.id))
+		if err != nil || u.LocalPasswordHash != checked.LocalPasswordHash || u.RolesJSON == checked.RolesJSON {
+			t.Fatalf("%+v %v", u, err)
+		}
+	})
+}

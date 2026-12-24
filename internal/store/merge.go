@@ -27,3 +27,13 @@ func Merge[T Tenant | UserRecord](current, before, after T) (T, error) {
 	}
 	return current, nil
 }
+
+// MergeUser is Merge for accounts. Whether someone may change an account
+// depends on its roles, so if these changed since before was read, the result
+// is ErrConflict and the caller has to check again.
+func MergeUser(current, before, after UserRecord) (UserRecord, error) {
+	if current.RolesJSON != before.RolesJSON {
+		return current, fmt.Errorf("roles were changed meanwhile: %w", ErrConflict)
+	}
+	return Merge(current, before, after)
+}

@@ -609,8 +609,7 @@ func (a *API) handleShareRelease(w http.ResponseWriter, r *http.Request) {
 			q.Releases = map[store.UserID][]byte{}
 		}
 		q.Releases[u.ID] = sealed
-		if err := a.saveRecovery(r, t, q); err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+		if !a.storeOK(w, a.saveRecovery(r, t, q)) {
 			return
 		}
 	}

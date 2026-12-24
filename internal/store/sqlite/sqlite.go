@@ -467,7 +467,7 @@ func (s *Store) mergeUser(ctx context.Context, before, after store.UserRecord) e
 	if err != nil {
 		return err
 	}
-	merged, err := store.Merge(*current, before, after)
+	merged, err := store.MergeUser(*current, before, after)
 	if err != nil {
 		return err
 	}

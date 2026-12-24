@@ -294,7 +294,7 @@ func (s *Store) UpdateUser(_ context.Context, before, after store.UserRecord) er
 	if !ok {
 		return store.ErrNotFound
 	}
-	merged, err := store.Merge(current, before, after)
+	merged, err := store.MergeUser(current, before, after)
 	if err != nil {
 		return err
 	}
