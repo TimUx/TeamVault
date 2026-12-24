@@ -60,3 +60,13 @@ func (s StoreSnapshot) Open() (SnapshotRecords, error) {
 	}
 	return rec, errors.New("snapshot checksum mismatch")
 }
+
+// OpenFor also refuses to replace the store with a snapshot without tenants:
+// nobody could log in afterwards.
+func (s StoreSnapshot) OpenFor(mode ImportMode) (SnapshotRecords, error) {
+	rec, err := s.Open()
+	if err == nil && mode == ImportReplace && len(rec.Tenants) == 0 {
+		err = errors.New("snapshot contains no tenants")
+	}
+	return rec, err
+}

@@ -850,10 +850,11 @@ function setupAdmin(ui) {
         ui.downloadBlob(b.name, await res.text(), "application/json");
       });
       row.querySelector("[data-restore]").onclick = backupAction(async () => {
-        const typed = prompt(`Alle Daten der Instanz auf den Stand vom ${when} zurücksetzen? Spätere Änderungen und das bisherige Audit-Log gehen verloren.\n\nZum Bestätigen RESTORE eingeben:`);
+        const typed = prompt(`Alle Daten der Instanz auf den Stand vom ${when} zurücksetzen? Der jetzige Stand wird vorher als Backup auf dem Server gesichert.\n\nZum Bestätigen RESTORE eingeben:`);
         if (typed === null) return "";
-        await api(path + "/restore", { method: "POST", body: JSON.stringify({ confirm: typed.trim() }) });
-        return `Stand vom ${when} wiederhergestellt. Bitte die Seite neu laden.`;
+        const res = await api(path + "/restore", { method: "POST", body: JSON.stringify({ confirm: typed.trim() }) });
+        await loadServerBackups().catch(() => {}); // now lists the previous state
+        return `Stand vom ${when} wiederhergestellt. Der vorherige Stand liegt auf dem Server: ${res.previous_state}. Bitte die Seite neu laden.`;
       });
       box.append(row);
     }
@@ -894,7 +895,8 @@ function setupAdmin(ui) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || res.statusText);
       ok.hidden = false;
-      ok.textContent = "Restore OK (" + (data.exported_at || "") + "). Bei Abweichungen neu anmelden.";
+      ok.textContent = `Restore OK (${data.exported_at || ""}). Der vorherige Stand liegt auf dem Server: ${data.previous_state}. Bei Abweichungen neu anmelden.`;
+      await loadServerBackups().catch(() => {});
     } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
   };
 }

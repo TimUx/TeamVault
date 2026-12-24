@@ -20,6 +20,13 @@ const schemaVersion = 13
 
 type Store struct {
 	db *sql.DB
+	q  querier // db, or the open transaction while a snapshot is imported
+}
+
+// querier is what *sql.DB and *sql.Tx have in common.
+type querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 func Open(dsn string) (*Store, error) {
@@ -33,7 +40,7 @@ func Open(dsn string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{db: db}
+	s := &Store{db: db, q: db}
 	if err := s.migrate(); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -344,7 +351,7 @@ func (s *Store) PutTenant(ctx context.Context, t store.Tenant) error {
 		t.CreatedAt = now
 	}
 	t.UpdatedAt = now
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.q.ExecContext(ctx, `
 INSERT INTO tenants(id, name, slug, recovery_mode, escrow_allowed, totp_required, offline_key_requirement, escrow_public_key, status, created_at, updated_at)
 VALUES(?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET
@@ -360,7 +367,7 @@ func (s *Store) SetTenantSecurityPolicy(ctx context.Context, id store.TenantID, 
 	if err := requireTenant(id); err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `
+	res, err := s.q.ExecContext(ctx, `
 UPDATE tenants SET totp_required = ?, offline_key_requirement = COALESCE(?, offline_key_requirement), updated_at = ?
 WHERE id = ?`, boolToInt(totp), offlineRequirement, time.Now().UTC().Format(time.RFC3339Nano), id)
 	if err != nil {
@@ -428,7 +435,7 @@ func (s *Store) scanTenant(row scanner) (*store.Tenant, error) {
 }
 
 func (s *Store) UpsertUser(ctx context.Context, u store.UserRecord) error {
-	return upsertUser(ctx, s.db, u)
+	return upsertUser(ctx, s.q, u)
 }
 
 type execer interface {
@@ -592,7 +599,7 @@ func (s *Store) PutWebAuthnCredential(ctx context.Context, c store.WebAuthnCrede
 	if c.Transport == "" {
 		c.Transport = "[]"
 	}
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.q.ExecContext(ctx, `
 INSERT INTO webauthn_credentials(id, tenant_id, user_id, credential_id, public_key, attestation, transport, sign_count, name, aaguid, created_at)
 VALUES(?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(tenant_id, id) DO UPDATE SET
@@ -674,7 +681,7 @@ func (s *Store) PutSecretMeta(ctx context.Context, meta store.SecretMeta) error 
 	}
 	meta.UpdatedAt = now
 	meta.Visibility = store.NormalizeVisibility(meta.Visibility)
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.q.ExecContext(ctx, `
 INSERT INTO secrets(id, tenant_id, collection_id, title_ciphertext, title_nonce, created_by, visibility, created_at, updated_at)
 VALUES(?,?,?,?,?,?,?,?,?)
 ON CONFLICT(tenant_id, id) DO UPDATE SET
@@ -765,7 +772,7 @@ func (s *Store) PutGroup(ctx context.Context, g store.Group) error {
 		g.CreatedAt = now
 	}
 	g.UpdatedAt = now
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.q.ExecContext(ctx, `
 INSERT INTO groups(id, tenant_id, name, description, created_at, updated_at)
 VALUES(?,?,?,?,?,?)
 ON CONFLICT(tenant_id, id) DO UPDATE SET name=excluded.name, description=excluded.description, updated_at=excluded.updated_at
@@ -800,7 +807,7 @@ func (s *Store) AddGroupMember(ctx context.Context, m store.GroupMember) error {
 	if err := requireTenant(m.TenantID); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.q.ExecContext(ctx, `
 INSERT INTO group_members(tenant_id, group_id, user_id) VALUES(?,?,?)
 ON CONFLICT(tenant_id, group_id, user_id) DO NOTHING`, m.TenantID, m.GroupID, m.UserID)
 	return err
@@ -858,7 +865,7 @@ func (s *Store) PutSecretCiphertext(ctx context.Context, tenant store.TenantID, 
 	if err := requireTenant(tenant); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.q.ExecContext(ctx, `
 INSERT INTO secret_ciphertext(secret_id, tenant_id, ciphertext, nonce, key_version, content_type)
 VALUES(?,?,?,?,?,?)
 ON CONFLICT(tenant_id, secret_id) DO UPDATE SET
@@ -890,7 +897,7 @@ func (s *Store) PutKeyEnvelope(ctx context.Context, env store.KeyEnvelope) error
 		return err
 	}
 	var revoked int
-	err := s.db.QueryRowContext(ctx, `
+	err := s.q.QueryRowContext(ctx, `
 SELECT revoked FROM key_envelopes
 WHERE tenant_id = ? AND secret_id = ? AND user_id = ? AND key_version = ?`,
 		env.TenantID, env.SecretID, env.UserID, env.KeyVersion).Scan(&revoked)
@@ -900,7 +907,7 @@ WHERE tenant_id = ? AND secret_id = ? AND user_id = ? AND key_version = ?`,
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `
+	_, err = s.q.ExecContext(ctx, `
 INSERT INTO key_envelopes(secret_id, tenant_id, user_id, key_version, wrapped_dk, revoked)
 VALUES(?,?,?,?,?,0)
 ON CONFLICT(tenant_id, secret_id, user_id, key_version) DO UPDATE SET
@@ -1145,7 +1152,7 @@ func (s *Store) PutSecretDirectShare(ctx context.Context, share store.SecretDire
 		return errors.New("secret_id and user_id required")
 	}
 	cap := store.NormalizeCapability(share.Capability)
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.q.ExecContext(ctx, `
 INSERT INTO secret_direct_shares(tenant_id, secret_id, user_id, capability) VALUES(?,?,?,?)
 ON CONFLICT(tenant_id, secret_id, user_id) DO UPDATE SET capability=excluded.capability`,
 		share.TenantID, share.SecretID, share.UserID, cap)
@@ -1215,7 +1222,7 @@ func (s *Store) PutSecretGroupShare(ctx context.Context, share store.SecretGroup
 		return errors.New("secret_id and group_id required")
 	}
 	cap := store.NormalizeCapability(share.Capability)
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.q.ExecContext(ctx, `
 INSERT INTO secret_group_shares(tenant_id, secret_id, group_id, capability) VALUES(?,?,?,?)
 ON CONFLICT(tenant_id, secret_id, group_id) DO UPDATE SET capability=excluded.capability`,
 		share.TenantID, share.SecretID, share.GroupID, cap)
@@ -1496,12 +1503,8 @@ FROM webauthn_credentials WHERE tenant_id = ?`, tenant)
 	return out, rows.Err()
 }
 
+// wipeTenant and wipeAll keep the audit log: a restore must not erase traces.
 func (s *Store) wipeTenant(ctx context.Context, tid store.TenantID) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
 	for _, q := range []string{
 		`DELETE FROM secret_direct_shares WHERE tenant_id = ?`,
 		`DELETE FROM secret_group_shares WHERE tenant_id = ?`,
@@ -1512,23 +1515,17 @@ func (s *Store) wipeTenant(ctx context.Context, tid store.TenantID) error {
 		`DELETE FROM secret_versions WHERE tenant_id = ?`,
 		`DELETE FROM secret_ciphertext WHERE tenant_id = ?`,
 		`DELETE FROM secrets WHERE tenant_id = ?`,
-		`DELETE FROM audit_events WHERE tenant_id = ?`,
 		`DELETE FROM users WHERE tenant_id = ?`,
 		`DELETE FROM tenants WHERE id = ?`,
 	} {
-		if _, err := tx.ExecContext(ctx, q, tid); err != nil {
+		if _, err := s.q.ExecContext(ctx, q, tid); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 func (s *Store) wipeAll(ctx context.Context) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
 	for _, q := range []string{
 		`DELETE FROM secret_direct_shares`,
 		`DELETE FROM secret_group_shares`,
@@ -1539,25 +1536,37 @@ func (s *Store) wipeAll(ctx context.Context) error {
 		`DELETE FROM secret_versions`,
 		`DELETE FROM secret_ciphertext`,
 		`DELETE FROM secrets`,
-		`DELETE FROM audit_events`,
 		`DELETE FROM users`,
 		`DELETE FROM tenants`,
 	} {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
+		if _, err := s.q.ExecContext(ctx, q); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// ImportSnapshot runs in one transaction: it applies completely or not at all.
+func (s *Store) ImportSnapshot(ctx context.Context, snap store.StoreSnapshot, mode store.ImportMode) error {
+	rec, err := snap.OpenFor(mode)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := (&Store{db: s.db, q: tx}).importRecords(ctx, rec, snap.TenantFilter, mode); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
 
-func (s *Store) ImportSnapshot(ctx context.Context, snap store.StoreSnapshot, mode store.ImportMode) error {
-	rec, err := snap.Open()
-	if err != nil {
-		return err
-	}
+func (s *Store) importRecords(ctx context.Context, rec store.SnapshotRecords, tenant *store.TenantID, mode store.ImportMode) error {
 	if mode == store.ImportReplace {
-		if snap.TenantFilter != nil {
-			if err := s.wipeTenant(ctx, *snap.TenantFilter); err != nil {
+		if tenant != nil {
+			if err := s.wipeTenant(ctx, *tenant); err != nil {
 				return err
 			}
 		} else {

@@ -992,7 +992,7 @@ function appShellHTML() {
                     <div class="row"><button class="btn-danger" type="button" id="mig_go">Migrieren</button></div>
                   </div>
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="instance" hidden>
-                    ${hintBox("Der Snapshot enthält nur verschlüsselte Inhalte und Metadaten (Mandanten, Benutzer, Gruppen, Secrets, Passkeys). Unlock-Keyfile und Recovery-Kits <strong>nicht</strong> in dieser Datei — separat sichern. Restore mit <code>RESTORE</code> ersetzt den gesamten Vault-Store. Danach neu anmelden, falls Benutzer-IDs abweichen.")}
+                    ${hintBox("Der Snapshot enthält nur verschlüsselte Inhalte und Metadaten (Mandanten, Benutzer, Gruppen, Secrets, Passkeys). Unlock-Keyfile und Recovery-Kits <strong>nicht</strong> in dieser Datei — separat sichern. Restore mit <code>RESTORE</code> ersetzt den gesamten Vault-Store; der jetzige Stand wird vorher auf dem Server gesichert, das Audit-Log bleibt erhalten. Danach neu anmelden, falls Benutzer-IDs abweichen.")}
                     <div class="row">
                       <button class="btn-accent btn-with-ico" type="button" id="inst_bak_dl">${btnLabel("download", "Snapshot herunterladen")}</button>
                     </div>

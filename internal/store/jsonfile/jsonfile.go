@@ -15,8 +15,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -1130,6 +1132,7 @@ func (s *Store) appendTenantSnapshotLocked(rec *store.SnapshotRecords, tid store
 	}
 }
 
+// wipeTenantLocked keeps the audit log: a restore must not erase traces.
 func (s *Store) wipeTenantLocked(tid store.TenantID) {
 	delete(s.data.Tenants, string(tid))
 	for k, u := range s.data.Users {
@@ -1190,27 +1193,40 @@ func (s *Store) wipeTenantLocked(tid store.TenantID) {
 		}
 	}
 	s.data.GroupShares = gs
-	var audit []store.AuditEvent
-	for _, e := range s.data.Audit {
-		if e.TenantID != tid {
-			audit = append(audit, e)
-		}
-	}
-	s.data.Audit = audit
 }
 
-func (s *Store) ImportSnapshot(_ context.Context, snap store.StoreSnapshot, mode store.ImportMode) error {
-	rec, err := snap.Open()
+// clone copies the containers, so that changes to one do not reach the other.
+func (p persistence) clone() persistence {
+	p.Tenants, p.Users, p.Secrets = maps.Clone(p.Tenants), maps.Clone(p.Users), maps.Clone(p.Secrets)
+	p.Blobs, p.Groups, p.Trash = maps.Clone(p.Blobs), maps.Clone(p.Groups), maps.Clone(p.Trash)
+	p.Envelopes, p.Audit = slices.Clone(p.Envelopes), slices.Clone(p.Audit)
+	p.Members, p.WebAuthn = slices.Clone(p.Members), slices.Clone(p.WebAuthn)
+	p.DirectShares, p.GroupShares = slices.Clone(p.DirectShares), slices.Clone(p.GroupShares)
+	p.Versions = slices.Clone(p.Versions)
+	return p
+}
+
+// ImportSnapshot applies completely or, if the file cannot be written, not at all.
+func (s *Store) ImportSnapshot(_ context.Context, snap store.StoreSnapshot, mode store.ImportMode) (err error) {
+	rec, err := snap.OpenFor(mode)
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	before := s.data
+	s.data = before.clone()
+	defer func() {
+		if err != nil {
+			s.data = before
+		}
+	}()
 	if mode == store.ImportReplace {
 		if snap.TenantFilter != nil {
 			s.wipeTenantLocked(*snap.TenantFilter)
 		} else {
 			s.data = empty()
+			s.data.Audit = before.Audit // a restore must not erase traces
 		}
 	}
 	for _, t := range rec.Tenants {
