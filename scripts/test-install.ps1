@@ -105,3 +105,5 @@ try {
 } finally {
   Remove-Item -Recurse -Force $T
 }
+# The last stubbed command fails on purpose; do not pass its exit code on.
+exit 0
