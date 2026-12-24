@@ -328,10 +328,20 @@ Der Escrow-Private-Key wird clientseitig erzeugt und in `k` aus `n` Shamir-Share
 
 Zum Ersetzen eines bereits gesetzten Escrow-Public-Keys muss der Client eine an den bisherigen Escrow-Key verschlüsselte Challenge öffnen. Der Server prüft das Ergebnis einer zeitlich begrenzten Zeremonie (15 Minuten), nicht die Zahl physisch unabhängiger Personen. Die organisatorische Mehrpersonenfreigabe muss der Betreiber gewährleisten.
 
+**Wiederherstellung eines Benutzers:**
+
+1. Der Browser des angemeldeten Benutzers erzeugt ein Einmal-Schlüsselpaar und versiegelt dessen privaten Teil mit dem neuen Master-Passwort. Der Server speichert Public Key und Hülle (7 Tage gültig).
+2. Ein erster Admin vergleicht den Prüfcode (80 Bit des SHA-256 über den Einmal-Public-Key) außerhalb von TeamVault mit dem Benutzer und gibt frei.
+3. Ein zweiter, anderer Admin vergleicht den Code ebenfalls, setzt im Browser die Shares zusammen, öffnet die Escrow-Hülle, prüft den SK gegen den Public Key des Benutzers und versiegelt ihn per NaCl-box für den Einmal-Schlüssel.
+4. Der Browser des Benutzers öffnet beides, prüft den SK erneut, versiegelt ihn mit dem neuen Master-Passwort und erneuert die Escrow-Hülle.
+
+Der Server sieht weder SK noch Shares. Er erzwingt zwei verschiedene Admins, schließt API-Keys aus, bindet jeden Schritt an den verglichenen Einmal-Schlüssel und protokolliert ihn. Beim Öffnen liegt der Benutzer-SK kurz im Speicher des zweiten Admin-Browsers; diesem Gerät und der Person muss vertraut werden.
+
 **Grenzen und Betrieb:**
 
 - Ausreichend viele Shares sind kryptografisch gleichwertig zum Escrow-Private-Key. Alle Shares in einer heruntergeladenen Datei an einem Ort zu belassen, hebt die organisatorische Trennung auf.
-- Die vorhandenen Escrow-Hüllen sowie Split-/Combine- und Austauschfunktionen sind keine Zusage eines vollständig automatisierten Helpdesk-Recovery-Prozesses für sämtliche Clients.
+- Die Wiederherstellung läuft nur über die Web-App. `tvcli` und Desktop-App bieten sie nicht an.
+- Wer genug Shares und eine Kopie der Datenbank hat, braucht den Ablauf nicht: Die Zustimmung zweier Admins erzwingt der Server, nicht die Kryptografie.
 - Ein Public-Key-Austausch verpackt bestehende Benutzer-Escrow-Hüllen nicht automatisch um. Alte Shares bleiben für alte Hüllen und Backups relevant, bis die betroffenen Hüllen sicher erneuert sind.
 - Ein Wechsel des Tenant-Recovery-Modus ist im aktuellen Server bei vorhandenen Secrets gesperrt. Beim erlaubten Wechsel ist Re-Onboarding erforderlich.
 - Kein automatischer HSM-/TPM-Schutz der Escrow-Shares und kein Hardware-Nachweis unabhängiger Share-Holder.

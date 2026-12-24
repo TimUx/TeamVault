@@ -245,6 +245,7 @@ function setupAdmin(ui) {
       const me = vault.me;
       if (me?.recovery_mode) n.querySelector("#rec_mode").value = me.recovery_mode;
     } catch (_) {}
+    await ui.loadRecoveryRequests();
     await loadAudit();
     ui.syncAdminNavVisibility();
   }
@@ -329,6 +330,15 @@ function setupAdmin(ui) {
       case "secret.purge": return meta.reason === "retention"
         ? `Secret nach Ablauf der Frist endgültig gelöscht (${entry.resource_id}).`
         : `${actor} hat ein Secret endgültig gelöscht (${entry.resource_id}).`;
+      case "recovery.request": return `${actor} hat die Wiederherstellung des Master-Passworts beantragt.`;
+      case "recovery.cancel": return `${actor} hat den Antrag auf Wiederherstellung zurückgezogen.`;
+      case "recovery.approve": return `${actor} hat die Wiederherstellung von ${target} freigegeben.`;
+      case "recovery.open": return `${actor} hat die Escrow-Hülle von ${target} abgerufen.`;
+      case "recovery.complete": return `${actor} hat den Vault-Schlüssel von ${target} wiederhergestellt (freigegeben von ${meta.approved_by || "—"}).`;
+      case "recovery.reject": return `${actor} hat den Antrag auf Wiederherstellung von ${target} abgelehnt.`;
+      case "recovery.finish": return `${actor} hat die Wiederherstellung mit einem neuen Master-Passwort abgeschlossen.`;
+      case "escrow.pubkey_set": return `${actor} hat den Escrow-Schlüssel erzeugt.`;
+      case "escrow.pubkey_replaced": return `${actor} hat den Escrow-Schlüssel ersetzt.`;
       case "admin.tenant.create": return `${actor} hat einen Tenant angelegt (${entry.resource_id}).`;
       case "admin.tenant.disable": return `${actor} hat einen Tenant deaktiviert (${entry.resource_id}).`;
       case "admin.tenant.enable": return `${actor} hat einen Tenant wieder aktiviert (${entry.resource_id}).`;
@@ -684,34 +694,16 @@ function setupAdmin(ui) {
       if (st.has_escrow_pubkey) {
         throw new Error("Escrow-Key ist bereits gesetzt. Ersetzen nur über die k-aus-n-Zeremonie.");
       }
-      const k = Number(n.querySelector("#shamir_k").value) || 3;
-      const nn = Number(n.querySelector("#shamir_n").value) || 5;
-      const kp = TVCrypto.generateBoxKeyPair();
-      await api("/api/admin/tenant/escrow-pubkey", {
-        method: "POST",
-        body: JSON.stringify({ public_key_b64: TVCrypto.b64enc(kp.publicKey) }),
-      });
-      showEscrowShares(out, kp, k, nn, "Escrow Public Key gespeichert.");
+      await createEscrowKey(out, Number(n.querySelector("#shamir_k").value) || 3, Number(n.querySelector("#shamir_n").value) || 5);
     } catch (e) { err.hidden = false; err.textContent = e.message; }
   };
   n.querySelector("#escrow_replace").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     const out = n.querySelector("#escrow_out");
     try {
-      if (typeof secrets === "undefined" || !secrets.combine) {
-        throw new Error("secrets.js fehlt — nutze tvcli escrow-combine und die Zeremonie-API.");
-      }
-      const rawShares = (n.querySelector("#escrow_shares").value || "")
-        .split(/\r?\n/)
-        .map((line) => line.replace(/^share_\d+=\s*/i, "").trim())
-        .filter(Boolean);
+      const sk = combineEscrowShares(n.querySelector("#escrow_shares").value);
       const begin = await api("/api/admin/tenant/escrow/replace/begin", { method: "POST", body: "{}" });
       const need = Number(begin.shamir_k) || 3;
-      if (rawShares.length < need) {
-        throw new Error("Mindestens " + need + " Shares erforderlich");
-      }
-      const hex = secrets.combine(rawShares);
-      const sk = hexToU8(hex);
       const challenge = TVCrypto.openDataKeyEnvelope(
         TVCrypto.b64dec(begin.ephemeral_pub_b64),
         TVCrypto.b64dec(begin.nonce_b64),
@@ -734,42 +726,6 @@ function setupAdmin(ui) {
       n.querySelector("#escrow_shares").value = "";
     } catch (e) { err.hidden = false; err.textContent = e.message; }
   };
-  function hexToU8(hex) {
-    const h = String(hex || "").replace(/^0x/i, "").trim();
-    if (!h || h.length % 2) throw new Error("ungültiges Shamir-Secret");
-    const out = new Uint8Array(h.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
-    return out;
-  }
-  function showEscrowShares(out, kp, k, nn, title) {
-    const hex = Array.from(kp.secretKey).map((b) => b.toString(16).padStart(2, "0")).join("");
-    let shares = null;
-    let sharesHtml = "";
-    if (typeof secrets !== "undefined" && secrets.share) {
-      shares = secrets.share(hex, nn, k);
-      sharesHtml = "<br/><strong>Shamir-Shares (einzeln verwahren):</strong><ol>" +
-        shares.map((s, i) => `<li><code class="mono">share_${i + 1}=${s}</code></li>`).join("") +
-        "</ol>";
-    } else {
-      sharesHtml = "<br/>secrets.js fehlt — nutze <code>tvcli escrow-split</code>.";
-    }
-    kp.secretKey.fill(0);
-    out.hidden = false;
-    out.innerHTML = "<strong>" + escapeHtml(title) + "</strong> Privater Key wird nicht im DOM gehalten." +
-      sharesHtml +
-      (shares ? "<div class='row'><button class='btn-ghost' type='button' id='escrow_dl'>Shares als Datei speichern</button></div>" : "");
-    const dl = out.querySelector("#escrow_dl");
-    if (dl && shares) {
-      dl.onclick = () => {
-        const blob = new Blob([shares.map((s, i) => `share_${i + 1}=${s}`).join("\n") + "\n"], { type: "text/plain" });
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = "teamvault-escrow-shares.txt";
-        a.click();
-        URL.revokeObjectURL(a.href);
-      };
-    }
-  }
   n.querySelector("#ldap_sync").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {

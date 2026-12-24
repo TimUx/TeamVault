@@ -49,6 +49,7 @@ type API struct {
 	leaks          *breach.List
 	secretEditMu   sync.Mutex // makes "compare revision, then write" one step
 	tenantStatusMu sync.Mutex // "own tenant is active, then change another" is one step
+	recoveryMu     sync.Mutex // one change to a recovery request at a time
 
 	backupMu     sync.Mutex // one automatic backup at a time
 	backupErr    string     // reason if the last automatic backup failed
@@ -213,6 +214,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/tenant/escrow-pubkey", a.requireAuth(a.requireAdmin(a.handleEscrowPubKey)))
 	mux.HandleFunc("POST /api/admin/tenant/escrow/replace/begin", a.requireAuth(a.requireAdmin(a.handleEscrowReplaceBegin)))
 	mux.HandleFunc("POST /api/admin/tenant/escrow/replace/finish", a.requireAuth(a.requireAdmin(a.handleEscrowReplaceFinish)))
+	a.registerRecovery(mux)
 	a.registerPhase5(mux)
 	a.registerPhase6(mux)
 	a.registerMVPGaps(mux)
@@ -1215,6 +1217,7 @@ func applySealedKeys(w http.ResponseWriter, u *store.UserRecord, ten *store.Tena
 		return false
 	}
 	u.EncryptedPrivateKey = append(append(append([]byte{}, salt...), nonce...), ct...)
+	u.RecoveryRequestJSON = "" // finished or no longer needed
 
 	switch ten.RecoveryMode {
 	case "user_kit", "":
@@ -1264,6 +1267,10 @@ func (a *API) handleChangeMaster(w http.ResponseWriter, r *http.Request) {
 	if !a.confirmIdentity(w, r, u, req.Code, req.Password, "Das Master-Passwort wird geändert.") {
 		return
 	}
+	action := "vault.change_master"
+	if q := pendingRecovery(u); q != nil && q.status() == "ready" {
+		action = "recovery.finish"
+	}
 	if !applySealedKeys(w, u, ten, req) {
 		return
 	}
@@ -1273,7 +1280,7 @@ func (a *API) handleChangeMaster(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = a.App.Vault.AppendAudit(r.Context(), store.AuditEvent{
 		ID: newID("aud"), TenantID: sess.TenantID, ActorID: string(sess.UserID),
-		Action: "vault.change_master", ResourceType: "user", ResourceID: string(sess.UserID),
+		Action: action, ResourceType: "user", ResourceID: string(sess.UserID),
 		CreatedAt: time.Now().UTC(),
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -1432,6 +1439,10 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "confirm must be REONBOARD when changing recovery mode")
 		return
 	}
+	if modeChanged && body.RecoveryMode == "admin_escrow" && len(ten.EscrowPublicKey) == 0 {
+		writeErr(w, http.StatusConflict, "Bitte zuerst unter „Escrow / Shamir“ den Escrow-Schlüssel erzeugen. Ohne ihn könnte niemand seinen Vault einrichten.")
+		return
+	}
 	if modeChanged {
 		metas, err := a.App.Vault.ListSecretMetas(r.Context(), ten.ID)
 		if err != nil {
@@ -1471,6 +1482,7 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 			u.EncryptedPrivateKey = nil
 			u.EncryptedPrivateKeyRecovery = nil
 			u.EscrowEnvelope = nil
+			u.RecoveryRequestJSON = ""
 			if err := a.App.Vault.UpsertUser(r.Context(), u); err != nil {
 				writeErr(w, http.StatusInternalServerError, "re-onboard user: "+err.Error())
 				return
@@ -1524,6 +1536,9 @@ func (a *API) handleEscrowPubKey(w http.ResponseWriter, r *http.Request) {
 	ten.EscrowPublicKey = pub
 	if err := a.App.Vault.PutTenant(r.Context(), *ten); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "escrow.pubkey_set", "tenant", string(sess.TenantID))) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})

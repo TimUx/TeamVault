@@ -25,6 +25,7 @@ const APP_PARTS = [
   "/js/app-batch.js",
   "/js/app-users.js",
   "/js/app-admin.js",
+  "/js/app-recovery.js",
 ];
 const NETWORK_FIRST = ["/styles.css", "/app.js", ...APP_PARTS, "/secret-check.js", "/offline-store.js", "/offline-hardware.js"].map((path) => TV_SW_BASE + path);
 const PRECACHE = [
