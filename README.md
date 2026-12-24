@@ -107,7 +107,7 @@ go run ./cmd/teamvault
 
 ## Docker
 
-Compose zieht standardmäßig die von CI nach **GHCR** gepushten Images (`main` → `:latest`, Tags `v*` → SemVer), kein lokaler Build.
+Compose zieht das neueste Release von **GHCR** (`:latest`, feste Versionen als SemVer), kein lokaler Build. Der Port ist nur auf `127.0.0.1` erreichbar; für den Zugriff aus dem Netz gehört ein Reverse Proxy mit HTTPS davor ([Anleitung](docs/install-guide.md#env-und-unlock-key)).
 
 Unlock-Key **nicht** ins Image legen — als Keyfile mounten. Compose liest `.env` (Vorlage: `.env.example`):
 
@@ -151,8 +151,8 @@ Workflow [`.github/workflows/docker.yml`](.github/workflows/docker.yml): Unit-Te
 
 | Trigger | Tags (Auszug) |
 |---------|----------------|
-| `main` | `latest`, `main`, `sha-…` |
-| `v1.6.5` | `1.6.5`, `1.6` |
+| `main` | `main`, `sha-…` |
+| Release `v1.6.5` | `1.6.5`, `1.6`, `latest` (signiert) |
 
 ```bash
 docker pull ghcr.io/timux/teamvault:latest

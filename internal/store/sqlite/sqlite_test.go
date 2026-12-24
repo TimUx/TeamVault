@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -243,4 +245,30 @@ func open(t *testing.T) *sqlite.Store {
 		t.Fatal(err)
 	}
 	return s
+}
+
+func TestDatabaseReadableByOwnerOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no file modes")
+	}
+	dsn := filepath.Join(t.TempDir(), "t.db")
+	check := func(when string) {
+		t.Helper()
+		s, err := sqlite.Open(dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		files, _ := filepath.Glob(dsn + "*")
+		for _, f := range files {
+			if st, err := os.Stat(f); err != nil || st.Mode().Perm() != 0o600 {
+				t.Errorf("%s: %s has mode %v, %v", when, filepath.Base(f), st.Mode().Perm(), err)
+			}
+		}
+	}
+	check("new")
+	if err := os.Chmod(dsn, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check("from an older version")
 }

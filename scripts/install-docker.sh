@@ -19,6 +19,7 @@ latest_release() {
 }
 
 # Image that belongs to a ref: v1.2.3 -> :1.2.3, everything else -> :latest
+# (the newest release)
 image_for_ref() {
   if [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "ghcr.io/timux/teamvault:${1#v}"
@@ -253,12 +254,18 @@ if [[ ! -f .env ]]; then
 TEAMVAULT_PUBLISH_PORT=${PORT}
 TEAMVAULT_UNLOCK_KEY_HOST=${KEY_HOST}
 TEAMVAULT_IMAGE=${IMAGE}
-TEAMVAULT_PULL_POLICY=always
+TEAMVAULT_PULL_POLICY=missing
 EOF
   fi
 fi
 
 set_env_key "TEAMVAULT_PUBLISH_PORT" "${PORT}"
+# Installations before the setting existed published the port on all addresses.
+BIND_NOTE=0
+if ! grep -q '^TEAMVAULT_PUBLISH_BIND=' .env; then
+  set_env_key "TEAMVAULT_PUBLISH_BIND" "127.0.0.1"
+  BIND_NOTE=1
+fi
 set_env_key "TEAMVAULT_UNLOCK_KEY_HOST" "${KEY_HOST}"
 
 echo "==> Starte Container …"
@@ -283,6 +290,15 @@ fi
 echo ""
 echo "Fertig. Browser öffnen:"
 echo "  http://127.0.0.1:${PORT}/setup"
+echo ""
+if [[ "$BIND_NOTE" == "1" ]]; then
+  echo "ACHTUNG: Der Port ist jetzt nur noch auf diesem Rechner erreichbar (127.0.0.1)."
+  echo "  Läuft der HTTPS-Proxy auf einem anderen Rechner, in ${DEST}/.env"
+  echo "  TEAMVAULT_PUBLISH_BIND=<Adresse dieses Rechners> setzen und"
+  echo "  docker compose up -d ausführen."
+  echo ""
+fi
+echo "Für den Zugriff aus dem Netz einen Reverse Proxy mit HTTPS davorschalten."
 echo ""
 echo "Daten:      Docker-Volume teamvault_data"
 echo "Unlock-Key: ${DEST}/${KEY_HOST#./}"
