@@ -21,7 +21,11 @@ type pendingLogin struct {
 }
 
 type pendingCandidate struct {
+	// UserID is empty for somebody from the directory without an account yet:
+	// it is created when the tenant is chosen, from LDAPName and LDAPDN.
 	UserID   store.UserID
+	LDAPName string
+	LDAPDN   string
 	TenantID store.TenantID
 	Slug     string
 	Name     string
@@ -73,7 +77,7 @@ func (s *pendingLoginStore) consumeSelection(token, slug string) (pendingLogin, 
 	for _, c := range p.Candidates {
 		if c.Slug == slug {
 			delete(s.m, token)
-			return pendingLogin{UserID: c.UserID, TenantID: c.TenantID, Remember: p.Remember}, true
+			return pendingLogin{UserID: c.UserID, TenantID: c.TenantID, Remember: p.Remember, Candidates: []pendingCandidate{c}}, true
 		}
 	}
 	return pendingLogin{}, false

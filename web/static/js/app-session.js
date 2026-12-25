@@ -485,6 +485,9 @@ function setupSession(ui) {
     if (n.querySelector("#ktoken").textContent) {
       lost.push("Der angezeigte API-Key wurde beim Sperren entfernt. Haben Sie ihn noch nicht gespeichert, erstellen Sie bitte einen neuen.");
     }
+    if (n.querySelector("#tadmin_out").textContent) {
+      lost.push("Das angezeigte Einmalpasswort wurde beim Sperren entfernt. Unter Tenants können Sie für denselben Benutzernamen ein neues erzeugen.");
+    }
     afterLockNotice = lost.join(" ");
 
     n.querySelector("#vaultui").hidden = true;
@@ -503,11 +506,11 @@ function setupSession(ui) {
     ui.currentSecretTitle = "";
     ui.resetCreateForm();
     ui.resetImportUi();
-    n.querySelectorAll("#dtitle, #dfields, #drec, #dversionList, #slist, #alist, #stagOptions, #trashList, #checkList, #checkStatus, #shareAccessTitle, #expiryBannerText, #ktoken")
+    n.querySelectorAll("#dtitle, #dfields, #drec, #dversionList, #slist, #alist, #stagOptions, #trashList, #checkList, #checkStatus, #shareAccessTitle, #expiryBannerText, #ktoken, #tadmin_out")
       .forEach((box) => box.replaceChildren());
     n.querySelectorAll("#edtitle, #edtags, #eduser, #edpw, #ssearch, #sBatchTags, #sBatchTagsRemove, #simport, #bak_file, #mpw_kit, #rk_kit, #vaultui input[type=password]")
       .forEach((input) => { input.value = ""; });
-    n.querySelectorAll("#expiryBanner, #rk_kitWrap, #ktoken").forEach((box) => { box.hidden = true; });
+    n.querySelectorAll("#expiryBanner, #rk_kitWrap, #ktoken, #tadmin_out").forEach((box) => { box.hidden = true; });
   }
   vault.clearView = clearView;
 

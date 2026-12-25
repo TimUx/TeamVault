@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -320,18 +321,21 @@ type APIKeyRecord struct {
 }
 
 type Bundle struct {
-	Argon2            cryptocore.Argon2Params `json:"argon2"`
-	LDAP              ldapauth.Config         `json:"ldap"` // legacy single; used if LDAPConnections empty
-	LDAPConnections   []LDAPConnection        `json:"ldap_connections"`
-	OIDCConnections   []OIDCConnection        `json:"oidc_connections,omitempty"` // one per tenant
-	Mail              MailConfig              `json:"mail"`
-	MailTemplates     MailTemplates           `json:"mail_templates"`
-	Policy            Policy                  `json:"policy"`
-	PublicAccess      PublicAccess            `json:"public_access"`
-	APIKeys           []APIKeyRecord          `json:"api_keys"`
-	PrimaryTenantID   string                  `json:"primary_tenant_id"`
-	PrimaryTenantSlug string                  `json:"primary_tenant_slug"`
-	LastLDAPSyncAt    *time.Time              `json:"last_ldap_sync_at,omitempty"`
+	Argon2          cryptocore.Argon2Params `json:"argon2"`
+	LDAP            ldapauth.Config         `json:"ldap"` // legacy single; used if LDAPConnections empty
+	LDAPConnections []LDAPConnection        `json:"ldap_connections"`
+	// LDAPTenants may use the instance-wide connection LDAP. nil: written by a
+	// version without this list, every tenant may.
+	LDAPTenants       []string         `json:"ldap_tenants"`
+	OIDCConnections   []OIDCConnection `json:"oidc_connections,omitempty"` // one per tenant
+	Mail              MailConfig       `json:"mail"`
+	MailTemplates     MailTemplates    `json:"mail_templates"`
+	Policy            Policy           `json:"policy"`
+	PublicAccess      PublicAccess     `json:"public_access"`
+	APIKeys           []APIKeyRecord   `json:"api_keys"`
+	PrimaryTenantID   string           `json:"primary_tenant_id"`
+	PrimaryTenantSlug string           `json:"primary_tenant_slug"`
+	LastLDAPSyncAt    *time.Time       `json:"last_ldap_sync_at,omitempty"`
 	// CACertPEM is the instance company-root / trust bundle (PEM). Used for LDAPS, SMTP, …
 	CACertPEM string `json:"ca_cert_pem,omitempty"`
 }
@@ -403,7 +407,21 @@ func (b Bundle) LDAPForTenant(tenantID string) ldapauth.Config {
 			return c.Config
 		}
 	}
+	if !b.LDAPShared(tenantID) {
+		return ldapauth.Config{}
+	}
 	return b.LDAP
+}
+
+// HasOwnLDAP reports whether the tenant has a connection of its own. Its admin
+// decides which server that is.
+func (b Bundle) HasOwnLDAP(tenantID string) bool {
+	return slices.ContainsFunc(b.LDAPConnections, func(c LDAPConnection) bool { return c.TenantID == tenantID })
+}
+
+// LDAPShared reports whether the tenant may use the instance-wide connection.
+func (b Bundle) LDAPShared(tenantID string) bool {
+	return b.LDAPTenants == nil || slices.Contains(b.LDAPTenants, tenantID)
 }
 
 // OIDCConnection is the single sign-on provider of one tenant. There is no

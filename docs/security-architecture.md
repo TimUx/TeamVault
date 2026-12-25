@@ -139,7 +139,8 @@ Eine administrative Parameteränderung verschlüsselt nicht automatisch alle bes
 
 ### 4.1 Lokale Anmeldung
 
-1. Der Client überträgt Tenant/Benutzer und Login-Passwort an `/api/auth/login`.
+1. Der Client überträgt Benutzer, Login-Passwort und optional den Tenant an `/api/auth/login`. Ohne Tenant sucht der Server die passenden Konten; bei mehreren Treffern wählt der Benutzer nach der Passwortprüfung. Die Namen der Tenants sind ohne Anmeldung nicht abrufbar: `/api/auth/options` nennt nur, ob es mehrere gibt, und Slug und Beschriftung derer mit SSO-Knopf.
+   Das Passwort geht dabei nicht an das LDAP-Verzeichnis eines fremden Tenants: Den Server einer tenant-eigenen Verbindung bestimmt dessen `tenant_admin`. Er erhält das Passwort ohne Tenant-Angabe nur, wenn es den Benutzernamen in keinem anderen aktiven Tenant gibt und nichts anderes passt. Die zentrale Verbindung nutzen nur Tenants, denen ein `platform_admin` das erlaubt hat; neue Tenants sind zunächst gesperrt.
 2. Der Server prüft das Passwort gegen den accountbezogenen Argon2id-Hash.
 3. Der Hash enthält Algorithmus, Parameter, Salt und Ergebnis im kodierten Argon2id-Format; der Ergebnisvergleich erfolgt konstantzeitlich.
 4. Bei eingerichtetem TOTP folgt dessen Prüfung; danach wird die Sitzung ausgestellt.

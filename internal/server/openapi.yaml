@@ -143,14 +143,14 @@ paths:
           description: Sets tv_session cookie, or returns needs_tenant with login_token and the user's tenant choices, or needs_totp with login_token
         '401':
           description: Invalid credentials
-  /api/auth/tenants:
+  /api/auth/options:
     get:
       tags: [auth]
       security: []
-      summary: List active tenants (for WebApp tenant selection)
+      summary: What the login page has to show; does not reveal the names of tenants
       responses:
         '200':
-          description: Tenant slug/name pairs
+          description: "several_tenants, and sso: slug and button label of tenants that offer SSO"
   /api/auth/logout:
     post:
       tags: [auth]

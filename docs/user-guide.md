@@ -32,14 +32,16 @@ Der Server sieht niemals Ihr Master-Passwort und niemals Klartext-Secrets (Zero-
 ## 2. Erste Anmeldung
 
 1. URL Ihrer Instanz öffnen → **Login**
-2. **Schritt 1:** Bei mehreren Mandanten **Organisation** (Dropdown), Username, Login-Passwort — bei genau einem Mandanten wird die Auswahl ausgeblendet; optional **Passkey** statt Passwort oder, falls eingerichtet, der Knopf für die Anmeldung mit dem Firmenkonto (SSO)
+2. **Schritt 1:** Username und Login-Passwort; optional **Passkey** statt Passwort oder, falls eingerichtet, der Knopf für die Anmeldung mit dem Firmenkonto (SSO)
 3. **Schritt 2 (nur bei aktivem TOTP):** Nach erfolgreicher Prüfung von Passwort oder Passkey erscheint ein zweiter Schritt mit **sechs Einzelfeldern** für den Authenticator-Code. Ohne eingerichtetes TOTP entfällt dieser Schritt.
 4. **Login-Passwort (lokal):** mindestens 16 Zeichen, Groß- und Kleinbuchstaben, Ziffer, Sonderzeichen, **keine Umlaute** (LDAP-User nutzen ihr AD-Passwort). Leicht zu erratende Passwörter wie „Willkommen-2026!“ werden abgelehnt; die Anzeige unter dem Feld zeigt die Stärke.
 5. **Erste Anmeldung mit einem Passwort vom Administrator:** Es gilt nur einmal. TeamVault führt Sie zuerst zu einem eigenen Passwort, danach je nach Vorgabe zu 2FA und Passkey.
 
 Nach mehreren falschen Eingaben müssen Sie kurz warten. Gab es Fehlversuche mit Ihrem Konto, sehen Sie das nach der nächsten Anmeldung. **Waren Sie das nicht, ändern Sie Ihr Login-Passwort und informieren Sie die IT.**
 
-Die zuletzt gewählte Organisation wird im Browser gemerkt. Bei genau einem Mandanten ist dieser vorausgewählt.
+Passen Ihre Zugangsdaten zu mehreren Organisationen, folgt nach dem Passwort eine Auswahl; die zuletzt gewählte ist voreingestellt.
+
+Gibt es mehrere Organisationen, können Sie die eigene unter **Organisation angeben** auch gleich eintragen (Slug, nennt Ihnen Ihr Administrator). Nötig ist das, wenn Ihre Organisation ein eigenes Verzeichnis (LDAP) nutzt und Sie sich zum ersten Mal anmelden oder es Ihren Benutzernamen auch in einer anderen Organisation gibt. Der Browser merkt sich die Angabe.
 
 Oben rechts: **Hilfe** (ohne Login) öffnet die Client-Anleitungen unter `/help`. Hinweis unter dem Formular: Version und Entwickler. Optional **Offline entsperren**, wenn bereits eine lokale Ciphertext-Kopie auf dem Gerät liegt (siehe §6). Passkeys betreffen nur den Login — der Vault braucht weiterhin das Master-Passwort.
 
@@ -268,7 +270,7 @@ Der Menüpunkt **Clients** erscheint nur, wenn mindestens eine Client-Integratio
 1. **TOTP einrichten** → QR scannen (lokal im Browser erzeugt, kein CDN) oder otpauth-URL/**Secret** in die Authenticator-App übernehmen  
 2. Code bestätigen → **Aktivieren**  
    Ist 2FA schon aktiv (z. B. neues Smartphone), verlangt **TOTP einrichten** zuerst den aktuellen Code oder das Login-Passwort. Der bisherige Authenticator gilt weiter, bis der neue Code bestätigt ist.  
-3. Beim nächsten Login: zuerst Organisation, Username und Passwort (oder Passkey), danach — **nur wenn TOTP aktiv ist** — der zweite Schritt mit sechs Ziffernfeldern (Auto-Weiter, Einfügen per Paste möglich)
+3. Beim nächsten Login: zuerst Username und Passwort (oder Passkey), danach — **nur wenn TOTP aktiv ist** — der zweite Schritt mit sechs Ziffernfeldern (Auto-Weiter, Einfügen per Paste möglich)
 
 Online-Hilfe mit Beispiel-QR: `/help/account`. TOTP schützt das Login, **nicht** die Vault-Entschlüsselung.
 
@@ -312,7 +314,7 @@ Ihr Master-Passwort bleibt gleich; ändern Sie es bei Verdacht zuerst. Andere Si
 
 Wenn das aktuelle Master-Passwort nicht mehr bekannt ist (Modus `user_kit`):
 
-1. Normal **online** anmelden (Organisation, Username, Login-Passwort; ggf. TOTP). Eine Recovery mit Recovery-Kit setzt eine aktive Online-Sitzung voraus.  
+1. Normal **online** anmelden (Username, Login-Passwort; ggf. Organisation und TOTP). Eine Recovery mit Recovery-Kit setzt eine aktive Online-Sitzung voraus.  
 2. Im Panel **Vault entsperren** den Bereich **Recovery** öffnen (**Recovery-Optionen anzeigen**) und **Master-Passwort wiederherstellen** wählen.  
 3. Recovery-Kit (Base64) einfügen und neues Master-Passwort setzen.  
 4. **Mit Recovery-Kit wiederherstellen** ausführen und mit 2FA-Code oder Login-Passwort bestätigen.

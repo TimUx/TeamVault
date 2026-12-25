@@ -684,7 +684,7 @@
     try {
       state.username = user;
       state.rememberLogin = !!$("lRemember").checked;
-      const res = await App().Login("", user, pass, "", state.rememberLogin);
+      const res = await App().Login($("lOrg").value.trim().toLowerCase(), user, pass, "", state.rememberLogin);
       if (res && res.needs_tenant) {
         state.loginToken = res.login_token;
         $("lTenant").innerHTML = "";

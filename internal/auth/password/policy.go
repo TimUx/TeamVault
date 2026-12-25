@@ -1,7 +1,9 @@
 package password
 
 import (
+	"crypto/rand"
 	"errors"
+	"math/big"
 	"unicode"
 )
 
@@ -50,4 +52,23 @@ func ValidateLocal(pw string, names ...string) error {
 		return ErrTooGuessable
 	}
 	return nil
+}
+
+// Generate returns a random password that satisfies ValidateLocal, without
+// characters that are easily mixed up when typed from paper.
+func Generate() string {
+	const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-+=#%"
+	for {
+		b := make([]byte, 20)
+		for i := range b {
+			n, err := rand.Int(rand.Reader, big.NewInt(int64(len(chars))))
+			if err != nil {
+				panic(err) // no randomness, no password
+			}
+			b[i] = chars[n.Int64()]
+		}
+		if ValidateLocal(string(b)) == nil {
+			return string(b)
+		}
+	}
 }

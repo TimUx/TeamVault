@@ -58,6 +58,7 @@ function setupAdmin(ui) {
     const platformPolicySave = n.querySelector("#policy_save");
     const tenantPolicySave = n.querySelector("#tenant_policy_save");
     platformRequirement.disabled = true;
+    const ldap = await api("/api/admin/ldap");
     tenantRequirement.disabled = true;
     platformPolicySave.disabled = true;
     tenantPolicySave.disabled = true;
@@ -161,9 +162,36 @@ function setupAdmin(ui) {
         const off = t.status === "disabled";
         const label = `${t.name} (${t.slug}) · ${off ? "deaktiviert" : "aktiv"}${t.current ? " · eigener Tenant" : ""}`;
         const action = off ? "aktivieren" : "deaktivieren";
-        return `<div class="list-row"><span>${escapeHtml(label)}</span>` +
+        const notes = [
+          t.has_admin ? "" : "noch kein Administrator angemeldet",
+          t.own_ldap ? "eigene LDAP-Verbindung" : t.shared_ldap && ldap.enabled ? "zentrales LDAP" : "",
+        ].filter(Boolean).join(" · ");
+        const btn = (attr, text) => `<button class="btn-ghost btn-sm" ${attr}="${escapeHtml(t.id)}" type="button" aria-label="Tenant ${escapeHtml(t.name)}: ${text}">${text}</button>`;
+        return `<div class="list-row"><span>${escapeHtml(label)}${notes ? `<br><span class="hint">${escapeHtml(notes)}</span>` : ""}</span>` +
+          (t.has_admin ? "" : btn("data-tenant-admin", "Administrator anlegen")) +
+          (ldap.enabled && !t.own_ldap ? btn("data-tenant-ldap", t.shared_ldap ? "Zentrales LDAP sperren" : "Zentrales LDAP erlauben") : "") +
           (t.current ? "" : `<button class="btn-ghost btn-sm" data-tenant="${escapeHtml(t.id)}" type="button" aria-label="Tenant ${escapeHtml(t.name)} ${action}">${off ? "Aktivieren" : "Deaktivieren"}</button>`) + `</div>`;
       }).join("");
+      const tenantAction = (attr, fn) => n.querySelector("#tlist").querySelectorAll(`[${attr}]`).forEach((btn) => {
+        const t = tenants.find((x) => x.id === btn.getAttribute(attr));
+        btn.onclick = async () => {
+          const err = n.querySelector("#aerr"); err.hidden = true;
+          try { await fn(t); } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
+        };
+      });
+      tenantAction("data-tenant-ldap", async (t) => {
+        if (!confirm(t.shared_ldap
+          ? `Zentrales LDAP für „${t.name}“ sperren? Benutzer, die sich dort über LDAP anmelden, werden abgemeldet und kommen nicht mehr hinein.`
+          : `Zentrales LDAP für „${t.name}“ erlauben? Jede Person aus dem Verzeichnis kann sich dann bei diesem Tenant anmelden und wird dort Mitglied.`)) return;
+        await api(`/api/admin/tenants/${encodeURIComponent(t.id)}/ldap`, { method: "PUT", body: JSON.stringify({ allowed: !t.shared_ldap }) });
+        await refreshAdmin();
+      });
+      tenantAction("data-tenant-admin", async (t) => {
+        const username = prompt(`Benutzername des ersten Administrators für „${t.name}“. Hat sich ein angelegter Administrator noch nie angemeldet, erhält er mit demselben Namen ein neues Einmalpasswort.`);
+        if (!username?.trim()) return;
+        const res = await postConfirmed(`/api/admin/tenants/${encodeURIComponent(t.id)}/admin`, { username: username.trim() });
+        await showTenantAdmin(t.name, t.slug, res);
+      });
       n.querySelector("#tlist").querySelectorAll("[data-tenant]").forEach((btn) => {
         const t = tenants.find((x) => x.id === btn.dataset.tenant);
         btn.onclick = async () => {
@@ -211,7 +239,6 @@ function setupAdmin(ui) {
       n.querySelector("#tenant_offline_hint").textContent = `Tenant-Policy konnte nicht geladen werden: ${e.message}`;
     }
 
-    const ldap = await api("/api/admin/ldap");
     n.querySelector("#ldap_en").checked = !!ldap.enabled;
     const ldapImport = n.querySelector("#ldapUserImport");
     if (ldapImport) ldapImport.hidden = !ldap.enabled;
@@ -387,6 +414,9 @@ function setupAdmin(ui) {
         : `${actor} hat den eigenen Escrow-Share für ${meta.recipient || "—"} freigegeben, um den Vault von ${meta.target_username || "—"} wiederherzustellen.`;
       case "escrow.deposit": return `${actor} hat den Vault-Schlüssel für den aktuellen Escrow-Schlüssel hinterlegt.`;
       case "admin.tenant.create": return `${actor} hat einen Tenant angelegt (${entry.resource_id}).`;
+      case "admin.tenant.admin_create": return `${actor} hat ${target} als ersten Administrator des Tenants ${meta.tenant_name || "—"} angelegt.`;
+      case "admin.tenant.ldap_allow": return `${actor} hat einem Tenant das zentrale LDAP erlaubt (${entry.resource_id}).`;
+      case "admin.tenant.ldap_deny": return `${actor} hat einem Tenant das zentrale LDAP gesperrt (${entry.resource_id}).`;
       case "admin.tenant.disable": return `${actor} hat einen Tenant deaktiviert (${entry.resource_id}).`;
       case "admin.tenant.enable": return `${actor} hat einen Tenant wieder aktiviert (${entry.resource_id}).`;
       case "secret.read": return `${actor} hat ${secret} abgerufen${meta.api_key_id ? " (API-Key)" : ""}.`;
@@ -770,16 +800,30 @@ function setupAdmin(ui) {
       await refreshAdmin();
     } catch (e) { err.hidden = false; err.textContent = e.message; }
   };
+  // Shown before the lists are loaded again: the password exists only here.
+  async function showTenantAdmin(name, slug, admin) {
+    const box = n.querySelector("#tadmin_out");
+    const code = document.createElement("code");
+    code.textContent = admin.password;
+    box.replaceChildren(
+      `Administrator für „${name}“ angelegt. Benutzername: ${admin.username} · Organisation: ${slug} · Einmalpasswort: `, code,
+      " — Es wird nur jetzt angezeigt und muss bei der ersten Anmeldung geändert werden.",
+    );
+    box.hidden = false;
+    try { await refreshAdmin(); } finally { box.scrollIntoView({ block: "center" }); }
+  }
   n.querySelector("#tcreate").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
-      await api("/api/admin/tenants", {
+      const value = (id) => n.querySelector(id).value.trim();
+      if (!value("#tadmin")) throw new Error("Bitte einen Benutzernamen für den ersten Administrator angeben.");
+      const name = value("#tname");
+      const res = await api("/api/admin/tenants", {
         method: "POST",
-        body: JSON.stringify({ name: n.querySelector("#tname").value.trim(), slug: n.querySelector("#tslug").value.trim() }),
+        body: JSON.stringify({ name, slug: value("#tslug"), recovery_mode: value("#trecovery"), admin: { username: value("#tadmin"), email: value("#tadminmail") } }),
       });
-      n.querySelector("#tname").value = "";
-      n.querySelector("#tslug").value = "";
-      await refreshAdmin();
+      for (const id of ["#tname", "#tslug", "#tadmin", "#tadminmail"]) n.querySelector(id).value = "";
+      await showTenantAdmin(name, res.slug, res.admin);
     } catch (e) { err.hidden = false; err.textContent = e.message; }
   };
   n.querySelector("#mig_go").onclick = async () => {

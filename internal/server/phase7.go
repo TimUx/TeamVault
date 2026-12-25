@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -8,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/go-webauthn/webauthn/webauthn"
 
 	"github.com/teamvault/teamvault/internal/auth/passkey"
 	"github.com/teamvault/teamvault/internal/store"
@@ -59,6 +62,46 @@ func (a *API) loadPasskeyUser(r *http.Request, tenant store.TenantID, userID sto
 		return nil, err
 	}
 	return &passkey.User{Record: *u, Credentials: passkey.ToWebAuthnCreds(creds)}, nil
+}
+
+type passkeyAccount struct {
+	tenant store.Tenant
+	user   *passkey.User
+}
+
+// passkeyAccounts returns the accounts a passkey login with this name may mean:
+// one in the given tenant, or without a tenant those in all active ones.
+func (a *API) passkeyAccounts(r *http.Request, slug, username string) ([]passkeyAccount, error) {
+	var tenants []store.Tenant
+	if slug = strings.TrimSpace(slug); slug != "" {
+		t, err := a.App.Vault.GetTenantBySlug(r.Context(), slug)
+		if err != nil {
+			return nil, err
+		}
+		if t.Status == "disabled" {
+			return nil, store.ErrNotFound
+		}
+		tenants = []store.Tenant{*t}
+	} else {
+		var err error
+		if tenants, err = a.App.Vault.ListTenants(r.Context()); err != nil {
+			return nil, err
+		}
+	}
+	var out []passkeyAccount
+	for _, t := range tenants {
+		if t.Status == "disabled" {
+			continue
+		}
+		u, err := a.App.Vault.GetUserByUsername(r.Context(), t.ID, username)
+		if err != nil || u.Status == "disabled" {
+			continue
+		}
+		if known, err := a.loadPasskeyUser(r, t.ID, u.ID); err == nil {
+			out = append(out, passkeyAccount{t, known})
+		}
+	}
+	return out, nil
 }
 
 func (a *API) handleWARegisterBegin(w http.ResponseWriter, r *http.Request) {
@@ -192,19 +235,21 @@ func (a *API) handleWALoginBegin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	tenant, err := a.App.Vault.GetTenantBySlug(r.Context(), body.TenantSlug)
-	if err != nil || tenant.Status == "disabled" {
+	accounts, err := a.passkeyAccounts(r, body.TenantSlug, body.Username)
+	if err != nil {
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
 	// Same answer whether or not the account exists and has passkeys.
 	var user *passkey.User
-	if u, err := a.App.Vault.GetUserByUsername(r.Context(), tenant.ID, body.Username); err == nil && u.Status != "disabled" {
-		if known, err := a.loadPasskeyUser(r, tenant.ID, u.ID); err == nil {
-			user = known
+	for _, x := range accounts {
+		if user == nil {
+			user = x.user
+		} else {
+			user.Credentials = append(user.Credentials, x.user.Credentials...)
 		}
 	}
-	seed := a.App.ConfigStore.MAC("passkey-login/" + guardKey(tenant.ID, body.Username))
+	seed := a.App.ConfigStore.MAC("passkey-login/" + strings.ToLower(strings.TrimSpace(body.TenantSlug)) + "/" + strings.ToLower(strings.TrimSpace(body.Username)))
 	rpID, origins := a.rpFromRequest(r)
 	assertion, key, err := a.Passkeys.BeginLogin(rpID, origins, user, seed)
 	if err != nil {
@@ -239,21 +284,25 @@ func (a *API) handleWALoginFinish(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	tenant, err := a.App.Vault.GetTenantBySlug(r.Context(), body.TenantSlug)
-	if err != nil || tenant.Status == "disabled" {
+	accounts, err := a.passkeyAccounts(r, body.TenantSlug, body.Username)
+	if err != nil {
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
-	u, err := a.App.Vault.GetUserByUsername(r.Context(), tenant.ID, body.Username)
-	if err != nil || u.Status == "disabled" {
+	// The passkey belongs to one account and so tells the tenant, too.
+	used := passkey.CredentialID(body.Credential)
+	i := slices.IndexFunc(accounts, func(x passkeyAccount) bool {
+		return slices.ContainsFunc(x.user.Credentials, func(c webauthn.Credential) bool { return bytes.Equal(c.ID, used) })
+	})
+	if i < 0 && len(accounts) == 1 {
+		i = 0 // fails below and is logged there
+	}
+	if i < 0 {
 		writeErr(w, http.StatusUnauthorized, "passkey verification failed")
 		return
 	}
-	user, err := a.loadPasskeyUser(r, tenant.ID, u.ID)
-	if err != nil {
-		writeErr(w, http.StatusUnauthorized, "passkey verification failed")
-		return
-	}
+	tenant, user := &accounts[i].tenant, accounts[i].user
+	u := &user.Record
 	rpID, origins := a.rpFromRequest(r)
 	cred, err := a.Passkeys.FinishLogin(rpID, origins, user, body.ChallengeKey, body.Credential)
 	if err != nil {
