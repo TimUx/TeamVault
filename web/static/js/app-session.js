@@ -493,8 +493,6 @@ function setupSession(ui) {
     n.querySelector("#vaultui").hidden = true;
     document.querySelectorAll("dialog[open]").forEach((dlg) => dlg.close()); // counts as cancelled
     vault.secretsCache = [];
-    vault.secretsTotal = 0;
-    vault.secretsOffset = 0;
     vault.selectedIds.clear();
     vault.searchQuery = "";
     vault.tagFilters = [];
@@ -548,7 +546,6 @@ function setupSession(ui) {
     // Start page first: loading takes a while, and a later jump would undo
     // whatever the user has opened in the meantime.
     vault.secretsCache = [];
-    vault.secretsOffset = 0;
     n.querySelectorAll("#trashList, #checkList, #checkStatus").forEach((box) => box.replaceChildren());
     n.querySelector("#expiryBanner").hidden = true;
     ui.syncReadOnlyOption();
@@ -580,7 +577,7 @@ function setupSession(ui) {
     } catch (e) {
       console.warn("Freigabeziele konnten nicht geladen werden", e);
     }
-    await ui.refreshSecrets(true).catch(() => {}); // shown above the list
+    await ui.refreshSecrets().catch(() => {}); // shown above the list
     try {
       await ui.offerGroupShareGaps();
     } catch (e) {

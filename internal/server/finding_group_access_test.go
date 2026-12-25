@@ -205,3 +205,16 @@ func TestNewGroupMemberNeedsConfirmation(t *testing.T) {
 		t.Errorf("admin after confirmation: %d, want 200", code)
 	}
 }
+
+// E2E finding E-02: entries an administrator cannot open must not fill the pages of the web list.
+func TestSecretListOnlyAccessible(t *testing.T) {
+	f := newGroupFixture(t, "sqlite")
+	for query, want := range map[string]float64{"": 1, "?accessible=1": 0} {
+		if got := getJSONCookie(t, f.url+"/api/secrets"+query, f.admin.jar)["total"]; got != want {
+			t.Errorf("admin%s: total %v, want %v", query, got, want)
+		}
+	}
+	if got := getJSONCookie(t, f.url+"/api/secrets?accessible=1", f.reader.jar)["total"]; got != float64(1) {
+		t.Errorf("reader: total %v, want 1", got)
+	}
+}

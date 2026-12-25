@@ -58,3 +58,24 @@ test("only chosen members with a confirmed key get access", async () => {
   assert.deepEqual({ ...r }, { sealed: 1, failed: 0, skipped: 2 });
   assert.deepEqual(h.posts.map((p) => p.body.envelopes.map((e) => e.user_id)), [["bob"]]);
 });
+
+test("taking access away uses the recipients of this secret, not of one opened before", async () => {
+  const part = sharing.slice(sharing.indexOf("  async function unshareSecret("), sharing.indexOf("  const accessSearch ="));
+  const access = {
+    s1: { owner: { id: "owner" }, shared_users: [{ id: "bob" }], shared_groups: [{ id: "g" }] },
+    s2: { owner: { id: "x" }, shared_users: [{ id: "mallory" }], shared_groups: [] },
+  };
+  const rotated = [];
+  const ctx = {
+    vault: { me: { user_id: "me" }, secretAccess: access.s2 }, // left over from s2
+    ui: { currentSecret: { id: "s1" } },
+    api: async (path) => (path.includes("/group-member-keys") ? [{ user_id: "carol" }] : access[path.split("/")[3]]),
+    rotateDataKey: async (det, keep, extra) => rotated.push({ id: det.id, keep: [...keep].sort(), users: [...extra.drop_user_ids] }),
+    afterShareMutation: async () => {},
+    encodeURIComponent,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${part}; this.unshareSecret = unshareSecret;`, ctx);
+  await ctx.unshareSecret({ userIds: ["dave"], dropDirect: false });
+  assert.deepEqual(rotated, [{ id: "s1", keep: ["bob", "carol", "me", "owner"], users: [] }]);
+});

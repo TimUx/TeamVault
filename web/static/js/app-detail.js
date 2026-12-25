@@ -186,7 +186,7 @@ function setupDetail(ui) {
           const err = n.querySelector("#derr"); err.hidden = true;
           try {
             await putSecret(secret, old.title, old.payload);
-            await ui.refreshSecrets(true);
+            await ui.refreshSecrets();
             await openSecret(secret.id);
           } catch (e) {
             err.hidden = false;
@@ -234,7 +234,7 @@ function setupDetail(ui) {
           await api(`/api/trash/${it.id}/restore`, { method: "POST", body: "{}" });
           announceA11y(`${title} wiederhergestellt`);
           await loadTrash();
-          await ui.refreshSecrets(true);
+          await ui.refreshSecrets();
         });
         row.querySelector("[data-purge]").onclick = act(async () => {
           if (!confirm(`„${title}“ endgültig löschen? Das lässt sich nicht rückgängig machen.`)) return;
@@ -263,7 +263,7 @@ function setupDetail(ui) {
       total = vault.secretsCache.length;
     } else {
       do {
-        const page = normalizeSecretsList(await api(`/api/secrets?limit=${vault.pageLimit}&offset=${items.length}`));
+        const page = normalizeSecretsList(await api(`/api/secrets?accessible=1&limit=${vault.pageLimit}&offset=${items.length}`));
         total = page.total;
         if (!page.items.length) break;
         items = items.concat(page.items);
@@ -381,7 +381,7 @@ function setupDetail(ui) {
       }
       n.querySelector("#deditForm").hidden = true;
       n.querySelector("#dview").hidden = false;
-      await ui.refreshSecrets(true);
+      await ui.refreshSecrets();
       await openSecret(ui.currentSecret.id);
     } catch (e) {
       err.hidden = false; err.textContent = e.message;
@@ -596,6 +596,6 @@ function setupDetail(ui) {
     removeUserFavorite(id);
     closeSecretModal();
     document.body.classList.remove("secret-modal-open");
-    await ui.refreshSecrets(true);
+    await ui.refreshSecrets();
   };
 }

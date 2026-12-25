@@ -161,8 +161,8 @@ function appShellHTML() {
                   </div>
                   <div class="secrets-stage-head">
                     <div class="secrets-stage-tools">
-                      <button type="button" class="btn-ghost btn-sm btn-with-ico" id="selAllVisible" role="checkbox" title="Alle sichtbaren auswählen oder abwählen" aria-describedby="selAllVisibleState" aria-checked="false">${btnLabel("checkSquare", "Alle auswählen")}</button>
-                      <span id="selAllVisibleState" class="visually-hidden">Keine sichtbaren Secrets sind ausgewählt</span>
+                      <button type="button" class="btn-ghost btn-sm btn-with-ico" id="selAllVisible" role="checkbox" title="Alle Einträge dieser Ansicht auswählen oder abwählen" aria-describedby="selAllVisibleState" aria-checked="false">${btnLabel("checkSquare", "Alle auswählen")}</button>
+                      <span id="selAllVisibleState" class="visually-hidden">Keine Einträge dieser Ansicht sind ausgewählt</span>
                     </div>
                     <button type="button" class="btn-ghost btn-sm btn-with-ico secrets-sidebar-toggle" id="sSidebarToggle" aria-expanded="true" aria-controls="sSecretsSidebar">${btnLabel("open", "Optionen ausblenden")}</button>
                   </div>
@@ -204,10 +204,10 @@ function appShellHTML() {
                       <span class="hint secrets-status-sep">–</span>
                       <span class="hint secrets-actions-meta" id="selCount">Keine Auswahl</span>
                     </div>
-                    ${hintBox("Exportiert die angehakten Einträge, ohne Häkchen alle sichtbaren. Nur .tvbak ist verschlüsselt.", { className: "hint-box-compact secrets-export-note", id: "sExportSummary" })}
+                    ${hintBox("Exportiert die angehakten Einträge, ohne Häkchen alle dieser Ansicht, auch noch nicht angezeigte. Nur .tvbak ist verschlüsselt.", { className: "hint-box-compact secrets-export-note", id: "sExportSummary" })}
                     <div class="secrets-load-more" id="sLoadMoreWrap" hidden>
                       <p class="hint" id="sLoadMoreHint"></p>
-                      <button type="button" class="btn-ghost btn-sm" id="sMore">Weitere laden</button>
+                      <button type="button" class="btn-ghost btn-sm" id="sMore">Weitere anzeigen</button>
                     </div>
                   </div>
                   <div class="secrets-sidebar-section secrets-sidebar-static" id="sBatchWrap" hidden>

@@ -941,7 +941,8 @@ func (a *API) handleListSecrets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, offset := parseLimitOffset(r, 200, 0)
-	adminSeeAll := !a.bundle().Policy.AdminSecretsEnvelopeOnly
+	// The web list cannot show entries without access, and they would fill its pages.
+	adminSeeAll := !a.bundle().Policy.AdminSecretsEnvelopeOnly && r.URL.Query().Get("accessible") != "1"
 	shareCtx, err := a.loadSecretShareContext(r.Context(), sess.TenantID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())

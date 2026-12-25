@@ -72,7 +72,7 @@
           it.username,
           it.password,
           it.urls[0] || "",
-          (it.urls || []).join(";"),
+          (it.urls || []).join("\n"),
           it.collection_id,
           it.notes,
           it.totp_seed,

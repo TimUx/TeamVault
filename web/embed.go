@@ -2,9 +2,11 @@ package web
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"crypto/sha512"
 	"embed"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"io/fs"
 	"net/http"
@@ -32,6 +34,9 @@ func HandlerFor(baseFn func(*http.Request) string) http.Handler {
 	indexHTML, _ := fs.ReadFile(sub, "index.html")
 	serviceWorker, _ := fs.ReadFile(sub, "sw.js")
 	sri := buildScriptSRI(sub)
+	assets := assetVersion(sub)
+	serviceWorker = bytes.ReplaceAll(serviceWorker, []byte("__TV_ASSETS__"), []byte(assets))
+	indexHTML = addAssetVersion(indexHTML, assets)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setNoCacheHeaders(w)
@@ -89,6 +94,33 @@ func injectVersion(raw []byte) []byte {
 	return bytes.ReplaceAll(raw, []byte("__TV_VERSION__"), []byte(versionUnsafe.ReplaceAllString(buildinfo.Version, "")))
 }
 
+// assetVersion changes with every change to a script or stylesheet of the app.
+func assetVersion(sub fs.FS) string {
+	h := sha256.New()
+	for _, pattern := range []string{"*.js", "*.css", "js/*.js", "vendor/*.js"} {
+		names, _ := fs.Glob(sub, pattern)
+		for _, name := range names {
+			raw, err := fs.ReadFile(sub, name)
+			if err != nil {
+				continue
+			}
+			sum := sha256.Sum256(raw)
+			h.Write([]byte(name))
+			h.Write(sum[:])
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+var assetRef = regexp.MustCompile(`((?:src|href)="[^"?]+\.(?:js|css))"`)
+
+// addAssetVersion gives scripts and stylesheets an address of their own per
+// version. After an update the service worker of the old version still answers
+// the first page load; without this it mixes its old scripts into the new page.
+func addAssetVersion(html []byte, version string) []byte {
+	return assetRef.ReplaceAll(html, []byte("${1}?v="+version+`"`))
+}
+
 // buildScriptSRI computes sha384 Subresource Integrity hashes for critical same-origin scripts (OQ-22).
 func buildScriptSRI(sub fs.FS) map[string]string {
 	out := map[string]string{}
@@ -112,6 +144,9 @@ func injectScriptIntegrity(html []byte, sri map[string]string) []byte {
 	s := string(html)
 	for name, hash := range sri {
 		token := `/` + name + `"`
+		if i := strings.Index(s, `/`+name+`?v=`); i >= 0 {
+			token = s[i : i+strings.Index(s[i:], `"`)+1]
+		}
 		var b strings.Builder
 		rest := s
 		for {

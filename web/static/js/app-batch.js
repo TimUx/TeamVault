@@ -63,7 +63,7 @@ function setupBatch(ui) {
       });
       const changed = results.filter((r) => r.changed).length;
       const failed = results.filter((r) => r.error);
-      await ui.refreshSecrets(true);
+      await ui.refreshSecrets();
       if (input) input.value = "";
       showBatchResult("aktualisiert", changed, failed);
     } catch (e) {
@@ -93,7 +93,7 @@ function setupBatch(ui) {
       });
       const changed = results.filter((r) => r.changed).length;
       const failed = results.filter((r) => r.error);
-      await ui.refreshSecrets(true);
+      await ui.refreshSecrets();
       if (input) input.value = "";
       showBatchResult("aktualisiert", changed, failed);
     } catch (e) {
@@ -127,7 +127,7 @@ function setupBatch(ui) {
       persistUserFavorites();
       const changed = results.filter((r) => r.changed).length;
       const failed = results.filter((r) => r.error);
-      await ui.refreshSecrets(true);
+      await ui.refreshSecrets();
       showBatchResult("aktualisiert", changed, failed);
     } catch (e) {
       alert(e.message || String(e));
@@ -273,7 +273,7 @@ function setupBatch(ui) {
       });
       const changed = results.filter((r) => r.changed).length;
       const failed = results.filter((r) => r.error);
-      await ui.refreshSecrets(true);
+      await ui.refreshSecrets();
       if (failed.length) {
         const details = failed.slice(0, 3).map((r) => `• ${r.id}: ${r.error}`).join("\n");
         const more = failed.length > 3 ? `\n… und ${failed.length - 3} weitere` : "";
@@ -393,7 +393,7 @@ function setupBatch(ui) {
       });
       const changed = results.filter((r) => r.changed).length;
       const failed = results.filter((r) => r.error);
-      await ui.refreshSecrets(true);
+      await ui.refreshSecrets();
       showBatchResult("aktualisiert", changed, failed);
     } catch (e) {
       alert(e.message || String(e));
@@ -426,7 +426,7 @@ function setupBatch(ui) {
       });
       const changed = results.filter((r) => r.changed).length;
       const failed = results.filter((r) => r.error);
-      await ui.refreshSecrets(true);
+      await ui.refreshSecrets();
       showBatchResult("aktualisiert", changed, failed);
     } catch (e) {
       alert(e.message || String(e));
@@ -460,7 +460,7 @@ function setupBatch(ui) {
         ui.closeSecretModal();
         document.body.classList.remove("secret-modal-open");
       }
-      await ui.refreshSecrets(true);
+      await ui.refreshSecrets();
       if (failed.length) {
         const details = failed.slice(0, 3).map((r) => `• ${r.id}: ${r.error}`).join("\n");
         const more = failed.length > 3 ? `\n… und ${failed.length - 3} weitere` : "";
