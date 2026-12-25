@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -100,7 +101,7 @@ func TestOfflineHardwareScriptHasIntegrity(t *testing.T) {
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/app", nil))
 	if rr.Code != http.StatusOK ||
-		!strings.Contains(rr.Body.String(), `src="/vault/offline-hardware.js" integrity="sha384-`) {
+		!regexp.MustCompile(`src="/vault/offline-hardware\.js\?v=[0-9a-f]+" integrity="sha384-`).MatchString(rr.Body.String()) {
 		t.Fatal("offline hardware script must be included with integrity protection")
 	}
 }

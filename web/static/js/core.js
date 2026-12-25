@@ -154,7 +154,6 @@ function tvGo(path) {
 }
 
 const SECRET_AUTO_REFRESH_COOLDOWN_MS = 15000;
-const SECRET_AUTO_REFRESH_MAX_ITEMS = 100;
 
 function unreachableError() {
   const err = new Error("Der TeamVault-Server ist nicht erreichbar. Bitte Netzwerk bzw. VPN prüfen.");

@@ -166,7 +166,7 @@ Wird ein User **neu in eine Gruppe** aufgenommen oder später erst onboardet, er
 
 ### Tags & Suche
 
-Beim Anlegen **Tags** setzen (Komma-getrennt). Der Tag-Filter in der rechten Steuerleiste zeigt alle geladenen Tags als klickbare Chips und filtert nach **einem oder mehreren Tags mit UND-Logik** (z.&nbsp;B. Storage **und** Block **und** Prod); die Suche trifft **Titel, Tags, Benutzername, Ersteller und Gruppen** (clientseitig bzw. aus der API).
+Beim Anlegen **Tags** setzen (Komma-getrennt). Der Tag-Filter in der rechten Steuerleiste zeigt die Tags der bisher angezeigten Einträge (**Alle Tags laden** ergänzt die übrigen) als klickbare Chips und filtert nach **einem oder mehreren Tags mit UND-Logik** (z.&nbsp;B. Storage **und** Block **und** Prod); die Suche trifft **Titel, Tags, Benutzername, Ersteller und Gruppen** (clientseitig bzw. aus der API).
 
 ![Tag-Filter](images/vault-tag-filter.png)
 
@@ -188,7 +188,7 @@ Sidebar **Import**: Datei wählen. Unterstützte Formate:
 - Chrome/Edge- und Firefox-CSV
 - LastPass-CSV, 1Password-CSV, 1Password 1PUX (`export.data`)
 - Proton Pass JSON
-- generisches CSV (`title,username,password,url,…`)
+- generisches CSV (`title,username,password,url,…`), auch mit mehrzeiligen Notizen in Anführungszeichen
 
 Nach dem Parsen erscheint eine **Vorschau** — einzelne, mehrere oder alle Einträge anhaken, dann **Auswahl importieren**. Verschlüsselte `.tvbak` erst mit Backup-Passwort entsperren. Parsing und Verschlüsselung laufen nur im Browser; der Server sieht nur Ciphertext. Import legt Secrets **nur für Sie** an (keine automatische Gruppen-Freigabe).
 
@@ -196,14 +196,14 @@ Nach dem Parsen erscheint eine **Vorschau** — einzelne, mehrere oder alle Eint
 
 ### Export
 
-Über **Export** in der rechten Steuerleiste: Auswahl per Checkbox in der Liste oder **Alle auswählen** (über der Liste). Ohne Auswahl gelten die **sichtbaren** Einträge (aktueller Tag-Filter UND/Suche). Die Formate sind direkt sichtbar:
+Über **Export** in der rechten Steuerleiste: Auswahl per Checkbox in der Liste oder **Alle auswählen** (über der Liste). Ohne Auswahl gelten alle Einträge der aktuellen Ansicht (Tag-Filter und Suche). Die Formate sind direkt sichtbar:
 
 - **Export TeamVault** — vollständiges JSON inkl. Extra-Felder
 - **Export Bitwarden** — Login-Subset, unverschlüsselt
 - **Export CSV** — Klartext
 - **Export verschlüsselt** — `.tvbak` mit eigenem Backup-Passwort (Argon2id)
 
-Lange Listen: am Listenende **Weitere laden** (paginiert, 200 Einträge pro Seite).
+Lange Listen zeigen zuerst 50 Einträge, am Listenende folgen mit **Weitere anzeigen** die nächsten. Suche, Filter, **Alle auswählen** und Export erfassen immer alle Einträge der Ansicht, auch noch nicht angezeigte. Fehlen im Export Einträge, weil sie nicht gelesen werden konnten, fragt TeamVault vor dem Speichern nach.
 
 Im Secret-Detail: **Dieses Secret exportieren**. Bestätigung, weil Klartext auf Disk landet (außer `.tvbak`). Es werden nur Einträge exportiert, die Sie entschlüsseln können — der Server sieht den Klartext nicht.
 

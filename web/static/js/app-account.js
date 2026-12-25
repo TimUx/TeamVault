@@ -510,7 +510,7 @@ ${ui.escHtml(apiCmd)}</code>
 
   /** Encrypts every secret the user manages with a new data key. */
   async function renewDataKeys(sk, progress) {
-    const page = (offset) => api(`/api/secrets?limit=${vault.pageLimit}&offset=${offset}`).then(normalizeSecretsList);
+    const page = (offset) => api(`/api/secrets?accessible=1&limit=${vault.pageLimit}&offset=${offset}`).then(normalizeSecretsList);
     const ids = [];
     for (let seen = 0, total = 1; seen < total;) {
       const p = await page(seen);
@@ -587,7 +587,7 @@ ${ui.escHtml(apiCmd)}</code>
       done += ` ${count(res.renewed)} neu verschlüsselt.`;
       if (res.foreign) done += ` ${count(res.foreign)} von anderen Personen: Neu verschlüsseln kann dort nur, wer das Secret verwaltet.`;
       if (res.failed) done += ` Bei ${count(res.failed)} hat das nicht geklappt; bitte später noch einmal erneuern.`;
-      await ui.refreshSecrets(true);
+      await ui.refreshSecrets();
       if (vault.offlineCacheEnvelope) {
         await ui.syncOfflineSnapshot({ silent: true }).catch(() => {
           done += " Die Offline-Kopie dieses Geräts enthält noch den alten Schlüssel, bitte neu synchronisieren.";

@@ -592,7 +592,7 @@ function setupSharing(ui) {
       await renderAccessPanel("detail");
     }
     if (ui.shareEditorOpen) await renderAccessPanel("modal");
-    await ui.refreshSecrets(true);
+    await ui.refreshSecrets();
     if (ui.currentSecret.visibility === "shared" && vault.listScope === "mine") {
       ui.navigateTo("vault:shared");
     } else if (ui.currentSecret.visibility !== "shared" && vault.listScope === "shared") {
@@ -756,10 +756,12 @@ function setupSharing(ui) {
     if (ui.accessDnDBusy || !ui.currentSecret) return;
     if (!userIds.length && !groupIds.length) return;
     ui.accessDnDBusy = true;
+    const secret = ui.currentSecret;
     try {
-      const access = vault.secretAccess || await api("/api/secrets/" + ui.currentSecret.id + "/access");
+      // Always fresh: vault.secretAccess may belong to another secret that was opened before.
+      const access = await api("/api/secrets/" + secret.id + "/access");
       const keepUsers = new Set();
-      const ownerId = access.owner?.id || ui.currentSecret.created_by || vault.me.user_id;
+      const ownerId = access.owner?.id || secret.created_by || vault.me.user_id;
       keepUsers.add(ownerId);
       keepUsers.add(vault.me.user_id);
       (access.shared_users || []).forEach((u) => {
@@ -768,10 +770,10 @@ function setupSharing(ui) {
       });
       const remainingGroups = (access.shared_groups || []).filter((g) => !groupIds.includes(g.id));
       for (const g of remainingGroups) {
-        const members = await api("/api/secrets/" + ui.currentSecret.id + "/group-member-keys?group_id=" + encodeURIComponent(g.id));
+        const members = await api("/api/secrets/" + secret.id + "/group-member-keys?group_id=" + encodeURIComponent(g.id));
         members.forEach((m) => keepUsers.add(m.user_id));
       }
-      await rotateDataKey(ui.currentSecret, keepUsers, {
+      await rotateDataKey(secret, keepUsers, {
         drop_user_ids: dropDirect ? userIds : [],
         drop_group_ids: groupIds,
       });

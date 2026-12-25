@@ -439,6 +439,17 @@ paths:
     get:
       tags: [secrets]
       summary: List secret metas (title ciphertext)
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 200, maximum: 500 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: accessible
+          in: query
+          description: With 1, administrators only get secrets they can open themselves
+          schema: { type: string, enum: ['1'] }
       responses:
         '200':
           description: Array of secrets with has_access

@@ -8,6 +8,7 @@ function setupSecrets(ui) {
     fetchSecretDetailWithRetry,
     updateSecretPayloadById,
     filterVisibleSecrets,
+    ensureFilterReady,
     escHtml,
     applyReadOnlyFavorite,
     loadSecretPayload,
@@ -45,30 +46,30 @@ function setupSecrets(ui) {
         : vault.listScope === "shared"
           ? "geteilt"
           : "privat";
-      const loaded = vault.secretsCache.length;
-      const total = vault.secretsTotal;
-      const extra = loaded < total ? ` · ${loaded}/${total} geladen` : "";
-      sCount.textContent = `${visible.length} ${scopeLabel}${extra}`;
+      sCount.textContent = `${visible.length} ${scopeLabel}`;
     }
     syncSelectVisibleButton();
     const moreWrap = n.querySelector("#sLoadMoreWrap");
     const moreBtn = n.querySelector("#sMore");
     const moreHint = n.querySelector("#sLoadMoreHint");
-    const hasMore = vault.secretsCache.length < vault.secretsTotal;
-    if (moreWrap) moreWrap.hidden = !hasMore || vault.offlineMode;
-    if (moreHint && hasMore) {
-      const rest = vault.secretsTotal - vault.secretsCache.length;
-      moreHint.textContent =
-        `Noch ${rest} Eintrag${rest === 1 ? "" : "e"} nicht geladen (${vault.secretsCache.length} von ${vault.secretsTotal}). ` +
-        "Bei vielen Secrets werden sie schrittweise vom Server geholt.";
+    const shown = Math.min(rowLimit(), visible.length);
+    const rest = visible.length - shown;
+    if (moreWrap) moreWrap.hidden = !rest;
+    if (moreHint && rest) {
+      moreHint.textContent = `${shown} von ${visible.length} Einträgen angezeigt. Suche und Export umfassen alle.`;
     }
-    if (moreBtn && hasMore) {
-      moreBtn.textContent = `Weitere ${Math.min(vault.pageLimit, restCount(vault))} laden`;
+    if (moreBtn && rest) {
+      moreBtn.textContent = `Weitere ${Math.min(vault.pageLimit, rest)} anzeigen`;
     }
   }
 
-  function restCount(v) {
-    return Math.max(0, v.secretsTotal - v.secretsCache.length);
+  // Every shown row fetches its secret, so long lists are painted in steps.
+  // Another view, search or filter starts from the top again.
+  let rows = { view: "", limit: 0 };
+  function rowLimit() {
+    const view = JSON.stringify([vault.listScope, vault.searchQuery, vault.tagFilters, vault.sortMode]);
+    if (rows.view !== view) rows = { view, limit: vault.pageLimit };
+    return rows.limit;
   }
 
   function bindSecretCheckbox(cb, id) {
@@ -272,7 +273,8 @@ function setupSecrets(ui) {
     box.innerHTML =
       `<button type="button" class="tag tag-filter-option${kept.length ? "" : " active"}" data-tag-clear="1" aria-pressed="${kept.length ? "false" : "true"}">Alle</button>` +
       `<button type="button" class="tag tag-filter-option${noTagsActive ? " active" : ""}" data-tag-filter="${NO_TAGS_FILTER}" aria-pressed="${noTagsActive ? "true" : "false"}">Keine</button>` +
-      tags.map((t) => `<button type="button" class="tag tag-filter-option${cur.has(t) && tags.includes(t) ? " active" : ""}" data-tag-filter="${escHtml(t)}" aria-pressed="${cur.has(t) && tags.includes(t) ? "true" : "false"}">${escHtml(t)}</button>`).join("");
+      tags.map((t) => `<button type="button" class="tag tag-filter-option${cur.has(t) && tags.includes(t) ? " active" : ""}" data-tag-filter="${escHtml(t)}" aria-pressed="${cur.has(t) && tags.includes(t) ? "true" : "false"}">${escHtml(t)}</button>`).join("") +
+      (vault.secretsCache.some(needsSecretMeta) ? `<button type="button" class="btn-ghost btn-sm" data-tag-load="1" title="Tags der noch nicht angezeigten Einträge laden">Alle Tags laden</button>` : "");
     box.querySelectorAll("[data-tag-filter]").forEach((btn) => {
       btn.onclick = () => {
         const tag = btn.dataset.tagFilter;
@@ -293,6 +295,15 @@ function setupSecrets(ui) {
     });
     const clearBtn = box.querySelector("[data-tag-clear]");
     if (clearBtn) clearBtn.onclick = () => setTagFilters([]);
+    const loadBtn = box.querySelector("[data-tag-load]");
+    // Only on request: opening an entry is written to the audit log.
+    if (loadBtn) loadBtn.onclick = async () => {
+      loadBtn.disabled = true;
+      loadBtn.textContent = "Lade Tags…";
+      await mapPool(vault.secretsCache.filter(needsSecretMeta), 4, enrichSecretMeta);
+      updateTagOptions();
+      (box.querySelector("[data-tag-clear]") || box).focus();
+    };
     paintTagFilterUI();
     if (pruned) paintSecretList();
   }
@@ -315,11 +326,11 @@ function setupSecrets(ui) {
     selAllVisibleBtn.classList.toggle("mixed", mixed);
     selAllVisibleBtn.setAttribute("aria-checked", mixed ? "mixed" : allVisibleSelected ? "true" : "false");
     const label = allVisibleSelected
-      ? "Alle sichtbaren sind ausgewählt"
+      ? "Alle Einträge dieser Ansicht sind ausgewählt"
       : mixed
-        ? "Ein Teil der sichtbaren Secrets ist ausgewählt"
-        : "Keine sichtbaren Secrets sind ausgewählt";
-    selAllVisibleBtn.setAttribute("aria-label", "Alle sichtbaren auswählen oder abwählen");
+        ? "Ein Teil der Einträge dieser Ansicht ist ausgewählt"
+        : "Keine Einträge dieser Ansicht sind ausgewählt";
+    selAllVisibleBtn.setAttribute("aria-label", "Alle Einträge dieser Ansicht auswählen oder abwählen");
     if (selAllVisibleState) selAllVisibleState.textContent = label;
     selAllVisibleBtn.title = label;
   }
@@ -533,7 +544,13 @@ function setupSecrets(ui) {
     return payload;
   }
 
-  async function enrichSecretMeta(it) {
+  // The list may be painted again while details are loading.
+  function enrichSecretMeta(it) {
+    it._metaPromise = it._metaPromise || loadSecretMeta(it).finally(() => { it._metaPromise = null; });
+    return it._metaPromise;
+  }
+
+  async function loadSecretMeta(it) {
     if (it._metaLoaded) return;
     if (!it.has_access || !it.envelope || !vault.sk) return;
     try {
@@ -638,6 +655,15 @@ function setupSecrets(ui) {
     });
   }
 
+  /** Tags, user names and favorites are only known once an entry is decrypted. */
+  function pendingForFilter() {
+    const needed = vault.tagFilters?.length || vault.searchQuery || vault.listScope === "favorites";
+    return needed ? vault.secretsCache.filter(needsSecretMeta) : [];
+  }
+  function ensureFilterReady() {
+    return mapPool(pendingForFilter(), 4, enrichSecretMeta);
+  }
+
   function paintSecretList() {
     const list = n.querySelector("#slist");
     if (!list) return;
@@ -646,22 +672,31 @@ function setupSecrets(ui) {
 
     const enrichThenRepaint = (pending) => {
       list.innerHTML = `<p class="hint">Lade Details…</p>`;
-      mapPool(pending, 4, enrichSecretMeta).then(() => {
+      const hint = list.firstElementChild;
+      let done = 0;
+      mapPool(pending, 4, async (it) => {
+        await enrichSecretMeta(it);
+        done++;
+        if (pending.length > vault.pageLimit) hint.textContent = `Lade Details… ${done} von ${pending.length}`;
+      }).then(() => {
         updateTagOptions();
         paintSecretList();
       });
     };
 
-    if ((vault.tagFilters && vault.tagFilters.length) || vault.searchQuery) {
-      const pending = vault.secretsCache.filter(needsSecretMeta);
-      if (pending.length) {
-        enrichThenRepaint(pending);
-        return;
-      }
+    const pendingFilter = pendingForFilter();
+    if (pendingFilter.length) {
+      enrichThenRepaint(pendingFilter);
+      return;
     }
 
     const filtered = filterVisibleSecrets();
-    const { groups, flat: visible } = buildOrderedSecretGroups(filtered);
+    const ordered = buildOrderedSecretGroups(filtered);
+    const visible = ordered.flat.slice(0, rowLimit());
+    const isShown = new Set(visible);
+    const groups = ordered.groups
+      .map((g) => ({ ...g, items: g.items.filter((it) => isShown.has(it)) }))
+      .filter((g) => g.items.length);
 
     const pendingVisible = visible.filter(needsSecretMeta);
     if (pendingVisible.length) {
@@ -671,7 +706,9 @@ function setupSecrets(ui) {
 
     if (!visible.length) {
       let empty;
-      if (vault.listScope === "favorites") {
+      if (vault.searchQuery || vault.tagFilters?.length) {
+        empty = "Keine Treffer.";
+      } else if (vault.listScope === "favorites") {
         empty = "Keine Favoriten. Markieren Sie Secrets mit dem Stern in der Liste.";
       } else if (vault.listScope === "shared") {
         empty = "Keine geteilten Secrets.";
@@ -830,15 +867,13 @@ function setupSecrets(ui) {
 
   // A failed load must not look like an empty vault: entries that are already
   // loaded stay, and the reason is shown.
-  async function refreshSecrets(reset, opts = {}) {
+  async function refreshSecrets() {
     const locks = vault.lockCount;
-    const before = [vault.secretsCache, vault.secretsTotal, vault.secretsOffset];
     try {
-      await loadSecrets(reset, opts);
+      await loadSecrets();
       n.querySelector("#slistErr").hidden = true;
     } catch (e) {
       if (vault.lockCount !== locks) throw e; // the earlier state is gone for good
-      [vault.secretsCache, vault.secretsTotal, vault.secretsOffset] = before;
       let text = e.message;
       if (e.code === "unreachable") {
         text += " " + ((await offlineCopyProblem()) || "Eine Offline-Kopie ist vorhanden und kann über die Anmeldeseite entsperrt werden.");
@@ -849,49 +884,51 @@ function setupSecrets(ui) {
       throw e;
     }
   }
-  n.querySelector("#slistRetry").onclick = () => refreshSecrets(true).catch(() => {});
+  n.querySelector("#slistRetry").onclick = () => refreshSecrets().catch(() => {});
   n.querySelector("#slistLogin").onclick = () => {
     clearVaultKey();
     tvGo("/login");
   };
 
-  async function loadSecrets(reset, opts) {
+  const LIST_PAGE = 200;
+  let loadsStarted = 0;
+  let loadShown = 0;
+
+  /** Loads the whole list, so that search, filters and export never work on a part of it. */
+  async function loadSecrets() {
     const locks = vault.lockCount;
-    const preserveLoaded = reset && opts.preserveLoaded !== false;
-    const baseTargetLoaded = preserveLoaded ? Math.max(vault.secretsCache.length, vault.pageLimit) : vault.pageLimit;
-    const maxTargetLoaded = Number.isFinite(opts.maxTargetLoaded)
-      ? Math.max(vault.pageLimit, opts.maxTargetLoaded)
-      : Number.POSITIVE_INFINITY;
-    const targetLoaded = Math.min(baseTargetLoaded, maxTargetLoaded);
+    const run = ++loadsStarted;
+    const items = new Map(); // entries can move to the next page while loading
     if (vault.offlineMode) {
-      if (reset) {
-        vault.secretsCache = (vault.offlineSnapshot?.secrets || []).map((it) => ({ ...it }));
-        vault.secretsTotal = vault.secretsCache.length;
-        vault.secretsOffset = vault.secretsCache.length;
-        await decryptListTitles(vault.secretsCache);
+      for (const it of vault.offlineSnapshot?.secrets || []) items.set(it.id, { ...it });
+    } else {
+      for (let offset = 0, total = 1; offset < total;) {
+        const data = normalizeSecretsList(await api(`/api/secrets?accessible=1&limit=${LIST_PAGE}&offset=${offset}`));
         assertStillOpen(locks);
+        if (!data.items.length) break;
+        offset += data.items.length;
+        total = data.total;
+        for (const it of data.items) items.set(it.id, it);
       }
-      paintSecretList();
-      return;
+      const known = new Map(vault.secretsCache.map((it) => [it.id, it]));
+      for (const it of items.values()) keepDecrypted(it, known.get(it.id));
     }
-    if (reset) {
-      vault.secretsCache = [];
-      vault.secretsOffset = 0;
-    }
-    do {
-      const data = normalizeSecretsList(
-        await api(`/api/secrets?limit=${vault.pageLimit}&offset=${vault.secretsOffset}`)
-      );
-      const page = data.items;
-      await decryptListTitles(page);
-      assertStillOpen(locks);
-      vault.secretsTotal = data.total;
-      vault.secretsCache = vault.secretsCache.concat(page);
-      vault.secretsOffset = vault.secretsCache.length;
-      if (!reset || !preserveLoaded || vault.secretsCache.length >= vault.secretsTotal) break;
-    } while (vault.secretsCache.length < Math.min(targetLoaded, vault.secretsTotal));
+    const list = [...items.values()];
+    await decryptListTitles(list.filter((it) => !it._title));
+    assertStillOpen(locks);
+    if (run < loadShown) return; // a later load is already on screen
+    loadShown = run;
+    vault.secretsCache = list;
     updateTagOptions();
     paintSecretList();
+  }
+
+  /** Every save encrypts the title again: the same nonce means the same content. */
+  function keepDecrypted(it, old) {
+    if (!old?._title || !it.has_access || old.updated_at !== it.updated_at || old.title_nonce_b64 !== it.title_nonce_b64 || old.key_version !== it.key_version) return;
+    it._title = old._title;
+    if (!old._payload) return;
+    for (const k of ["_payload", "_copyShortcuts", "_username", "_tags", "_favorite", "_url", "_metaLoaded", "my_capability"]) it[k] = old[k];
   }
 
   async function autoRefreshSecrets(reason, opts = {}) {
@@ -904,10 +941,7 @@ function setupSecrets(ui) {
     vault.secretsLastAutoRefreshAt = Date.now();
     vault.secretsRefreshPromise = (async () => {
       try {
-        const maxTargetLoaded = reason === "focus" || reason === "visibility"
-          ? Math.max(vault.pageLimit, SECRET_AUTO_REFRESH_MAX_ITEMS)
-          : undefined;
-        await refreshSecrets(true, { maxTargetLoaded });
+        await refreshSecrets();
       } catch (e) {
         if (propagateAuth && (e?.status === 401 || e?.status === 403)) throw e;
         console.warn("secret auto refresh", reason, e);
@@ -931,7 +965,8 @@ function setupSecrets(ui) {
     });
   }
 
-  n.querySelector("#sMore").onclick = async () => {
-    await refreshSecrets(false).catch(() => {});
+  n.querySelector("#sMore").onclick = () => {
+    rows.limit = rowLimit() + vault.pageLimit;
+    paintSecretList();
   };
 }
