@@ -66,6 +66,9 @@ func (a *API) handleListVersions(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if len(versions) > 0 {
+		a.auditSecretRead(r, sess, "secret.history_read", id)
+	}
 	type item struct {
 		ID                 string        `json:"id"`
 		TitleCiphertextB64 string        `json:"title_ciphertext_b64"`

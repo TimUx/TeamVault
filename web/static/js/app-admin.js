@@ -248,13 +248,47 @@ function setupAdmin(ui) {
     } catch (_) {}
     await ui.loadRecoveryRequests();
     await ui.loadEscrow();
-    await loadAudit();
     ui.syncAdminNavVisibility();
   }
 
+  const auditProblems = {
+    entry: "Mindestens ein Eintrag wurde geändert, entfernt oder eingefügt",
+    truncated: "Am Ende fehlen Einträge",
+    head_missing: "Die Prüfangabe zum letzten Eintrag wurde entfernt",
+    head_changed: "Die Prüfangabe zum letzten Eintrag wurde verändert",
+    unchained: "Es gibt Einträge ohne Prüfsumme, zum Beispiel aus dem Betrieb mit einer älteren TeamVault-Version",
+  };
+  let auditItems = [];
+  let auditQuery = "";
+
   async function loadAudit() {
-    const raw = await api("/api/admin/audit");
-    renderAuditList(Array.isArray(raw) ? raw : (raw.items || []));
+    auditQuery = n.querySelector("#audit_filter").value.trim();
+    auditItems = [];
+    await loadAuditPage();
+    await checkAudit();
+  }
+
+  async function loadAuditPage() {
+    const raw = await api(`/api/admin/audit?limit=100&offset=${auditItems.length}&action=${encodeURIComponent(auditQuery)}`);
+    // Entries written in the meantime shift the pages.
+    const known = new Set(auditItems.map((e) => e.id));
+    auditItems.push(...raw.items.filter((e) => !known.has(e.id)));
+    renderAuditList(auditItems);
+    n.querySelector("#audit_more").hidden = !raw.has_more;
+  }
+
+  async function checkAudit() {
+    const box = n.querySelector("#audit_state");
+    try {
+      const st = await api("/api/admin/audit/verify");
+      box.className = st.ok ? "hint" : "error";
+      box.textContent = st.ok
+        ? `Protokoll geprüft: unverändert. Prüfbar seit ${ui.formatTime(st.since)}.`
+        : `${auditProblems[st.problem] || st.problem}${st.problem_at ? ` (ab ${ui.formatTime(st.problem_at)})` : ""}. Bitte klären, wer Zugriff auf die Datenbank hat.`;
+    } catch (e) {
+      box.className = "error";
+      box.textContent = `Protokoll konnte nicht geprüft werden: ${e.message}`;
+    }
   }
 
   function auditGroupRef(id, meta) {
@@ -355,7 +389,12 @@ function setupAdmin(ui) {
       case "admin.tenant.create": return `${actor} hat einen Tenant angelegt (${entry.resource_id}).`;
       case "admin.tenant.disable": return `${actor} hat einen Tenant deaktiviert (${entry.resource_id}).`;
       case "admin.tenant.enable": return `${actor} hat einen Tenant wieder aktiviert (${entry.resource_id}).`;
-      case "admin.backup.restore": return `${actor} hat die Instanz aus einem Backup wiederhergestellt.`;
+      case "secret.read": return `${actor} hat ${secret} abgerufen${meta.api_key_id ? " (API-Key)" : ""}.`;
+      case "secret.history_read": return `${actor} hat frühere Stände von ${secret} abgerufen.`;
+      case "admin.mail.templates": return `${actor} hat die Mailvorlagen geändert.`;
+      case "admin.storage.migrate": return `${actor} hat den Speicher gewechselt (${entry.resource_id}).`;
+      case "admin.backup.export": return `${actor} hat ein Instanz-Backup heruntergeladen.`;
+      case "admin.backup.restore": return `${meta.mode === "new_instance" ? "Die Instanz wurde auf dem Server neu aufgebaut" : `${actor} hat die Instanz wiederhergestellt`} (Backup vom ${meta.exported_at ? ui.formatTime(meta.exported_at) : "—"}${meta.verified === false ? ", unverschlüsselt, Herkunft nicht prüfbar" : ""}).`;
       case "admin.backup.create": return `${actor} hat ein Instanz-Backup auf dem Server angelegt.`;
       case "admin.user.totp_reset": return `${actor} hat die 2FA von ${target} zurückgesetzt.`;
       case "secret.share": return `${actor} hat die Freigaben von ${secret} geändert.`;
@@ -763,19 +802,18 @@ function setupAdmin(ui) {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
       const res = await fetch(tvPath("/api/admin/backup"), { credentials: "same-origin", headers: CLIENT_HEADER });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || res.statusText);
-      ui.downloadBlob("teamvault-instance-backup.json", JSON.stringify(data, null, 2), "application/json");
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+      ui.downloadBlob(`teamvault-backup-${new Date().toISOString().slice(0, 10)}.tvsnap`, await res.blob(), "application/octet-stream");
       const ok = n.querySelector("#inst_bak_ok");
       ok.hidden = false;
-      ok.textContent = "Snapshot heruntergeladen (Inhalte verschlüsselt). Unlock-Keyfile separat sichern.";
+      ok.textContent = "Backup heruntergeladen. Es lässt sich nur mit dem Unlock-Keyfile dieser Instanz öffnen. Das Keyfile getrennt vom Backup sichern.";
     } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
   };
   async function loadServerBackups() {
     const { items, directory, last_error: lastError } = await api("/api/admin/backups");
     const hours = Number(n.querySelector("#pol_backup_hours").value);
     n.querySelector("#srv_bak_info").textContent = (hours ? `Automatisch alle ${hours} Stunden` : "Automatische Backups sind aus (unter Krypto & Policy einschalten)") +
-      `. Ablage: ${directory}. Bitte zusätzlich auf ein anderes System kopieren, ebenso das Unlock-Keyfile.`;
+      `. Ablage: ${directory}. Bitte zusätzlich auf ein anderes System kopieren und das Unlock-Keyfile getrennt davon aufbewahren.`;
     const warn = n.querySelector("#srv_bak_warn");
     warn.hidden = !lastError;
     warn.textContent = lastError ? `Letztes automatisches Backup fehlgeschlagen: ${lastError}` : "";
@@ -786,7 +824,7 @@ function setupAdmin(ui) {
       const when = ui.formatTime(b.created_at);
       const row = el(`<div class="list-row">
         <div class="list-row-main"><strong>${ui.escHtml(when)}</strong>
-          <div class="hint">${ui.escHtml(b.name)} · ${Math.max(1, Math.round(b.size / 1024)).toLocaleString("de-DE")} KB</div></div>
+          <div class="hint">${ui.escHtml(b.name)} · ${Math.max(1, Math.round(b.size / 1024)).toLocaleString("de-DE")} KB${b.encrypted ? "" : " · <strong>unverschlüsselt</strong> (ältere Version)"}</div></div>
         <div class="row row-compact">
           <button type="button" class="btn-ghost btn-sm" data-dl>Herunterladen</button>
           <button type="button" class="btn-danger btn-sm" data-restore>Wiederherstellen</button>
@@ -795,7 +833,7 @@ function setupAdmin(ui) {
       row.querySelector("[data-dl]").onclick = backupAction(async () => {
         const res = await fetch(tvPath(path), { credentials: "same-origin", headers: CLIENT_HEADER });
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
-        ui.downloadBlob(b.name, await res.text(), "application/json");
+        ui.downloadBlob(b.name, await res.blob(), "application/octet-stream");
       });
       row.querySelector("[data-restore]").onclick = backupAction(async () => {
         const typed = prompt(`Alle Daten der Instanz auf den Stand vom ${when} zurücksetzen? Der jetzige Stand wird vorher als Backup auf dem Server gesichert. Alle Benutzer werden abgemeldet, auch Sie.\n\nZum Bestätigen RESTORE eingeben:`);
@@ -806,6 +844,12 @@ function setupAdmin(ui) {
       box.append(row);
     }
   }
+
+  const backupProblems = {
+    backup_invalid: "Die Datei ist kein TeamVault-Backup.",
+    backup_wrong_key: "Das Backup wurde verändert oder gehört zu einem anderen Unlock-Keyfile.",
+    backup_not_encrypted: "Unverschlüsselte Backups älterer Versionen lassen sich nicht hochladen, weil ihre Herkunft nicht prüfbar ist. Der Betreiber kann die Datei in den Backup-Ordner des Servers legen (siehe Admin-Anleitung, Abschnitt 5).",
+  };
 
   /** The restore has ended every session, this one included. */
   function restoreDone(what, res) {
@@ -830,24 +874,35 @@ function setupAdmin(ui) {
   });
   n.querySelector('[data-panel-group="platform"] [data-panel-tab="instance"]').addEventListener("click", backupAction(loadServerBackups));
 
+  n.querySelector("#audit_form").onsubmit = auditAction(loadAudit);
+  n.querySelector("#audit_more").onclick = auditAction(loadAuditPage);
+  function auditAction(fn) {
+    return (event) => {
+      event.preventDefault();
+      fn().catch((e) => {
+        n.querySelector("#audit_state").className = "error";
+        n.querySelector("#audit_state").textContent = e.message;
+      });
+    };
+  }
+
   n.querySelector("#inst_bak_restore").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     const ok = n.querySelector("#inst_bak_ok"); ok.hidden = true;
     try {
       const file = n.querySelector("#inst_bak_file").files?.[0];
-      if (!file) throw new Error("Snapshot-Datei wählen");
+      if (!file) throw new Error("Backup-Datei wählen");
       const confirm = n.querySelector("#inst_bak_confirm").value.trim();
-      const text = await file.text();
       const res = await fetch(tvPath("/api/admin/backup/restore?confirm=" + encodeURIComponent(confirm)), {
         method: "POST",
         credentials: "same-origin",
-        headers: { "Content-Type": "application/json", ...CLIENT_HEADER },
-        body: text,
+        headers: { "Content-Type": "application/octet-stream", ...CLIENT_HEADER },
+        body: file,
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || res.statusText);
+      if (!res.ok) throw new Error(backupProblems[data.code] || data.error || res.statusText);
       ok.hidden = false;
-      ok.textContent = restoreDone(`Stand vom ${data.exported_at ? ui.formatTime(data.exported_at) : "Snapshot"}`, data);
+      ok.textContent = restoreDone(`Stand vom ${ui.formatTime(data.exported_at)}`, data);
     } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
   };
 }

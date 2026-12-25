@@ -2,7 +2,7 @@
 //
 // Security decision (OQ-14, Prinzip Config): Prod prefers a mounted keyfile;
 // env var is Dev/Test fallback only. The key unlocks the encrypted config store
-// only — it never decrypts vault payloads (those stay client-side / ZK).
+// and instance backups — it never decrypts vault payloads (those stay client-side / ZK).
 package unlock
 
 import (

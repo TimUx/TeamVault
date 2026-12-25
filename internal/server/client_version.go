@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/teamvault/teamvault/internal/auth/session"
 	"github.com/teamvault/teamvault/internal/buildinfo"
@@ -90,15 +89,8 @@ func (a *API) auditUnversionedAPIKey(r *http.Request, sess session.Session) {
 	if r.Header.Get(ClientHeader) != "" || a.minClientVersion() == "" {
 		return
 	}
-	id, today := strings.TrimPrefix(sess.ID, "apk:"), time.Now().UTC().Format(time.DateOnly)
-	a.unversionedMu.Lock()
-	seen := a.unversionedKeys[id] == today
-	if a.unversionedKeys == nil {
-		a.unversionedKeys = map[string]string{}
-	}
-	a.unversionedKeys[id] = today
-	a.unversionedMu.Unlock()
-	if !seen {
+	id := strings.TrimPrefix(sess.ID, "apk:")
+	if a.firstToday("client version\x00" + id) {
 		_ = a.App.Vault.AppendAudit(r.Context(), a.mutationAudit(r, sess, "client.version.missing", "api_key", id))
 	}
 }

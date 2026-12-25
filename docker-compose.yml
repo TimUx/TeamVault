@@ -35,6 +35,7 @@ services:
       TEAMVAULT_ADDR: ":8080"
       TEAMVAULT_DATA_DIR: /data
       TEAMVAULT_MASTER_UNLOCK_KEY_FILE: /run/secrets/teamvault_unlock
+      TEAMVAULT_AUDIT_STDOUT: ${TEAMVAULT_AUDIT_STDOUT:-}
     volumes:
       - teamvault_data:/data
       - ${TEAMVAULT_UNLOCK_KEY_HOST:-./secrets/teamvault_unlock}:/run/secrets/teamvault_unlock:ro

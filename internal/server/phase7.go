@@ -123,7 +123,7 @@ func (a *API) handleWARegisterFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = a.App.Vault.AppendAudit(r.Context(), store.AuditEvent{
 		ID: newID("aud"), TenantID: sess.TenantID, ActorID: string(sess.UserID),
-		Action: "webauthn.register", ResourceType: "webauthn", ResourceID: rec.ID, CreatedAt: time.Now().UTC(),
+		Action: "webauthn.register", ResourceType: "webauthn", ResourceID: rec.ID, IP: a.clientIP(r), CreatedAt: time.Now().UTC(),
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"id": rec.ID, "name": rec.Name})
 }
@@ -283,7 +283,7 @@ func (a *API) handleWALoginFinish(w http.ResponseWriter, r *http.Request) {
 	sess := a.startSession(w, r, u, tenant, body.RememberLogin, "passkey")
 	_ = a.App.Vault.AppendAudit(r.Context(), store.AuditEvent{
 		ID: newID("aud"), TenantID: tenant.ID, ActorID: string(u.ID),
-		Action: "webauthn.login", ResourceType: "user", ResourceID: string(u.ID), CreatedAt: time.Now().UTC(),
+		Action: "webauthn.login", ResourceType: "user", ResourceID: string(u.ID), IP: a.clientIP(r), CreatedAt: time.Now().UTC(),
 	})
 	out := a.loginResponse(r, sess, u, tenant)
 	out["auth"] = "passkey"

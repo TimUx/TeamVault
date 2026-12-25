@@ -114,7 +114,7 @@ WHERE tenant_id = ? AND secret_id = ?`,
 		blob.Ciphertext, blob.Nonce, blob.KeyVersion, blob.ContentType, meta.TenantID, meta.ID); err != nil {
 		return err
 	}
-	if err := insertAuditTx(ctx, tx, audit); err != nil {
+	if err := s.insertAuditTx(ctx, tx, audit); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -199,7 +199,7 @@ UPDATE secrets SET deleted_at = ?, deleted_by = ? WHERE tenant_id = ? AND id = ?
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return errors.Join(err, store.ErrNotFound)
 	}
-	if err := insertAuditTx(ctx, tx, audit); err != nil {
+	if err := s.insertAuditTx(ctx, tx, audit); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -360,7 +360,7 @@ WHERE tenant_id = ? AND secret_id = ? AND user_id = ? AND key_version = ?`,
 	if err := (&Store{db: s.db, q: tx}).mergeUser(ctx, before, u); err != nil {
 		return err
 	}
-	if err := insertAuditTx(ctx, tx, audit); err != nil {
+	if err := s.insertAuditTx(ctx, tx, audit); err != nil {
 		return err
 	}
 	return tx.Commit()

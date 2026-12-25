@@ -3,11 +3,13 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"time"
 
 	"github.com/teamvault/teamvault/internal/auth/session"
+	"github.com/teamvault/teamvault/internal/backup"
 	"github.com/teamvault/teamvault/internal/store"
 )
 
@@ -20,19 +22,23 @@ func (a *API) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "export: "+err.Error())
 		return
 	}
-	if !a.appendAuditStrict(w, r, store.AuditEvent{
-		TenantID: sess.TenantID, ActorID: string(sess.UserID),
-		Action: "admin.backup.export", ResourceType: "storage", ResourceID: "snapshot",
-	}) {
+	raw, err := a.sealSnapshot(snap)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "export: "+err.Error())
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
+	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "admin.backup.export", "storage", "snapshot")) {
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Disposition", `attachment; filename="teamvault-backup.json"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="teamvault-backup`+backup.Extension+`"`)
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(snap)
+	_, _ = w.Write(raw)
 }
 
+// handleBackupRestore takes an encrypted backup as the request body. Plain
+// snapshots of older versions are refused: anybody could have written them.
 func (a *API) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	defer r.Body.Close()
@@ -45,42 +51,29 @@ func (a *API) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusRequestEntityTooLarge, "snapshot too large")
 		return
 	}
-	confirm := r.URL.Query().Get("confirm")
-	var snap store.StoreSnapshot
-	var wrapped struct {
-		Confirm  string              `json:"confirm"`
-		Snapshot store.StoreSnapshot `json:"snapshot"`
-	}
-	if err := json.Unmarshal(raw, &wrapped); err == nil && (wrapped.Confirm != "" || len(wrapped.Snapshot.Records) > 0) {
-		if wrapped.Confirm != "" {
-			confirm = wrapped.Confirm
-		}
-		if len(wrapped.Snapshot.Records) > 0 {
-			snap = wrapped.Snapshot
-		}
-	}
-	if len(snap.Records) == 0 {
-		if err := json.Unmarshal(raw, &snap); err != nil {
-			writeErr(w, http.StatusBadRequest, "invalid snapshot json")
-			return
-		}
-	}
-	if confirm != "RESTORE" {
+	if r.URL.Query().Get("confirm") != "RESTORE" {
 		writeErr(w, http.StatusBadRequest, `confirm must be exactly "RESTORE"`)
 		return
 	}
-	if snap.FormatVersion == 0 || len(snap.Records) == 0 {
-		writeErr(w, http.StatusBadRequest, "snapshot missing records")
+	c, err := backup.Open(a.App.ConfigStore, raw)
+	if err != nil {
+		code := "backup_invalid"
+		if errors.Is(err, backup.ErrPlain) {
+			code = "backup_not_encrypted"
+		} else if errors.Is(err, backup.ErrKey) {
+			code = "backup_wrong_key"
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": code})
 		return
 	}
-	a.restoreSnapshot(w, r, sess, snap)
+	a.restoreSnapshot(w, r, sess, c.Snapshot, true)
 }
 
 // restoreSnapshot replaces the whole vault store and answers the request. The
 // current state is first saved as a server backup, so that a wrong or outdated
 // snapshot can be undone. Old backups are not pruned here: the one being
-// restored could be the oldest.
-func (a *API) restoreSnapshot(w http.ResponseWriter, r *http.Request, sess session.Session, snap store.StoreSnapshot) {
+// restored could be the oldest. verified tells whether its origin is certain.
+func (a *API) restoreSnapshot(w http.ResponseWriter, r *http.Request, sess session.Session, snap store.StoreSnapshot, verified bool) {
 	if _, err := snap.OpenFor(store.ImportReplace); err != nil {
 		writeErr(w, http.StatusBadRequest, "nothing changed: "+err.Error())
 		return
@@ -109,8 +102,8 @@ func (a *API) restoreSnapshot(w http.ResponseWriter, r *http.Request, sess sessi
 	a.pendingLogins.clear()
 	a.clearSessionCookie(w, r)
 	audit := a.mutationAudit(r, sess, "admin.backup.restore", "storage", "snapshot")
-	audit.Metadata, _ = json.Marshal(map[string]string{
-		"exported_at": snap.ExportedAt.Format(time.RFC3339), "previous_state": saved,
+	audit.Metadata, _ = json.Marshal(map[string]any{
+		"exported_at": snap.ExportedAt.Format(time.RFC3339), "previous_state": saved, "verified": verified,
 	})
 	if !a.appendAuditStrict(w, r, audit) {
 		return

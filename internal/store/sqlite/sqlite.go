@@ -17,11 +17,13 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 15
+const schemaVersion = 16
 
 type Store struct {
 	db *sql.DB
 	q  querier // db, or the open transaction while a snapshot is imported
+
+	chain *store.AuditChain // nil until StartAuditChain
 }
 
 // querier is what *sql.DB and *sql.Tx have in common.
@@ -256,6 +258,9 @@ CREATE TABLE IF NOT EXISTS secret_group_shares (
 	}
 	if err := s.migrateSSO(); err != nil {
 		return err
+	}
+	if err := s.migrateAuditChain(); err != nil {
+		return fmt.Errorf("migrate audit log: %w", err)
 	}
 	// v6: mark existing shared secrets (explicit shares or extra envelopes).
 	if _, err := s.db.Exec(`
@@ -1126,7 +1131,7 @@ WHERE key_envelopes.revoked = 0
 			return err
 		}
 	}
-	if err := insertAuditTx(ctx, tx, audit); err != nil {
+	if err := s.insertAuditTx(ctx, tx, audit); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -1180,7 +1185,7 @@ VALUES(?,?,?,?,?,0)
 			return err
 		}
 	}
-	if err := insertAuditTx(ctx, tx, audit); err != nil {
+	if err := s.insertAuditTx(ctx, tx, audit); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -1345,61 +1350,6 @@ func (s *Store) ListSecretGroupSharesByGroup(ctx context.Context, tenant store.T
 		}
 		sh.Capability = store.NormalizeCapability(sh.Capability)
 		out = append(out, sh)
-	}
-	return out, rows.Err()
-}
-
-func (s *Store) AppendAudit(ctx context.Context, e store.AuditEvent) error {
-	if err := requireTenant(e.TenantID); err != nil {
-		return err
-	}
-	if e.CreatedAt.IsZero() {
-		e.CreatedAt = time.Now().UTC()
-	}
-	meta := e.Metadata
-	if len(meta) == 0 {
-		meta = json.RawMessage(`{}`)
-	}
-	_, err := s.db.ExecContext(ctx, `
-INSERT INTO audit_events(id, tenant_id, actor_id, action, resource_type, resource_id, ip, user_agent, metadata, created_at)
-VALUES(?,?,?,?,?,?,?,?,?,?)`, e.ID, e.TenantID, e.ActorID, e.Action, e.ResourceType, e.ResourceID,
-		e.IP, e.UserAgent, string(meta), e.CreatedAt.Format(time.RFC3339Nano))
-	return err
-}
-
-func (s *Store) ListAudit(ctx context.Context, tenant store.TenantID, q store.AuditQuery) ([]store.AuditEvent, error) {
-	if err := requireTenant(tenant); err != nil {
-		return nil, err
-	}
-	limit := q.Limit
-	if limit <= 0 || limit > 1000 {
-		limit = 200
-	}
-	rows, err := s.db.QueryContext(ctx, `
-SELECT id, tenant_id, actor_id, action, resource_type, resource_id, ip, user_agent, metadata, created_at
-FROM audit_events WHERE tenant_id = ?
-ORDER BY created_at DESC LIMIT ?`, tenant, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []store.AuditEvent
-	for rows.Next() {
-		var e store.AuditEvent
-		var meta, cAt string
-		if err := rows.Scan(&e.ID, &e.TenantID, &e.ActorID, &e.Action, &e.ResourceType, &e.ResourceID,
-			&e.IP, &e.UserAgent, &meta, &cAt); err != nil {
-			return nil, err
-		}
-		e.Metadata = json.RawMessage(meta)
-		e.CreatedAt, _ = time.Parse(time.RFC3339Nano, cAt)
-		if q.ActionContains != "" && !strings.Contains(strings.ToLower(e.Action), strings.ToLower(q.ActionContains)) {
-			continue
-		}
-		if q.ActorID != "" && e.ActorID != q.ActorID {
-			continue
-		}
-		out = append(out, e)
 	}
 	return out, rows.Err()
 }

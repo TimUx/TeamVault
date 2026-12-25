@@ -2,8 +2,8 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -13,12 +13,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teamvault/teamvault/internal/backup"
 	"github.com/teamvault/teamvault/internal/store"
 )
 
-// Automatic backups are ordinary snapshots: ciphertext, metadata and account
-// records. Only files with this name pattern are ever listed or deleted.
-var backupNameRE = regexp.MustCompile(`^teamvault-auto-\d{8}T\d{6}Z\.json$`)
+// Only files with this name pattern are ever listed or deleted. Versions up to
+// 1.6.11 wrote unencrypted .json files.
+var backupNameRE = regexp.MustCompile(`^teamvault-auto-(\d{8}T\d{6}Z)(\.json|\.tvsnap)$`)
 
 const (
 	backupNameLayout  = "20060102T150405Z"
@@ -29,6 +30,7 @@ const (
 type backupFile struct {
 	Name      string    `json:"name"`
 	Size      int64     `json:"size"`
+	Encrypted bool      `json:"encrypted"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -59,11 +61,11 @@ func (a *API) listBackups() ([]backupFile, error) {
 	}
 	out := []backupFile{}
 	for _, e := range entries {
-		if !e.Type().IsRegular() || !backupNameRE.MatchString(e.Name()) {
+		parts := backupNameRE.FindStringSubmatch(e.Name())
+		if !e.Type().IsRegular() || parts == nil {
 			continue
 		}
-		stamp := strings.TrimSuffix(strings.TrimPrefix(e.Name(), "teamvault-auto-"), ".json")
-		at, err := time.Parse(backupNameLayout, stamp)
+		at, err := time.Parse(backupNameLayout, parts[1])
 		if err != nil {
 			continue
 		}
@@ -71,7 +73,7 @@ func (a *API) listBackups() ([]backupFile, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, backupFile{Name: e.Name(), Size: info.Size(), CreatedAt: at})
+		out = append(out, backupFile{Name: e.Name(), Size: info.Size(), Encrypted: parts[2] == backup.Extension, CreatedAt: at})
 	}
 	slices.SortFunc(out, func(x, y backupFile) int { return y.CreatedAt.Compare(x.CreatedAt) })
 	return out, nil
@@ -107,14 +109,26 @@ func (a *API) writeBackup(ctx context.Context, keep int) (name string, err error
 	return name, nil
 }
 
+// sealSnapshot adds the configuration and encrypts both.
+func (a *API) sealSnapshot(snap *store.StoreSnapshot) ([]byte, error) {
+	a.configMu.RLock()
+	cfg := *a.App.Config
+	a.configMu.RUnlock()
+	return backup.Seal(a.App.ConfigStore, backup.Contents{Snapshot: *snap, Config: &cfg})
+}
+
 // saveBackupLocked writes snap under a new name; the caller holds backupMu.
 func (a *API) saveBackupLocked(snap *store.StoreSnapshot) (string, error) {
+	raw, err := a.sealSnapshot(snap)
+	if err != nil {
+		return "", err
+	}
 	dir := a.backupDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 	for at := time.Now().UTC(); ; at = at.Add(time.Second) {
-		name := "teamvault-auto-" + at.Format(backupNameLayout) + ".json"
+		name := "teamvault-auto-" + at.Format(backupNameLayout) + backup.Extension
 		path := filepath.Join(dir, name)
 		if _, err := os.Lstat(path); err == nil {
 			continue // two backups within a second: keep both
@@ -122,7 +136,8 @@ func (a *API) saveBackupLocked(snap *store.StoreSnapshot) (string, error) {
 			return "", err
 		}
 		return name, writeFileSynced(path, func(f *os.File) error {
-			return json.NewEncoder(f).Encode(snap)
+			_, err := f.Write(raw)
+			return err
 		})
 	}
 }
@@ -151,7 +166,9 @@ func writeFileSynced(path string, write func(*os.File) error) error {
 func (a *API) maintenanceLoop() {
 	time.Sleep(time.Minute)
 	for {
+		a.vaultGate.RLock()
 		a.runMaintenance(context.Background(), time.Now())
+		a.vaultGate.RUnlock()
 		time.Sleep(maintenancePeriod)
 	}
 }
@@ -165,6 +182,7 @@ func (a *API) runMaintenance(ctx context.Context, now time.Time) {
 	if err := a.purgeTrash(ctx, now.AddDate(0, 0, -policy.TrashRetentionDaysValue())); err != nil {
 		log.Printf("WARN: trash could not be emptied: %v", err)
 	}
+	a.checkAudit(ctx)
 	hours := policy.AutoBackupHoursValue()
 	if hours <= 0 {
 		return
@@ -233,7 +251,7 @@ func (a *API) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "admin.backup.export", "storage", r.PathValue("name"))) {
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+r.PathValue("name")+`"`)
 	http.ServeContent(w, r, "", time.Time{}, f)
@@ -257,10 +275,19 @@ func (a *API) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	var snap store.StoreSnapshot
-	if err := json.NewDecoder(f).Decode(&snap); err != nil || len(snap.Records) == 0 {
-		writeErr(w, http.StatusBadRequest, "invalid snapshot json")
+	raw, err := io.ReadAll(f)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	a.restoreSnapshot(w, r, sess, snap)
+	c, err := backup.Open(a.App.ConfigStore, raw)
+	plain := errors.Is(err, backup.ErrPlain)
+	if plain { // written by an older version; only the operator can put files here
+		c, err = backup.OpenPlain(raw)
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	a.restoreSnapshot(w, r, sess, c.Snapshot, !plain)
 }

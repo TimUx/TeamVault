@@ -401,6 +401,12 @@ Beteiligt sind die betroffene Person, **ein Admin** und so viele **Verwahrer**, 
 ![API-Keys](images/admin-apikeys.png)
 
 - Audit-Liste (Tenant-Ereignisse) — Fehlerhinweise erscheinen oben im Admin-Bereich; kritische Vault-Mutationen (Create/Share/Rotate/Delete) sowie Recovery-Reonboard und zentrale Admin-Mutationen scheitern, wenn der Audit-Schreibvorgang fehlschlägt
+- **Suche:** Der Filter nach der Aktion durchsucht das ganze Protokoll. **Ältere laden** blättert weiter.
+- **Lesezugriffe** stehen als `secret.read` im Protokoll, je Benutzer und Secret einmal am Tag. Die Clients laden Einträge auch von selbst, zum Beispiel nach dem Entsperren oder für die Offline-Kopie. Ein Eintrag heißt also: Der Inhalt wurde verschlüsselt an den Client ausgeliefert, nicht: Jemand hat ihn angesehen.
+- **Prüfung auf Änderungen:** Die Einträge sind mit einem Schlüssel aus dem Unlock-Keyfile verkettet. Beim Öffnen der Audit-Seite prüft TeamVault die Kette über alle Mandanten, außerdem einmal täglich mit einer Warnung im Server-Log. So fällt auf, wenn jemand Einträge direkt in der Datenbank ändert, löscht oder einfügt. Beim Update werden vorhandene Einträge in die Kette aufgenommen; Änderungen davor lassen sich nicht erkennen. Eine Warnung bleibt dauerhaft stehen.
+- **Grenzen:** Wer auch das Unlock-Keyfile hat, kann die Kette fälschen. Wird die ganze Datenbank durch eine ältere Kopie ersetzt, zeigt die Prüfung keinen Fehler. Dagegen hilft nur eine Kopie außerhalb des Servers.
+- **Externe Kopie:** `TEAMVAULT_AUDIT_STDOUT=1` in der `.env` schreibt jedes neue Ereignis aller Mandanten zusätzlich als JSON-Zeile in die Container-Ausgabe. Von dort lässt es sich mit dem Docker-Logging-Treiber (z. B. `syslog`) an einen anderen Server leiten. Die Zeilen enthalten Benutzernamen und IP-Adressen. Ereignisse der letzten zwei Sekunden vor einem Absturz können fehlen, im Protokoll selbst stehen sie.
+- Nach dem Betrieb mit einer älteren TeamVault-Version meldet die Prüfung die dort geschriebenen Einträge als „ohne Prüfsumme“.
 - Protokolliert werden auch An- und Fehlanmeldungen (`auth.login`, `auth.login_failed` mit IP und Grund), Benutzeranlage, Sperren, Passwort-Reset und Rollenwechsel (`admin.user.*`), Gruppenänderungen (`admin.group.*`), LDAP-Verbindungen (`admin.ldap.*`) sowie Passwort- und 2FA-Änderungen am eigenen Konto (`account.*`). Hinter einem Reverse Proxy stimmt die IP nur, wenn die Proxy-Header als vertrauenswürdig eingestellt sind (siehe [§6.1](#61-reverse-proxy-checkliste)). Bei unbekannten Benutzern wird der eingegebene Name bewusst nicht gespeichert
 - API-Keys für Automation/CLI (`Authorization: Bearer …` / `TEAMVAULT_API_KEY`) — Token nur einmal anzeigen
 - **Gültigkeit:** 30 Tage, 90 Tage, 1 Jahr (Vorgabe) oder unbegrenzt. Die Key-Liste zeigt das Ablaufdatum. Keys aus Version 1.5.42 oder älter laufen weiterhin nie ab; bei Bedarf neu ausstellen und den alten widerrufen
@@ -422,7 +428,7 @@ Beteiligt sind die betroffene Person, **ein Admin** und so viele **Verwahrer**, 
 - Weitere Tenants anlegen
 - **Tenant deaktivieren:** Meldet alle Benutzer dieses Tenants ab und sperrt ihre Anmeldung; die Daten bleiben erhalten. Zur Bestätigung ist der Slug einzugeben. **Aktivieren** hebt die Sperre auf, danach melden sich die Benutzer neu an. Der eigene Tenant lässt sich nicht deaktivieren (API: 409), damit immer ein Plattform-Admin Zugang behält.
 - Migration SQLite ↔ JSON: nur Ciphertext; Bestätigung `MIGRATE`
-- **Instanz-Snapshot** herunterladen / wiederherstellen (`GET /api/admin/backup`, `POST /api/admin/backup/restore` mit `confirm=RESTORE`) — siehe §5
+- **Instanz-Backup** herunterladen / wiederherstellen (`GET /api/admin/backup`, `POST /api/admin/backup/restore` mit `confirm=RESTORE`) — siehe §5
 
 ## 4. Docker & Package
 
@@ -480,32 +486,51 @@ Liegt eine eigene Liste vor, wird der Online-Dienst nie gefragt. Eine unsortiert
 
 | Was | Hinweis |
 |-----|---------|
-| **Instanz-Snapshot** (Admin-UI) | Platform-Admin: *Tenants & Migration* → Snapshot herunterladen. Vault-Ciphertexte, Metadaten und Kontodatensätze einschließlich Login-Hashes; kein zusätzlich verschlüsselter Gesamtcontainer. Restore mit Bestätigung `RESTORE` ersetzt den Vault-Store; das Audit-Log bleibt erhalten. |
+| **Instanz-Backup** (`.tvsnap`) | Alle Daten der Instanz und ihre Konfiguration, verschlüsselt mit einem Schlüssel aus dem Unlock-Keyfile. Das Audit-Log ist nicht enthalten. |
 | Datenverzeichnis / Volume | Konsistente Sicherung von SQLite/JSON + Config; kann zusätzlich unverschlüsselte Sitzungstoken enthalten. Zugriffsschutz und Backup-Verschlüsselung erforderlich. |
-| Unlock-Keyfile | Separat, streng schützen — ohne Key keine Config |
+| Unlock-Keyfile | Separat sichern und streng schützen. **Ohne das Keyfile lassen sich weder Konfiguration noch Instanz-Backups öffnen.** |
 | User-`.tvbak` | Clientseitige verschlüsselte Secrets-Sicherung (User-Guide); kein Ersatz für Instanz-Backup |
 | User-Recovery-Kits, Escrow-Shares aus Versionen bis 1.6.6 | Offline, nie zusammen mit Unlock-Key lagern |
 
 ### 5.1 Backup über die Admin-UI
 
 1. Als `platform_admin` anmelden, Vault entsperren.
-2. **Tenants & Migration → Snapshot herunterladen** (`GET /api/admin/backup`).
-3. Unlock-Keyfile und User-Recovery-Kits **nicht** in derselben Ablage wie den Snapshot.
-4. Restore: Snapshot-Datei wählen, `RESTORE` tippen → **Wiederherstellen**. Alle Benutzer werden dabei abgemeldet, auch Sie. Danach neu anmelden und prüfen. API-Keys gehören zur Konfiguration und bleiben gültig.
+2. **Tenants & Migration → Instanz-Backup → Backup herunterladen** (`GET /api/admin/backup`).
+3. Unlock-Keyfile und User-Recovery-Kits **nicht** in derselben Ablage wie das Backup.
+4. Restore: Backup-Datei wählen, `RESTORE` tippen → **Wiederherstellen**. Alle Benutzer werden dabei abgemeldet, auch Sie. Danach neu anmelden und prüfen. Die Konfiguration samt API-Keys bleibt, wie sie ist.
 
-**Automatisch auf dem Server:** In **Krypto & Policy → Policy** den Abstand in Stunden eintragen. Die Dateien liegen unter `<data>/backups/teamvault-auto-<Zeit>.json`, ein anderer Ort lässt sich mit der Umgebungsvariable `TEAMVAULT_BACKUP_DIR` setzen. Unter **Tenants & Migration → Instanz-Backup** lassen sie sich ansehen, sofort anlegen, herunterladen und wiederherstellen; dort steht auch ein Fehler des letzten Laufs.
+**Automatisch auf dem Server:** In **Krypto & Policy → Policy** den Abstand in Stunden eintragen. Die Dateien liegen unter `<data>/backups/teamvault-auto-<Zeit>.tvsnap`, ein anderer Ort lässt sich mit der Umgebungsvariable `TEAMVAULT_BACKUP_DIR` setzen. Unter **Tenants & Migration → Instanz-Backup** lassen sie sich ansehen, sofort anlegen, herunterladen und wiederherstellen; dort steht auch ein Fehler des letzten Laufs.
 
 - Der Ordner sollte auf einem anderen Datenträger liegen oder regelmäßig kopiert werden.
-- Konfiguration, Unlock-Key und Audit-Log sind nicht enthalten und getrennt zu sichern.
+- Unlock-Keyfile und Audit-Log sind nicht enthalten und getrennt zu sichern.
+- Der Server nimmt nur Backups an, die mit seinem Unlock-Keyfile verschlüsselt und unverändert sind.
+- **Backups aus Versionen bis 1.6.11** sind unverschlüsselt (`.json`). Sie enthalten Benutzernamen, E-Mail-Adressen und Passwort-Hashes im Klartext: nach dem Update ein neues Backup anlegen und alte Kopien löschen. Hochladen lassen sie sich nicht mehr, weil ihre Herkunft nicht prüfbar ist. Wird eines noch gebraucht, legt der Betreiber es als `teamvault-auto-<JJJJMMTT>T<HHMMSS>Z.json` in den Backup-Ordner; dann lässt es sich in der Liste wiederherstellen. Im Audit-Log steht dabei, dass die Herkunft nicht geprüft ist.
+- Ältere TeamVault-Versionen können `.tvsnap` nicht lesen.
 - Ein Restore ersetzt alle Vault-Daten, aber **nicht das Audit-Log**. Er gilt ganz oder gar nicht: Bei einem Fehler bleibt der bisherige Stand erhalten.
 - Vor jedem Restore legt der Server den aktuellen Stand als weiteres Backup in denselben Ordner, auch wenn automatische Backups aus sind. Gelingt das nicht (z. B. Datenträger voll), wird nicht wiederhergestellt. So lässt sich ein falscher Restore rückgängig machen. Die Datei zählt zu den aufbewahrten Backups und wird vom nächsten Backup-Lauf mit aufgeräumt; bei Bedarf vorher herunterladen.
 - Über 64 MiB große Dateien lassen sich nicht hochladen, wohl aber direkt vom Server wiederherstellen.
 - Beim Wechsel zurück auf eine ältere TeamVault-Version erscheinen Einträge aus dem Papierkorb wieder als normale Secrets. Papierkorb vorher leeren.
 
-### 5.2 Backup-/Restore-Drill (kurz)
+### 5.2 Verlorene Instanz neu aufbauen
 
-1. Instanz stoppen; Volume/`TEAMVAULT_DATA_DIR` und separat das Unlock-Keyfile sichern — **oder** Snapshot aus der Admin-UI plus separat gesicherte `config/config.sealed` und passendes Unlock-Keyfile. Der Admin-Snapshot enthält nicht die Instanzkonfiguration oder vollständige Audit-Historie.
-2. Auf Testsystem wiederherstellen; gleichen Unlock-Key mounten; starten (bei UI-Restore: laufende Instanz, Confirm `RESTORE`).
+Nötig sind nur ein `.tvsnap`-Backup und das Unlock-Keyfile der alten Instanz. Das Datenverzeichnis muss leer sein oder zu einer noch nicht eingerichteten Instanz gehören.
+
+1. TeamVault auf dem neuen Server installieren, das **alte** Unlock-Keyfile einsetzen und den Server stoppen.
+2. Backup einspielen:
+
+   ```bash
+   docker compose run --rm -v "$PWD/backup.tvsnap:/restore.tvsnap:ro" teamvault -restore /restore.tvsnap
+   ```
+
+   Ohne Docker: `teamvault -data ./data -restore backup.tvsnap`. Die Datei muss für den Benutzer im Container lesbar sein.
+3. Server starten, anmelden, Vault entsperren und Einstellungen prüfen.
+
+Die Datenbank liegt danach immer im Datenverzeichnis, auch wenn sie vorher woanders lag. Das Audit-Log beginnt neu.
+
+### 5.3 Backup-/Restore-Drill (kurz)
+
+1. Backup herunterladen, Unlock-Keyfile getrennt bereitlegen.
+2. Auf einem Testsystem nach 5.2 neu aufbauen.
 3. Login + Vault-Unlock prüfen — Klartext nur clientseitig.
 4. Erfolg dokumentieren; Prod-Backup-Rhythmus festlegen.
 
@@ -593,7 +618,7 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 | Passkey funktioniert nicht | HTTPS, RP-ID, Browser-Support |
 | Vault „Idle gesperrt“ | Erneut Master-Passwort; Frist unter **Krypto & Policy → Vault sperren nach Inaktivität** |
 | Cookie-POST „origin check failed“ | Proxy leitet Origin durch? |
-| Restore `checksum mismatch` | Snapshot-Datei unverändert hochladen (Roh-JSON, nicht umgeschrieben) |
+| Restore: „Backup wurde verändert oder gehört zu einem anderen Unlock-Keyfile“ | Datei unverändert hochladen. Stammt sie von einer anderen Instanz, mit deren Keyfile nach 5.2 neu aufbauen |
 | 404 unter `/vault/…` | Administration → **Zugriff & Proxy**: Pfad `/vault`? Proxy **ohne** `strip_prefix`? Oder `TEAMVAULT_BASE_PATH=/vault` |
 | Offline-Sync schlägt fehl | Policy „Offline-Vault-Cache erlauben“ aktiv? HTTPS/localhost? Browser erlaubt IndexedDB |
 

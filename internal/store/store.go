@@ -187,12 +187,25 @@ type AuditEvent struct {
 	UserAgent    string
 	Metadata     json.RawMessage
 	CreatedAt    time.Time
+	// Position and keyed hash in the AuditChain, set by the store. Seq is 0 for
+	// entries outside the chain.
+	Seq int64  `json:",omitempty"`
+	MAC []byte `json:",omitempty"`
 }
 
+// AuditQuery filters the whole log, then returns Limit entries after Offset.
 type AuditQuery struct {
 	ActionContains string
 	ActorID        string
-	Limit          int
+	Limit          int // default 200, at most 1000
+	Offset         int
+}
+
+func (q AuditQuery) PageLimit() int {
+	if q.Limit <= 0 {
+		return 200
+	}
+	return min(q.Limit, 1000)
 }
 
 type Health struct {
@@ -457,6 +470,14 @@ type VaultStore interface {
 
 	AppendAudit(ctx context.Context, e AuditEvent) error
 	ListAudit(ctx context.Context, tenant TenantID, q AuditQuery) ([]AuditEvent, error)
+	// StartAuditChain makes the store link its audit entries, existing ones included.
+	// started tells that this was done before, so a missing head was removed.
+	StartAuditChain(ctx context.Context, c *AuditChain, started bool) error
+	// EachAudit passes the entries of all tenants to f, oldest first; with after > 0
+	// only those of the chain behind that position. It returns the matching head.
+	EachAudit(ctx context.Context, after int64, f func(AuditEvent) error) (*AuditHead, error)
+	// ImportAudit replaces the audit log with that of src when the backend changes.
+	ImportAudit(ctx context.Context, src VaultStore) error
 
 	Health(ctx context.Context) (Health, error)
 	ExportSnapshot(ctx context.Context, tenant *TenantID) (*StoreSnapshot, error)

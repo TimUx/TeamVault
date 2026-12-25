@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -58,12 +59,8 @@ func Run(opts Options) (*Result, error) {
 	var cfg *configstore.Data
 	firstRun := !cs.Exists()
 	if firstRun {
-		// Starting the setup next to existing data would hide a lost config and
-		// let whoever comes first take over the instance.
-		for _, name := range []string{"vault.db", "vault.json"} {
-			if st, err := os.Stat(filepath.Join(dataDir, name)); err == nil && st.Size() > 0 {
-				return nil, fmt.Errorf("found %s but no configuration in %s: restore the config directory from a backup, or move %s away to start a new installation", name, filepath.Join(dataDir, "config"), name)
-			}
+		if err := noVaultFiles(dataDir); err != nil {
+			return nil, err
 		}
 		cfg = &configstore.Data{
 			Initialized: false,
@@ -82,7 +79,7 @@ func Run(opts Options) (*Result, error) {
 		}
 	}
 
-	vault, err := openVault(cfg.Storage)
+	vault, err := openChained(cs, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -106,12 +103,46 @@ func Run(opts Options) (*Result, error) {
 	}, nil
 }
 
+// noVaultFiles refuses a directory whose configuration is gone: starting the setup
+// next to existing data would hide the loss and let whoever comes first take over.
+func noVaultFiles(dataDir string) error {
+	for _, name := range []string{"vault.db", "vault.json"} {
+		if st, err := os.Stat(filepath.Join(dataDir, name)); err == nil && st.Size() > 0 {
+			return fmt.Errorf("found %s but no configuration in %s: restore the config directory from a backup, or move %s away to start a new installation", name, filepath.Join(dataDir, "config"), name)
+		}
+	}
+	return nil
+}
+
+// openChained opens the vault with a linked audit log and notes in the sealed
+// configuration that the chain exists.
+func openChained(cs *configstore.Store, cfg *configstore.Data) (store.VaultStore, error) {
+	vault, err := openVault(cfg.Storage)
+	if err != nil {
+		return nil, err
+	}
+	// The setup may still switch to another, empty vault.
+	started := cfg.Initialized && cfg.AuditChained
+	if err := vault.StartAuditChain(context.Background(), store.NewAuditChain(cs.AuditKey()), started); err != nil {
+		_ = vault.Close()
+		return nil, fmt.Errorf("audit log: %w", err)
+	}
+	if !cfg.AuditChained {
+		cfg.AuditChained = true
+		if err := cs.Save(cfg); err != nil {
+			_ = vault.Close()
+			return nil, err
+		}
+	}
+	return vault, nil
+}
+
 // ReopenVault closes the current vault and opens according to cfg.Storage.
 func (r *Result) ReopenVault() error {
 	if r.Vault != nil {
 		_ = r.Vault.Close()
 	}
-	v, err := openVault(r.Config.Storage)
+	v, err := openChained(r.ConfigStore, r.Config)
 	if err != nil {
 		return err
 	}

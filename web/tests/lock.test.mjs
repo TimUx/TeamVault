@@ -56,7 +56,7 @@ test("the page clears every place that shows decrypted data", () => {
   const shell = read("app-shell.js");
   const ids = [...body.matchAll(/#([\w]+)/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(ids)].filter((id) => !shell.includes(`id="${id}"`)), []);
-  for (const id of ["dfields", "dtitle", "dversionList", "slist", "stagOptions", "trashList", "checkList", "edpw", "ssearch", "shareAccessTitle"]) {
+  for (const id of ["dfields", "dtitle", "dversionList", "slist", "alist", "stagOptions", "trashList", "checkList", "edpw", "ssearch", "shareAccessTitle"]) {
     assert.ok(ids.includes(id), id);
   }
 });

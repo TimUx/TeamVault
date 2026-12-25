@@ -1024,6 +1024,7 @@ func (a *API) handleGetSecret(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "corrupt envelope")
 		return
 	}
+	a.auditSecretRead(r, sess, "secret.read", id)
 	eph, nonce, ct := mine.WrappedDK[:32], mine.WrappedDK[32:56], mine.WrappedDK[56:]
 	out := map[string]any{
 		"id":                   meta.ID,

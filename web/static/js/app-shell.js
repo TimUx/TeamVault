@@ -1049,9 +1049,9 @@ function appShellHTML() {
                     <div class="row"><button class="btn-danger" type="button" id="mig_go">Migrieren</button></div>
                   </div>
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="instance" hidden>
-                    ${hintBox("Der Snapshot enthält nur verschlüsselte Inhalte und Metadaten (Mandanten, Benutzer, Gruppen, Secrets, Passkeys). Unlock-Keyfile und Recovery-Kits <strong>nicht</strong> in dieser Datei — separat sichern. Restore mit <code>RESTORE</code> ersetzt den gesamten Vault-Store; der jetzige Stand wird vorher auf dem Server gesichert, das Audit-Log bleibt erhalten. Danach neu anmelden, falls Benutzer-IDs abweichen.")}
+                    ${hintBox("Backups sind mit dem Unlock-Keyfile verschlüsselt. Sie enthalten alle Daten der Instanz und ihre Konfiguration, aber nicht das Audit-Log. <strong>Ohne das Keyfile sind sie wertlos</strong>: getrennt vom Backup sichern. Wiederherstellen mit <code>RESTORE</code> ersetzt alle Daten; der jetzige Stand wird vorher auf dem Server gesichert, Konfiguration und Audit-Log bleiben. Danach müssen sich alle neu anmelden.")}
                     <div class="row">
-                      <button class="btn-accent btn-with-ico" type="button" id="inst_bak_dl">${btnLabel("download", "Snapshot herunterladen")}</button>
+                      <button class="btn-accent btn-with-ico" type="button" id="inst_bak_dl">${btnLabel("download", "Backup herunterladen")}</button>
                     </div>
                     <h3>Backups auf dem Server</h3>
                     <p class="hint" id="srv_bak_info"></p>
@@ -1059,8 +1059,8 @@ function appShellHTML() {
                     <div class="row"><button class="btn-ghost" type="button" id="srv_bak_run">Jetzt auf dem Server sichern</button></div>
                     <div id="srv_bak_list" class="list"></div>
                     <h3>Aus Datei wiederherstellen</h3>
-                    <label for="inst_bak_file">Snapshot-Datei</label>
-                    <input id="inst_bak_file" type="file" accept=".json,application/json" />
+                    <label for="inst_bak_file">Backup-Datei</label>
+                    <input id="inst_bak_file" type="file" accept=".tvsnap" />
                     <label for="inst_bak_confirm">Bestätigung</label>
                     <input id="inst_bak_confirm" placeholder="RESTORE" autocomplete="off" />
                     <div class="row">
@@ -1071,7 +1071,14 @@ function appShellHTML() {
                 </div>
               </div>
               <div class="admin-section" data-admin-section="audit">
+                <p id="audit_state" class="hint" role="status"></p>
+                <form id="audit_form" class="row">
+                  <label for="audit_filter">Aktion enthält</label>
+                  <input id="audit_filter" autocomplete="off" placeholder="z. B. secret.read oder login" />
+                  <button class="btn-ghost" type="submit">Suchen</button>
+                </form>
                 <div id="alist" class="list hint"></div>
+                <div class="row"><button class="btn-ghost" type="button" id="audit_more" hidden>Ältere laden</button></div>
               </div>
               <div class="admin-section" data-admin-section="system">
                 <h2>System &amp; Instanz</h2>
