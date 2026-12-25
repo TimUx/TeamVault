@@ -171,7 +171,9 @@ LDAP/AD dient der **Authentifizierung**, nicht der Freigabe von Vault-Secrets:
 - JIT-Anlage oder Vorab-Import legen einen lokalen Kontodatensatz an. Verzeichnis-Sync kann nicht mehr vorhandene LDAP-Konten deaktivieren; dies ersetzt keine kryptografische Rotation geteilter Secrets.
 - LDAP-Passwortregeln sind Sache des Verzeichnisdienstes.
 
-**Transportgrenze:** `UseTLS=true` verwendet LDAPS. Bei `UseTLS=false` wird unverschlüsseltes LDAP verwendet; dieser Pfad führt nicht automatisch ein StartTLS-Upgrade durch. Für den Produktivbetrieb LDAPS und vollständige Zertifikatsprüfung verlangen.
+**Transportgrenze:** `UseTLS=true` verwendet LDAPS. `StartTLS=true` baut die Verbindung im Klartext auf und stellt sie vor dem ersten Bind auf TLS um; lehnt der Server das ab, bricht die Anmeldung ab. Eine aktive Verbindung ohne beides lässt sich nicht mehr speichern oder testen, außer zum eigenen Rechner oder mit `TEAMVAULT_LDAP_ALLOW_PLAINTEXT=1`. Vorhandene Klartext-Verbindungen arbeiten nach dem Update weiter, bis sie geändert werden; Plattform-Admins sehen dazu einen Hinweis. Für den Produktivbetrieb vollständige Zertifikatsprüfung verlangen.
+
+**Plattform-Admins über LDAP:** Hat in einem Tenant ein LDAP-Konto die Rolle `platform_admin`, dürfen Tenant-Admins die Verbindung dieses Tenants weder ändern noch löschen. Sonst könnten sie einen eigenen Server eintragen, der jedes Passwort annimmt. Eine schon vorher vom Tenant-Admin eingetragene Verbindung prüft TeamVault nicht. Plattform-Admins daher möglichst als lokale Konten mit 2FA führen.
 
 #### Single Sign-on (OpenID Connect)
 
@@ -432,7 +434,7 @@ Unix-Modi sind keine vollständige Windows-ACL- oder Administrator-Isolationsgar
 |---|---|---|
 | Web/Desktop/CLI → öffentlicher Endpunkt | HTTP oder HTTPS je konfigurierter URL | Für Produktion HTTPS mit vertrauenswürdigem Serverzertifikat erzwingen |
 | Reverse Proxy → TeamVault | Server startet mit `ListenAndServe()` ohne eigenes TLS | Nur geschützt lokal/intern führen oder durch gesicherten Tunnel/Sidecar abdecken; nicht automatisch verschlüsselt |
-| TeamVault → LDAP | LDAPS bei `UseTLS=true`, sonst LDAP ohne StartTLS-Upgrade | Zertifikatsprüfung aktiv lassen; LDAP-Klartextpfad nicht freigeben |
+| TeamVault → LDAP | LDAPS oder StartTLS; Klartext nur mit `TEAMVAULT_LDAP_ALLOW_PLAINTEXT=1` | Zertifikatsprüfung aktiv lassen; Klartext nicht freigeben |
 | TeamVault → SMTP | SMTP mit STARTTLS, wenn angeboten; Konfigurationsdetails siehe unten | STARTTLS-/Relay-Konfiguration tatsächlich prüfen; mit aktivierter TLS-Option wird ohne STARTTLS nichts gesendet |
 | TeamVault → SSO-Anbieter | HTTPS mit Zertifikatsprüfung (System-CAs und Firmen-CA) | Keine Option zum Abschalten der Prüfung |
 | Client → FIDO2-Authenticator | WebAuthn/Browser- und Authenticator-Schnittstelle | Kein HTTPS-Zertifikat als Ersatz für PRF, Benutzerpräsenz oder Verifikation |

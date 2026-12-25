@@ -244,8 +244,7 @@ function setupAdmin(ui) {
     if (ldapImport) ldapImport.hidden = !ldap.enabled;
     n.querySelector("#ldap_host").value = ldap.host || "";
     n.querySelector("#ldap_port").value = ldap.port || "";
-    const ldapPort = Number(ldap.port) || 0;
-    n.querySelector("#ldap_tls").checked = !(ldap.host && ldapPort === 389 && !ldap.use_tls);
+    n.querySelector("#ldap_tls").value = ldap.use_tls || !ldap.host ? "ldaps" : ldap.start_tls ? "starttls" : "none";
     paintLdapWarning();
     n.querySelector("#ldap_base").value = ldap.base_dn || "";
     n.querySelector("#ldap_bind").value = ldap.bind_dn || "";
@@ -458,7 +457,7 @@ function setupAdmin(ui) {
     ).join("") || "<p>Keine Events</p>";
   }
   function paintLdapWarning() {
-    n.querySelector("#ldap_plain_warn").hidden = n.querySelector("#ldap_tls").checked;
+    n.querySelector("#ldap_plain_warn").hidden = n.querySelector("#ldap_tls").value !== "none";
   }
   n.querySelector("#ldap_tls").onchange = paintLdapWarning;
   function ldapFormPayload() {
@@ -470,7 +469,8 @@ function setupAdmin(ui) {
       bind_dn: n.querySelector("#ldap_bind").value.trim(),
       bind_password: n.querySelector("#ldap_pw").value || "***",
       user_filter: n.querySelector("#ldap_filter").value.trim(),
-      use_tls: n.querySelector("#ldap_tls").checked,
+      use_tls: n.querySelector("#ldap_tls").value === "ldaps",
+      start_tls: n.querySelector("#ldap_tls").value === "starttls",
       insecure_skip_verify: n.querySelector("#ldap_skip_tls").checked,
     };
   }
