@@ -29,7 +29,7 @@ In der Web-App: **Konto & Sicherheit → Clients** oder Hilfe **`/help/cli`** �
 1. Passende Datei von `/downloads/` holen (`tvcli-windows-amd64.exe`, `tvcli-linux-amd64`, …).
 2. Ausführbar machen / in den PATH legen.
 
-Admin-Build: `scripts/build-tvcli.ps1` bzw. `scripts/pack-clients.ps1` → nach `<data-dir>/downloads/` kopieren.
+Admin-Build: `scripts/build-tvcli.ps1` bzw. `scripts/pack-clients.ps1` → nach `<data-dir>/downloads/` kopieren. Ein Update des Servers ersetzt die Dateien dort durch die aus dem Image; eigene Builds danach neu ablegen.
 
 CI (Tag `v*`): `.github/workflows/tvcli.yml` baut die vier Standalone-Binaries und veröffentlicht sie am GitHub-Release.
 

@@ -147,4 +147,4 @@ Bestehende SSH-Verbindungen laufen weiter.
 
 Quellcode: [`clients/desktop`](../clients/desktop) (eigenes Go-Modul, referenziert `internal/cryptocore` des Hauptmoduls). CI (Tag `v*`): `.github/workflows/release.yml`, Jobs `desktop-linux` / `desktop-windows`.
 
-Die Build-Skripte erzeugen pro Desktop-Artefakt eine gleichnamige `.version`-Begleitdatei in `dist/`. Bei manueller Bereitstellung unter `downloads/` diese mitkopieren; sie bestimmt den Download-Dateinamen unabhängig von der Server-Version.
+Die Build-Skripte erzeugen pro Desktop-Artefakt eine gleichnamige `.version`-Begleitdatei in `dist/`. Bei manueller Bereitstellung unter `downloads/` diese mitkopieren; sie bestimmt den Download-Dateinamen unabhängig von der Server-Version. Ein Server-Update ersetzt eigene Builds dort durch die aus dem Image, danach neu ablegen.
