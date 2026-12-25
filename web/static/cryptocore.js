@@ -128,6 +128,7 @@
     return crypto.subtle.importKey("raw", dk, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
   }
 
+  // Backups, and secrets in format 1.
   async function encryptPayload(plaintextU8, dataKey, keyVersion) {
     const key = await importAesKey(dataKey);
     const nonce = crypto.getRandomValues(new Uint8Array(12));
@@ -143,14 +144,90 @@
     return new Uint8Array(ptBuf);
   }
 
-  async function encryptTitle(title, dataKey, keyVersion) {
-    const enc = new TextEncoder().encode(title);
-    return encryptPayload(enc, dataKey, keyVersion);
+  // --- Format 2 of a stored secret, see internal/cryptocore/entry.go ---
+  // "TVENTRY2" | edition (16) | AES-GCM ciphertext. The additional data name
+  // tenant, secret, field, key version and edition. Format 1 has no prefix.
+
+  const utf8 = (s) => new TextEncoder().encode(s);
+  const ENTRY_MAGIC = utf8("TVENTRY2");
+  const EDITION = 16;
+  const ENTRY_HEAD = ENTRY_MAGIC.length + EDITION;
+
+  /** Joins fields with their lengths, so that no two lists look the same. */
+  function joinFields(...fields) {
+    return fields.map((f) => (typeof f === "string" ? utf8(f) : f))
+      .reduce((out, f) => concat(out, concat(u32be(f.length), f)), new Uint8Array(0));
   }
 
-  async function decryptTitle(ciphertextU8, nonce, dataKey, keyVersion) {
-    const pt = await decryptPayload(ciphertextU8, nonce, dataKey, keyVersion);
-    return new TextDecoder().decode(pt);
+  /** ref: { tenantId, secretId, keyVersion } — the place the secret is stored in. */
+  function entryAad(ref, field, edition) {
+    if (!ref.tenantId || !ref.secretId) throw new Error("tenant and secret required");
+    return concat(joinFields("teamvault/entry/v2", ref.tenantId, ref.secretId, field), concat(u32be(ref.keyVersion), edition));
+  }
+
+  const isBoundEntry = (ct) => ct.length > ENTRY_HEAD && ENTRY_MAGIC.every((b, i) => ct[i] === b);
+  const editionOf = (ct) => ct.slice(ENTRY_MAGIC.length, ENTRY_HEAD);
+
+  /** The client chooses the ID, because the ciphertext is bound to it. */
+  function newSecretId() {
+    return "sec_" + [...nacl.randomBytes(16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  /** Encrypts title and body (bytes) of one save. */
+  async function sealEntry(title, body, dataKey, ref) {
+    const key = await importAesKey(dataKey);
+    const edition = nacl.randomBytes(EDITION);
+    const seal = async (field, plain) => {
+      const nonce = nacl.randomBytes(12);
+      const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: entryAad(ref, field, edition) }, key, plain);
+      return { nonce, ciphertext: concat(concat(ENTRY_MAGIC, edition), new Uint8Array(ct)) };
+    };
+    return { title: await seal("title", title), body: await seal("body", body) };
+  }
+
+  async function openField(field, enc, dataKey, ref) {
+    if (!isBoundEntry(enc.ciphertext)) return decryptPayload(enc.ciphertext, enc.nonce, dataKey, ref.keyVersion);
+    const key = await importAesKey(dataKey);
+    const pt = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: enc.nonce, additionalData: entryAad(ref, field, editionOf(enc.ciphertext)) },
+      key, enc.ciphertext.slice(ENTRY_HEAD));
+    return new Uint8Array(pt);
+  }
+
+  /** Decrypts the title alone, for lists. */
+  const openEntryTitle = (title, dataKey, ref) => openField("title", title, dataKey, ref);
+
+  /** Decrypts title and body and checks that they were saved together. */
+  async function openEntry(title, body, dataKey, ref) {
+    const bound = isBoundEntry(title.ciphertext);
+    if (bound !== isBoundEntry(body.ciphertext) || (bound && !editionOf(title.ciphertext).every((b, i) => b === editionOf(body.ciphertext)[i]))) {
+      throw new Error("Titel und Inhalt dieses Eintrags gehören nicht zusammen.");
+    }
+    return { title: await openField("title", title, dataKey, ref), body: await openField("body", body, dataKey, ref) };
+  }
+
+  // --- Key directory, see internal/keydir/directory.go ---
+
+  const directoryMessage = (tenantId, userId, publicKey) =>
+    joinFields("teamvault/key-directory/v1", tenantId, userId, publicKey);
+
+  function newDirectoryKey() {
+    const seed = nacl.randomBytes(32);
+    return { seed, publicKey: nacl.sign.keyPair.fromSeed(seed).publicKey };
+  }
+
+  const directoryPublicKey = (seed) => nacl.sign.keyPair.fromSeed(seed).publicKey;
+
+  function signDirectoryEntry(seed, tenantId, userId, publicKey) {
+    const { secretKey } = nacl.sign.keyPair.fromSeed(seed);
+    const sig = nacl.sign.detached(directoryMessage(tenantId, userId, publicKey), secretKey);
+    secretKey.fill(0);
+    return sig;
+  }
+
+  function verifyDirectoryEntry(directoryKey, signature, tenantId, userId, publicKey) {
+    return directoryKey.length === 32 && signature.length === 64 && publicKey.length === 32 &&
+      nacl.sign.detached.verify(directoryMessage(tenantId, userId, publicKey), signature, directoryKey);
   }
 
   function sealDataKeyForRecipient(dataKey, recipientPub, keyVersion) {
@@ -222,8 +299,15 @@
     generateBoxKeyPair,
     encryptPayload,
     decryptPayload,
-    encryptTitle,
-    decryptTitle,
+    newSecretId,
+    isBoundEntry,
+    sealEntry,
+    openEntry,
+    openEntryTitle,
+    newDirectoryKey,
+    directoryPublicKey,
+    signDirectoryEntry,
+    verifyDirectoryEntry,
     sealDataKeyForRecipient,
     openDataKeyEnvelope,
     envelopeToAPI,

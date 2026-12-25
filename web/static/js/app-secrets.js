@@ -101,34 +101,18 @@ function setupSecrets(ui) {
     const det = await fetchSecretDetailWithRetry(id);
     const dk = openDKFromEnvelope(det.envelope);
     try {
-      const kv = det.key_version || det.envelope?.key_version || 1;
-      const pt = await TVCrypto.decryptPayload(
-        TVCrypto.b64dec(det.ciphertext_b64),
-        TVCrypto.b64dec(det.nonce_b64),
-        dk, kv
-      );
-      const payload = normalizeSecretPayload(JSON.parse(new TextDecoder().decode(pt)));
+      const opened = await decryptSecret(id, det);
+      const payload = normalizeSecretPayload(opened.payload);
       const before = JSON.stringify(payload);
       const draft = normalizeSecretPayload(JSON.parse(JSON.stringify(payload)));
       const nextPayload = normalizeSecretPayload(mutatePayload(draft) || draft);
       if (before === JSON.stringify(nextPayload)) {
         return { changed: false, payload: nextPayload };
       }
-      const bodyEnc = await TVCrypto.encryptPayload(
-        new TextEncoder().encode(JSON.stringify(nextPayload)),
-        dk, kv
-      );
+      const sealed = await encryptSecret(id, opened.title, nextPayload, dk, det.key_version);
       await api("/api/secrets/" + id, {
         method: "PUT",
-        body: JSON.stringify({
-          title_ciphertext_b64: det.title_ciphertext_b64,
-          title_nonce_b64: det.title_nonce_b64,
-          ciphertext_b64: TVCrypto.b64enc(bodyEnc.ciphertext),
-          nonce_b64: TVCrypto.b64enc(bodyEnc.nonce),
-          key_version: kv,
-          base_revision: det.revision,
-          ...opts,
-        }),
+        body: JSON.stringify({ ...sealed, base_revision: det.revision, ...opts }),
       });
       return { changed: true, payload: nextPayload };
     } finally {
@@ -535,15 +519,7 @@ function setupSecrets(ui) {
       det = await api("/api/secrets/" + it.id);
       it.my_capability = det.my_capability;
     }
-    const dk = openDKFromEnvelope(det.envelope);
-    const kv = det.key_version || (det.envelope && det.envelope.key_version) || 1;
-    const pt = await TVCrypto.decryptPayload(
-      TVCrypto.b64dec(det.ciphertext_b64),
-      TVCrypto.b64dec(det.nonce_b64),
-      dk, kv
-    );
-    dk.fill(0);
-    const payload = normalizeSecretPayload(JSON.parse(new TextDecoder().decode(pt)));
+    const payload = normalizeSecretPayload((await decryptSecret(it.id, det)).payload);
     applyReadOnlyFavorite(det, payload);
     it._payload = payload;
     it._copyShortcuts = buildCopyShortcuts(payload);
@@ -832,15 +808,7 @@ function setupSecrets(ui) {
         return;
       }
       try {
-        const dk = openDKFromEnvelope(it.envelope);
-        const kv = it.envelope.key_version || it.key_version || 1;
-        it._title = await TVCrypto.decryptTitle(
-          TVCrypto.b64dec(it.title_ciphertext_b64),
-          TVCrypto.b64dec(it.title_nonce_b64),
-          dk,
-          kv
-        );
-        dk.fill(0);
+        it._title = await decryptSecretTitle(it);
       } catch {
         it._title = "";
       }

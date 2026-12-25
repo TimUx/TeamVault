@@ -26,6 +26,7 @@ type Tenant struct {
 	TOTPRequired          bool
 	OfflineKeyRequirement string
 	EscrowPublicKey       []byte // X25519 pub for admin escrow envelopes
+	DirectoryJSON         string // signed vault keys, see server/directory.go
 	Status                string
 	CreatedAt             time.Time
 	UpdatedAt             time.Time

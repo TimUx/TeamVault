@@ -27,8 +27,7 @@ func newTestSession(t *testing.T, server *httptest.Server, kp cryptocore.KeyPair
 	return &Session{
 		Client: c,
 		sk:     append([]byte{}, kp.Private[:]...),
-		pubKey: b64Bytes(kp.Public[:]),
-		Me:     map[string]any{"user_id": meID},
+		Me:     map[string]any{"user_id": meID, "tenant_id": "ten1"},
 	}
 }
 
@@ -62,6 +61,7 @@ func TestShareSecretWithUserSealsEnvelopeForRecipient(t *testing.T) {
 			},
 		})
 	})
+	mux.HandleFunc("GET /api/vault/directory", noDirectory)
 	mux.HandleFunc("GET /api/users/public-keys", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			{"user_id": "target", "username": "bob", "public_key_b64": b64Bytes(targetKP.Public[:])},
@@ -75,6 +75,12 @@ func TestShareSecretWithUserSealsEnvelopeForRecipient(t *testing.T) {
 	defer server.Close()
 
 	s := newTestSession(t, server, meKP, "me")
+	if err := s.ShareSecretWithUser("sec1", "target", "write"); err == nil || captured != nil {
+		t.Fatalf("shared with a key nobody has compared: %v", err)
+	}
+	if err := s.AcceptKeys(); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.ShareSecretWithUser("sec1", "target", "write"); err != nil {
 		t.Fatalf("ShareSecretWithUser: %v", err)
 	}
@@ -162,6 +168,7 @@ func TestUnshareSecretRotatesAndDropsRevokedUser(t *testing.T) {
 			},
 		})
 	})
+	mux.HandleFunc("GET /api/vault/directory", noDirectory)
 	mux.HandleFunc("GET /api/users/public-keys", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			{"user_id": "owner", "username": "owner", "public_key_b64": b64Bytes(ownerKP.Public[:])},
@@ -177,6 +184,12 @@ func TestUnshareSecretRotatesAndDropsRevokedUser(t *testing.T) {
 	defer server.Close()
 
 	s := newTestSession(t, server, ownerKP, "owner")
+	if err := s.UnshareSecret("sec1", []string{"drop"}, nil); err == nil || rotateBody != nil {
+		t.Fatalf("rotated for a key nobody has compared: %v", err)
+	}
+	if err := s.AcceptKeys(); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.UnshareSecret("sec1", []string{"drop"}, nil); err != nil {
 		t.Fatalf("UnshareSecret: %v", err)
 	}
@@ -204,8 +217,12 @@ func TestUnshareSecretRotatesAndDropsRevokedUser(t *testing.T) {
 	}
 }
 
-func TestChangedRecipientKeyNeedsConfirmation(t *testing.T) {
-	server := httptest.NewServer(http.NotFoundHandler())
+func noDirectory(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte(`{"public_key_b64":"","signatures":{},"holders":[]}`))
+}
+
+func TestRecipientKeysNeedConfirmation(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(noDirectory))
 	defer server.Close()
 	kp, err := cryptocore.GenerateKeyPair()
 	if err != nil {
@@ -215,19 +232,70 @@ func TestChangedRecipientKeyNeedsConfirmation(t *testing.T) {
 	first := PublicKeyInfo{UserID: "u", Username: "berta", PublicKeyB64: b64Bytes(make([]byte, 32))}
 	second := first
 	second.PublicKeyB64 = b64Bytes(kp.Public[:])
-	if err := s.checkRecipients(first); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.checkRecipients(second); err == nil || !strings.HasPrefix(err.Error(), "Schlüssel geändert") {
-		t.Fatalf("got %v", err) // the frontend looks for this text
-	}
-	if err := s.AcceptChangedKeys(); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.checkRecipients(second); err != nil {
-		t.Fatal(err)
+	for _, k := range []PublicKeyInfo{first, second} {
+		if err := s.checkRecipients(k); err == nil || !strings.HasPrefix(err.Error(), "Schlüssel bestätigen") {
+			t.Fatalf("got %v", err) // the frontend looks for this text
+		}
+		if err := s.AcceptKeys(); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.checkRecipients(k); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := s.checkRecipients(first); err == nil {
 		t.Fatal("only the compared key may be accepted")
+	}
+}
+
+// Audit K-03: what the app writes opens only as this secret of this tenant.
+func TestCreatedAndChangedSecretsAreBound(t *testing.T) {
+	kp, err := cryptocore.GenerateKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	format := 2
+	var stored map[string]any
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"user_id": "me", "tenant_id": "ten1", "entry_format": format})
+	})
+	mux.HandleFunc("POST /api/secrets", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&stored)
+		stored["envelope"] = stored["envelopes"].([]any)[0]
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": stored["id"]})
+	})
+	mux.HandleFunc("GET /api/secrets/{id}", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(stored) })
+	mux.HandleFunc("PUT /api/secrets/{id}", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&stored)
+		_, _ = w.Write([]byte("{}"))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	s := newTestSession(t, server, kp, "me")
+
+	id, err := s.CreateSecret(SecretInput{Title: "A", Password: "TEST_ONLY_1"})
+	if err != nil || id == "" || id != stored["id"] {
+		t.Fatalf("%q %v", id, err)
+	}
+	if err := s.UpdateSecret(id, SecretInput{Title: "B", Password: "TEST_ONLY_2"}); err != nil {
+		t.Fatal(err)
+	}
+	if !cryptocore.IsBoundEntry(mustB64(str(stored["ciphertext_b64"]))) {
+		t.Fatal("still the old format")
+	}
+	if got, err := s.GetSecret(id); err != nil || got.Title != "B" || got.Body["password"] != "TEST_ONLY_2" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := s.GetSecret("sec_other"); err == nil {
+		t.Fatal("the server can pass off one secret as another")
+	}
+	s.Me["tenant_id"] = "ten2"
+	if _, err := s.GetSecret(id); err == nil {
+		t.Fatal("opened for another tenant")
+	}
+	format, stored = 0, nil
+	if _, err := s.CreateSecret(SecretInput{Title: "C"}); err == nil || stored != nil {
+		t.Fatal("an old server would store it under another id")
 	}
 }

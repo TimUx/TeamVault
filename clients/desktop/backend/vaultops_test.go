@@ -20,11 +20,7 @@ func encryptedListFixture(t *testing.T, kp cryptocore.KeyPair, id, title, owner,
 		t.Fatal(err)
 	}
 	defer zero(dk)
-	titleCT, err := cryptocore.EncryptPayload([]byte(title), dk, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bodyCT, err := cryptocore.EncryptPayload([]byte(`{"tags":["test"],"favorite":true}`), dk, 1)
+	titleCT, bodyCT, err := cryptocore.SealEntry([]byte(title), []byte(`{"tags":["test"],"favorite":true}`), dk, cryptocore.EntryRef{TenantID: "ten1", SecretID: id, KeyVersion: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +132,7 @@ func TestListSecretsOfflineExcludesInaccessibleEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Session{sk: append([]byte(nil), kp.Private[:]...), Me: map[string]any{"user_id": "me"}}
+	s := &Session{sk: append([]byte(nil), kp.Private[:]...), Me: map[string]any{"user_id": "me", "tenant_id": "ten1"}}
 	defer s.Lock()
 	snap := OfflineSnapshot{}
 	for _, owner := range []string{"me", "other"} {

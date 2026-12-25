@@ -472,6 +472,14 @@ ${ui.escHtml(apiCmd)}</code>
     out.textContent = vault.sk
       ? await ui.fingerprintOfB64(TVCrypto.b64enc(TVCrypto.publicKeyFromSecret(vault.sk)))
       : "wird nach dem Entsperren angezeigt";
+    if (vault.offlineMode) return;
+    const { fp, state } = await ui.directoryFingerprint();
+    n.querySelector("#accDirectory").hidden = state === "none";
+    n.querySelector("#accDirFingerprint").textContent = fp;
+    n.querySelector("#accDirState").textContent = {
+      confirmed: "von Ihnen auf diesem Gerät bestätigt", new: "noch nicht verglichen",
+      changed: "nicht das von Ihnen bestätigte Verzeichnis, bitte bei der Administration nachfragen",
+    }[state] || "";
   }
   n.querySelector('[data-panel-tab="keys"]').addEventListener("click", () => showFingerprint().catch(() => {}));
 
@@ -550,7 +558,6 @@ ${ui.escHtml(apiCmd)}</code>
         status.textContent = `Zugriffsschlüssel werden umgestellt: ${i}/${all}`;
       });
       const shares = await resealOwnShares(oldSk, id.publicKey);
-      oldSk.fill(0);
       await postConfirmed("/api/vault/renew-keys", {
         escrow_shares: shares,
         public_key_b64: TVCrypto.b64enc(id.publicKey),
@@ -560,16 +567,19 @@ ${ui.escHtml(apiCmd)}</code>
         argon2: params,
         ...recovery.body, ...sealed,
       });
+      const signer = await ui.renewDirectorySeed(oldSk, id.publicKey).then(() => "", (e) => ` Schlüsselverzeichnis: ${e.message}`);
+      oldSk.fill(0);
       input.value = "";
       n.querySelector("#rk_kit").value = recovery.kit;
       n.querySelector("#rk_kitWrap").hidden = !recovery.kit;
       done = recovery.kit ? "Neues Schlüsselpaar aktiv, bitte das Recovery-Kit jetzt speichern." : "Neues Schlüsselpaar aktiv.";
+      done += signer;
       if (sealed.unreadable.length) done += ` ${sealed.unreadable.length} schon vorher unlesbare Zugriffsschlüssel blieben unverändert.`;
       if (!vault.sk) throw new Error("Der Vault wurde inzwischen gesperrt.");
       vault.sk.fill(0);
       vault.sk = id.secretKey;
       vault.params = params;
-      await showFingerprint();
+      await showFingerprint().catch(() => {});
       const res = await renewDataKeys(vault.sk, (i, all) => {
         status.textContent = `${done} Secrets werden neu verschlüsselt: ${i}/${all}`;
       });

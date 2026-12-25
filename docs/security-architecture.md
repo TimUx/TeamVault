@@ -43,12 +43,14 @@ TeamVault trennt **Authentifizierung am Server** von **Entschlüsselung des Vaul
 
 Der Schutz bezieht sich insbesondere auf gespeicherte Vault-Inhalte und Datenbankkopien. Er bedeutet **nicht**, dass der Server keinerlei vertrauliche Informationen verarbeitet: Login-Passwörter werden zur Prüfung übertragen; LDAP-/SMTP-Zugangsdaten, Login-TOTP-Seeds und Sitzungstoken gehören zur serverseitigen Vertrauensdomäne.
 
+**Wer den Server vollständig kontrolliert**, kann den gespeicherten Bestand nicht lesen. Er kann aber eine veränderte Web-App ausliefern, die beim Entsperren das Master-Passwort abgreift. Gegen diesen Angreifer schützt die Web-App nicht. Für besonders kritische Konten deshalb die separat installierte Desktop-App oder CLI verwenden: Ihr Programmcode kommt nicht bei jedem Aufruf vom Server.
+
 ### 1.2 Welche Systeme vertrauenswürdig sein müssen
 
 1. **Endgerät und Client-Laufzeit:** Browser, WebView, Betriebssystem und ausführbare Client-Dateien dürfen nicht kompromittiert sein.
 2. **Auslieferung des Web-Clients:** Ein kompromittierter Server oder ein manipuliertes Release kann JavaScript ausliefern, das beim Entsperren Passwörter oder Schlüssel ausliest. Die reine Datenbankverschlüsselung verhindert das nicht.
 3. **TLS-Endpunkt und Zertifikatsprüfung:** Ohne vertrauenswürdigen Transport können Anmeldedaten und Client-Code verändert oder mitgelesen werden.
-4. **Schlüsselverzeichnis:** Für Freigaben werden öffentliche Empfängerschlüssel vom Server bezogen. Die aktuelle Client-Prüfung ersetzt keine unabhängige Identitätsprüfung; siehe [Abschnitt 6.3](#63-vertrauen-in-öffentliche-empfängerschlüssel).
+4. **Schlüsselverzeichnis:** Für Freigaben werden öffentliche Empfängerschlüssel vom Server bezogen. Vor der ersten Verwendung muss ein Mensch den Fingerabdruck vergleichen, einzeln oder einmal für das signierte Verzeichnis; siehe [Abschnitt 6.3](#63-vertrauen-in-öffentliche-empfängerschlüssel).
 5. **Recovery-Verantwortliche:** Bei Admin-Escrow ermöglichen ausreichend viele Shares die Rekonstruktion des Escrow-Private-Keys. Gegen diese berechtigte Rekonstruktion besteht keine Zero-Knowledge-Garantie.
 
 **Nicht abgedeckt:** Schutz vor einem bereits entsperrten kompromittierten Endgerät, Kameras, vollständigen Speicherabbildern, vom Empfänger angefertigten Klartextkopien oder einem Angreifer mit Kontrolle über die aktive Client-Ausführung. Verfügbarkeit, Integrität des gesamten Servers und Datenschutz der Metadaten benötigen zusätzliche Betriebsmaßnahmen.
@@ -109,6 +111,7 @@ Diese beiden Pfade sind unabhängig: Der Server kann eine Sitzung ausstellen, oh
 | Vault-Master-Passwort → MK | Argon2id; Default ebenfalls `t=3`, 64 MiB, `p=1`, 32 Byte; Salt 16 Byte | Web: `hash-wasm`; Go-Clients: `x/crypto/argon2` |
 | SK unter MK bzw. Recovery-Key | NaCl `secretbox`: XSalsa20-Poly1305; Schlüssel 32 Byte, Nonce 24 Byte, MAC 16 Byte | Web: TweetNaCl; Go: `x/crypto/nacl/secretbox` |
 | Secret-Titel und Payload | AES-256-GCM; DK 32 Byte, Nonce 12 Byte, Authentifizierungstag 128 Bit | WebCrypto bzw. Go `crypto/aes`/`crypto/cipher` |
+| Schlüsselverzeichnis | Ed25519; signiert werden Tenant, Benutzer und Public Key | TweetNaCl bzw. Go `crypto/ed25519` |
 | Datenschlüssel an Empfänger | NaCl `box`: X25519, XSalsa20-Poly1305; ephemeres Schlüsselpaar pro Envelope, Nonce 24 Byte | TweetNaCl bzw. `x/crypto/nacl/box` |
 | Server-Config und kleine serverseitige Geheimnisse | AES-256-GCM; Schlüssel aus HKDF-SHA-256 über dem Server-Unlock-Key; Nonce 12 Byte | Go-Standardbibliothek, HKDF nach RFC 5869 |
 | STANDARD-Offline-Keyslot | HKDF-SHA-256 über 32-Byte-Software-Key; Salt 32 Byte; AES-256-GCM zum Wrappen des DEK | WebCrypto bzw. Go `x/crypto/hkdf` |
@@ -125,7 +128,10 @@ HMAC-SHA-1 kommt hier für das interoperable TOTP-Verfahren zum Einsatz, **nicht
 - Kryptografische Schlüssel und Nonces werden über `crypto/rand`, WebCrypto `crypto.getRandomValues()` oder die entsprechende NaCl-Zufallsfunktion erzeugt.
 - Der Web-Passwortgenerator verwendet `crypto.getRandomValues()` und berücksichtigt die angebotenen Zeichenklassen; seine erzeugten Passwörter sind keine separat gespeicherten Anwendungsschlüssel.
 - AES-GCM und NaCl authentifizieren ihre jeweiligen Ciphertexte. Falsche Schlüssel oder veränderte authentifizierte Daten führen zur fehlgeschlagenen Entschlüsselung.
-- Beim normalen Secret-AES-GCM ist `key_version` als vier Byte im Big-Endian-Format die Additional Authenticated Data (**AAD**). Hier wird **nicht** pauschal behauptet, dass jedes API-Metadatenfeld Teil dieses kryptografischen Kontexts ist.
+- Beim Secret-AES-GCM im älteren Format 1 ist `key_version` als vier Byte im Big-Endian-Format die Additional Authenticated Data (**AAD**). Hier wird **nicht** pauschal behauptet, dass jedes API-Metadatenfeld Teil dieses kryptografischen Kontexts ist.
+- **Eintragsformat 2** (Kennung `TVENTRY2`) bindet Titel und Inhalt zusätzlich an Tenant, Secret-ID, Feld, Schlüsselversion und eine zufällige Ausgabe-Kennung je Speichervorgang. Der Server kann Einträge damit nicht untereinander vertauschen, Titel und Inhalt nicht tauschen und keinen alten Inhalt mit einem neuen Titel mischen. Die ID vergibt der Client.
+- **Format 1** (bis v1.6.11) bindet nur `key_version`. Clients lesen es weiter und schreiben beim nächsten Speichern Format 2. Zurück geht es nicht: Der Server lehnt Format 1 über einem Eintrag in Format 2 ab.
+- **Grenzen:** Ein vollständiger älterer Stand desselben Eintrags (Titel und Inhalt zusammen) ist gültig verschlüsselt und fällt nicht auf. Einträge sind nicht vom Absender signiert: Wer den Datenschlüssel hat, kann einen Eintrag schreiben, und wer nur einen Public Key kennt, kann dafür einen neuen Datenschlüssel versiegeln. Ein bösartiger Server könnte so einen Eintrag durch einen selbst erfundenen ersetzen, aber keinen vorhandenen lesen.
 - Offline-Formate binden wesentlich mehr Kontext als AAD ein; siehe [Abschnitt 11](#11-offline-vault-und-lokale-speicherung).
 - Eine SHA-256-Prüfsumme ohne geheimen Schlüssel oder Signatur erkennt Beschädigungen, beweist aber keine Herkunft gegenüber absichtlicher Manipulation.
 
@@ -197,7 +203,7 @@ Die aktuelle WebUI verlangt bei Onboarding beziehungsweise Neusetzen mindestens 
 - Die Persistierung dieses Counters ist nicht in allen Fehlerpfaden strikt erzwungen. Schreibfehler, Neustart oder Restore können den dauerhaften Replay-Schutz beeinträchtigen; die Counter-Datei ist keine unveränderliche Sicherheits-Historie.
 - Der Web-Login verwendet bei Bedarf ein kurzlebiges, einmal verbrauchtes `login_token` mit fünf Minuten Laufzeit für den zweiten Schritt.
 - Der TOTP-Seed wird mit dem Config-Unlock-abgeleiteten AES-GCM-Schlüssel serverseitig verschlüsselt, nicht mit dem Vault-Master-Key. Der Server muss ihn vor dem Vault-Unlock lesen können.
-- Kompatibilitätscode kann alte, lediglich Base64-kodierte TOTP-Seeds lesen. Bei Altbeständen ist der tatsächliche Migrationsstand zu prüfen; Base64-Altdaten dürfen nicht als verschlüsselt bewertet werden.
+- Der verschlüsselte Seed ist an Tenant und Benutzer gebunden; in ein anderes Konto kopiert ist er ungültig. Ältere Seeds (ungebunden oder nur Base64-kodiert) stellt der Server beim ersten Start nach dem Update um, ebenso nach dem Einspielen eines Backups. Danach akzeptiert er sie nicht mehr.
 - Eine globale oder Tenant-TOTP-Pflicht verlangt die Einrichtung. Der Server prüft das bei jeder Anfrage gegen die aktuelle Policy, eine neu eingeschaltete Pflicht erreicht also auch laufende und gemerkte Sitzungen. Bis zur Einrichtung sind reguläre API-Zugriffe gesperrt. API-Keys haben keinen zweiten Faktor und sind ausgenommen.
 
 **TOTP in einem gespeicherten Secret:** Der Seed gehört zum verschlüsselten Secret-Payload. Ein entsperrter Client berechnet daraus Codes für den jeweiligen fremden Dienst. Dieser Seed ist nicht der serverseitige Login-TOTP-Seed.
@@ -295,14 +301,25 @@ Frühere Versionen und der Papierkorb liegen weiterhin nur verschlüsselt auf de
 
 ### 6.3 Vertrauen in öffentliche Empfängerschlüssel
 
-Clients merken sich die SHA-256-Fingerprints der Empfängerschlüssel lokal: die WebUI in `localStorage` (`tv_keydir_<tenant>`), Desktop und CLI in `known-keys.json` im Konfigurationsordner des Benutzers.
+Der Server liefert die öffentlichen Schlüssel. Ein Client verschlüsselt nur für einen Schlüssel, wenn eine dieser Bedingungen gilt:
 
-- Der erste Schlüssel einer Person wird **ohne Rückfrage** eingetragen (Trust on first use).
-- Hat sich ein bekannter Schlüssel geändert, verschlüsselt der Client erst nach ausdrücklicher Bestätigung dafür. WebUI und Desktop zeigen alten und neuen Fingerprint; die CLI bricht ab und verlangt `-accept-changed-keys`.
-- Neue Gruppenmitglieder bekommen Envelopes nur nach Bestätigung durch eine Person mit dem Recht `share`; WebUI-Dialog mit Name, Gruppe und Fingerprint. Auch eine Rotation bezieht Mitglieder ohne bisherigen Zugriff nicht ein.
-- Den eigenen Fingerprint zeigt die WebUI unter **Passwörter & 2FA → Schlüssel**.
+1. Der Benutzer hat den Fingerprint (SHA-256) dieser Person auf diesem Gerät bestätigt.
+2. Das **Schlüsselverzeichnis** des Tenants hat den Schlüssel signiert, und der Benutzer hat den Fingerprint dieses Verzeichnisses auf diesem Gerät einmal bestätigt.
 
-**Grenzen:** Ob wirklich verglichen wurde, kann die Software nicht prüfen. Der Speicher gilt je Gerät; auf einem neuen Gerät oder nach dem Löschen der Browserdaten gilt wieder der erste Schlüssel. Ein untergeschobener Schlüssel beim **ersten** Kontakt fällt nicht auf. Der Speicher ist weder eine unternehmensweite PKI noch ein signiertes Key-Transparency-Verzeichnis, und eine manipulierte Web-Auslieferung könnte ihn umgehen.
+Bestätigte Fingerprints liegen lokal: in der WebUI in `localStorage` (`tv_keydir_<tenant>`), bei Desktop und CLI in `known-keys.json`. Schlüssel, die Versionen bis v1.6.11 ungeprüft übernommen haben, müssen einmal bestätigt werden. Den eigenen Public Key leitet der Client aus dem entsperrten privaten Schlüssel ab und übernimmt ihn nicht vom Server.
+
+- WebUI und Desktop zeigen den Fingerprint und bei einer Änderung auch den bisherigen. Die CLI bricht ab und verlangt `-accept-changed-keys`.
+- Neue Gruppenmitglieder bekommen Envelopes nur nach Bestätigung durch eine Person mit dem Recht `share`. Auch eine Rotation bezieht Mitglieder ohne bisherigen Zugriff nicht ein.
+- Den eigenen Fingerprint und den des Verzeichnisses zeigt die WebUI unter **Passwörter & 2FA → Schlüssel**.
+
+**Schlüsselverzeichnis:** Ein Admin legt es unter **Recovery & Escrow → Schlüsselverzeichnis** an. Der Ed25519-Signaturschlüssel entsteht im Browser und wird für die Vault-Schlüssel der berechtigten Admins versiegelt. Der Server speichert nur diese versiegelten Kopien, den öffentlichen Schlüssel und die Signaturen; er kann selbst nichts signieren. Anlegen und Ersetzen verlangen 2FA-Code oder Login-Passwort. Anlegen, Signieren und Berechtigen stehen im Audit-Log.
+
+**Grenzen:**
+- Ob wirklich verglichen wurde, kann die Software nicht prüfen.
+- Bestätigungen gelten je Gerät. Auf einem neuen Gerät oder nach dem Löschen der Browserdaten ist ein neuer Vergleich nötig.
+- Eine Signatur läuft nicht ab. Wurde der alte private Schlüssel einer Person gestohlen, kann ein bösartiger Server den alten Schlüssel samt alter Signatur erneut ausliefern. Dann das Verzeichnis ersetzen.
+- Scheidet ein Admin mit Signierrecht aus, das Verzeichnis ebenfalls ersetzen: Der Signaturschlüssel ist dieser Person bekannt.
+- Eine manipulierte Web-Auslieferung kann alle Prüfungen umgehen; siehe [Abschnitt 1.1](#11-was-zero-knowledge-hier-bedeutet).
 
 ## 7. Recovery und Schlüsselwechsel
 
@@ -382,7 +399,7 @@ Unterstützt sind SQLite und JSON-Datei. PostgreSQL ist noch kein angeschlossene
 
 `<data-dir>/config/config.sealed` enthält die verschlüsselte Instanzkonfiguration, beispielsweise Storage-Einstellungen, LDAP-/SMTP-Passwörter, CA-Bundle, API-Key-Hashes und Policies.
 
-Aus dem externen Server-Unlock-Key wird mit HKDF-SHA-256 ein 32-Byte-AES-Key abgeleitet; Domain-Separation: `teamvault-config-v1`. Die Datei enthält eine 12-Byte-Nonce und AES-GCM-Ciphertext inklusive Tag. Kleine weitere Geheimnisse, insbesondere Login-TOTP-Seeds, verwenden eine versionierte Blob-Hülle mit AAD `teamvault-blob-v1`.
+Aus dem externen Server-Unlock-Key wird mit HKDF-SHA-256 ein 32-Byte-AES-Key abgeleitet; Domain-Separation: `teamvault-config-v1`. Die Datei enthält eine 12-Byte-Nonce und AES-GCM-Ciphertext inklusive Tag. Kleine weitere Geheimnisse, insbesondere Login-TOTP-Seeds, verwenden eine versionierte Blob-Hülle, deren AAD Zweck, Tenant und Benutzer enthält.
 
 Das Keyfile wird bevorzugt über `TEAMVAULT_MASTER_UNLOCK_KEY_FILE` eingelesen. Ein Env-Fallback existiert für Entwicklung/Test. Die Mindestlänge beträgt 32 Byte nach dem Einlesen; geprüft wird die Länge, **nicht die tatsächliche Entropie**. Ein langes menschengewähltes Passwort ist deshalb kein gleichwertiger Ersatz für Zufallsmaterial.
 
@@ -752,7 +769,8 @@ Diese Checkliste ist eine **Betriebsempfehlung**, kein bereits erteilter Freigab
 - [ ] Adminrollen minimal vergeben; Plattformverwaltung von alltäglichem Vault-Zugriff organisatorisch trennen.
 - [ ] TOTP-Pflicht und Ausnahmen bewusst festlegen (bei Neuinstallationen ab Werk an); Passkey-Pflicht für Administratoren prüfen; gemerkte 90-Tage-Sitzungen beurteilen.
 - [ ] API-Schlüssel inventarisieren, Scopes minimieren und Widerrufs-/Rotationsprozess festlegen.
-- [ ] Benutzer einweisen, geänderte Fingerprints persönlich oder am Telefon zu vergleichen; Grenzen aus 6.3 berücksichtigen.
+- [ ] Schlüsselverzeichnis anlegen, alle Schlüssel persönlich vergleichen und signieren, Fingerprint des Verzeichnisses an alle weitergeben; Grenzen aus 6.3 berücksichtigen.
+- [ ] Alle Clients aktualisieren und die Mindestversion anheben: Ältere Clients können Einträge in Format 2 nicht öffnen.
 
 ### Transport, Zertifikate und Host
 
@@ -825,7 +843,7 @@ Dies ist ein **eigener Abgleich** anhand der BSI-Texte und des Quellcodes. Er is
 | Empfohlene Verfahren auch beim Schlüsselschutz | TR | **Offen** | X25519 und XSalsa20-Poly1305 stehen nicht in den Empfehlungen. Laut BSI heißt das nicht, dass sie unsicher sind |
 | Schutz vor Quantencomputern | TR | **Offen** | Rein klassische Schlüsseleinigung empfiehlt das BSI nur noch bis Ende 2031, bei sehr hohem Schutzbedarf bis Ende 2030 |
 | Schlüssel nach einer Kompromittierung ersetzen | PM 6.1 | Umgesetzt (neu) | „Schlüssel erneuern“, [Abschnitt 7.3](#73-welche-änderung-welchen-schlüssel-ersetzt). Grenze: Frühere Versionen, Papierkorb und Secrets anderer behalten ihre Datenschlüssel |
-| Geänderte Empfängerschlüssel bestätigen | eigene Empfehlung, stützt PM 4.1 | Umgesetzt (neu) | [Abschnitt 6.3](#63-vertrauen-in-öffentliche-empfängerschlüssel). Grenze: Der erste Schlüssel wird ohne Rückfrage übernommen |
+| Neue und geänderte Empfängerschlüssel bestätigen | eigene Empfehlung, stützt PM 4.1 | Umgesetzt (neu) | [Abschnitt 6.3](#63-vertrauen-in-öffentliche-empfängerschlüssel). Grenze: Bestätigungen gelten je Gerät |
 | Metadaten verschlüsseln | PM 6.1 | Teilweise | Titel, Benutzername und URL sind verschlüsselt. Benutzer, Gruppen und Freigaben braucht der Server im Klartext für die Rechteprüfung |
 
 ### 18.3 Anmeldung und Passwörter
@@ -886,7 +904,7 @@ Die folgenden Pfade sind die maßgeblichen Einstiegspunkte zur technischen Nachp
 |---|---|
 | Client-Vault-Krypto | [`web/static/cryptocore.js`](../web/static/cryptocore.js): `createIdentity`, `unlockPrivateKey`, `encryptPayload`, `sealDataKeyForRecipient`; [`internal/cryptocore/cryptocore.go`](../internal/cryptocore/cryptocore.go) |
 | Login-Hash und Regeln | [`internal/auth/password/password.go`](../internal/auth/password/password.go): `Hash`, `Verify`; [`policy.go`](../internal/auth/password/policy.go): `ValidateLocal` |
-| Master-Passwort, Web-Unlock, Fingerprints, Gruppen-Catch-up | [`web/static/js/`](../web/static/js) (`core.js`, `vault.js`, `app-session.js`, `app-sharing.js`): `masterPasswordError`, `clearVaultKey`, `touchIdle`, `confirmRecipientKey`, `confirmGroupShareGaps`, `afterUnlock`, `recoverVaultWithKit` |
+| Master-Passwort, Web-Unlock, Fingerprints, Gruppen-Catch-up | [`web/static/js/`](../web/static/js) (`core.js`, `vault.js`, `app-session.js`, `app-sharing.js`, `app-directory.js`): `masterPasswordError`, `clearVaultKey`, `touchIdle`, `confirmRecipientKey`, `confirmGroupShareGaps`, `afterUnlock`, `recoverVaultWithKit` |
 | Login, TOTP, API-Key-Prüfung | [`internal/server/server.go`](../internal/server/server.go): `handleLogin`, `validateTOTP`, `writeLoginSuccess`, `apiKeyScopesOK`, `sessionFromAPIKey`; [`login_pending.go`](../internal/server/login_pending.go) |
 | Passwortstärke, Einmalpasswort, Passkey-Pflicht, Wartezeit | [`strength.go`](../internal/auth/password/strength.go): `EstimateBits`; [`account_steps.go`](../internal/server/account_steps.go); [`login_guard.go`](../internal/server/login_guard.go); Tests: [`finding_bsi_a_test.go`](../internal/server/finding_bsi_a_test.go), [`login_guard_test.go`](../internal/server/login_guard_test.go) |
 | Datenleck-Abgleich | [`internal/breach/breach.go`](../internal/breach/breach.go); [`breach_check.go`](../internal/server/breach_check.go); Web: `TVSecretCheck.findLeaked` |

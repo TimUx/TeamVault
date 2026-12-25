@@ -207,7 +207,8 @@ Geschlossene Pfade ohne JS-Manipulation:
 | Bedrohung | Gegenmaßnahme |
 |-----------|---------------|
 | Kompromittierte DB / Storage-Dump | Nur Ciphertext; ohne User-SK nutzlos |
-| Server vertauscht Empfänger-Pubkeys | **Nur teilweise:** TOFU-Fingerprint im Client (localStorage). Neue Schlüssel werden ohne Rückfrage übernommen; siehe [Sicherheitsdokumentation §6.3](../security-architecture.md#63-vertrauen-in-öffentliche-empfängerschlüssel) |
+| Server vertauscht Empfänger-Pubkeys | Bestätigung des ersten und jedes geänderten Fingerprints oder signiertes Schlüsselverzeichnis; siehe [Sicherheitsdokumentation §6.3](../security-architecture.md#63-vertrauen-in-öffentliche-empfängerschlüssel) |
+| Server vertauscht oder mischt Einträge | Eintragsformat 2 bindet Tenant, Secret-ID, Feld, Schlüsselversion und Speichervorgang |
 | Stilles Gruppen-Catch-up (`afterUnlock` wrappt DKs) | **Nicht geschlossen:** läuft nach dem Unlock automatisch; geänderte Fingerprints werden dabei übersprungen, neue übernommen |
 | Böswilliger Tenant-Admin ohne Escrow-SK | Escrow-Pubkey ersetzen nur nach k-aus-n Challenge gegen den **aktuellen** Escrow-Key |
 | Rechteentzug ohne Rotation | API + Client erzwingen DK-Rotation; alte Key-Version ungültig |

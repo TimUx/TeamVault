@@ -100,7 +100,7 @@ func (a *API) confirmIdentity(w http.ResponseWriter, r *http.Request, u *store.U
 		return false
 	}
 	if code != "" && u.TotpEnabled {
-		if sec, err := a.openTOTP(u.TotpSecretEnc); err == nil && a.validateTOTP(u.ID, code, sec) {
+		if sec, err := a.openTOTP(u); err == nil && a.validateTOTP(u.ID, code, sec) {
 			return true
 		}
 	}

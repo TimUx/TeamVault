@@ -275,6 +275,7 @@ function setupAdmin(ui) {
     } catch (_) {}
     await ui.loadRecoveryRequests();
     await ui.loadEscrow();
+    await ui.loadDirectory();
     ui.syncAdminNavVisibility();
   }
 

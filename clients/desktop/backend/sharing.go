@@ -152,12 +152,12 @@ func (s *Session) ShareSecretWithUser(id, userID, capability string) error {
 		return err
 	}
 	defer zero(dk)
-	env, err := cryptocore.SealDataKeyForRecipient(dk, mustB64(pub), kv)
+	env, err := s.sealFor(userID, pub, dk, kv)
 	if err != nil {
 		return err
 	}
 	_, err = s.Client.PostJSON("/api/secrets/"+pathEscape(id)+"/share", map[string]any{
-		"envelopes":  []map[string]any{sealedEnvelopeBody(userID, env, kv)},
+		"envelopes":  []map[string]any{env},
 		"capability": capability,
 	})
 	return err
@@ -188,11 +188,11 @@ func (s *Session) ShareSecretWithGroup(id, groupID, capability string) error {
 	defer zero(dk)
 	envelopes := make([]map[string]any, 0, len(members))
 	for _, m := range members {
-		env, err := cryptocore.SealDataKeyForRecipient(dk, mustB64(m.PublicKeyB64), kv)
+		env, err := s.sealFor(m.UserID, m.PublicKeyB64, dk, kv)
 		if err != nil {
 			continue
 		}
-		envelopes = append(envelopes, sealedEnvelopeBody(m.UserID, env, kv))
+		envelopes = append(envelopes, env)
 	}
 	_, err = s.Client.PostJSON("/api/secrets/"+pathEscape(id)+"/share-group", map[string]any{
 		"group_id":   groupID,
@@ -289,13 +289,13 @@ func (s *Session) FixGroupShareGap(gap GroupShareGap) error {
 		return err
 	}
 	defer zero(dk)
-	env, err := cryptocore.SealDataKeyForRecipient(dk, mustB64(gap.PublicKeyB64), gap.KeyVersion)
+	env, err := s.sealFor(gap.UserID, gap.PublicKeyB64, dk, gap.KeyVersion)
 	if err != nil {
 		return err
 	}
 	_, err = s.Client.PostJSON("/api/secrets/"+pathEscape(gap.SecretID)+"/share-group", map[string]any{
 		"group_id":  gap.GroupID,
-		"envelopes": []map[string]any{sealedEnvelopeBody(gap.UserID, env, gap.KeyVersion)},
+		"envelopes": []map[string]any{env},
 	})
 	return err
 }
@@ -366,7 +366,7 @@ func (s *Session) UnshareSecret(id string, dropUserIDs, dropGroupIDs []string) e
 	if err != nil {
 		return err
 	}
-	full, err := s.decryptDetail(det)
+	full, err := s.decryptDetail(id, det)
 	if err != nil {
 		return err
 	}
@@ -378,15 +378,11 @@ func (s *Session) UnshareSecret(id string, dropUserIDs, dropGroupIDs []string) e
 		return err
 	}
 	defer zero(newDK)
-	titleCT, err := cryptocore.EncryptPayload([]byte(full.Title), newDK, newKV)
-	if err != nil {
-		return err
-	}
 	bodyPT, err := json.Marshal(full.Body)
 	if err != nil {
 		return err
 	}
-	bodyCT, err := cryptocore.EncryptPayload(bodyPT, newDK, newKV)
+	titleCT, bodyCT, err := cryptocore.SealEntry([]byte(full.Title), bodyPT, newDK, s.entryRef(id, float64(newKV)))
 	if err != nil {
 		return err
 	}
@@ -412,11 +408,11 @@ func (s *Session) UnshareSecret(id string, dropUserIDs, dropGroupIDs []string) e
 		if pub == "" {
 			continue
 		}
-		env, err := cryptocore.SealDataKeyForRecipient(newDK, mustB64(pub), newKV)
+		env, err := s.sealFor(uid, pub, newDK, newKV)
 		if err != nil {
 			return err
 		}
-		envelopes = append(envelopes, sealedEnvelopeBody(uid, env, newKV))
+		envelopes = append(envelopes, env)
 	}
 
 	_, err = s.Client.PostJSON("/api/secrets/"+pathEscape(id)+"/rotate", map[string]any{

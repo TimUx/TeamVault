@@ -72,6 +72,21 @@ func TestSealBlobRoundTrip(t *testing.T) {
 	if string(out) != string(plain) {
 		t.Fatalf("got %q", out)
 	}
+	bound, err := s.SealBlob(plain, "totp", "t1", "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.OpenBlob(bound, "totp", "t1", "u1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range [][]string{{"totp", "t1", "u2"}, {"totp", "t2", "u1"}, {"totp", "t1u1"}, nil} {
+		if _, err := s.OpenBlob(bound, other...); err == nil {
+			t.Fatalf("opened for %v", other)
+		}
+	}
+	if _, err := s.OpenLegacyBlob(bound); err == nil {
+		t.Fatal("bound blob opened as an unbound one")
+	}
 }
 
 func TestLoadMissing(t *testing.T) {

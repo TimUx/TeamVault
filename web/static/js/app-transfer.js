@@ -26,22 +26,8 @@ function setupTransfer(ui) {
       if (want && !want.has(it.id)) continue;
       if (!it.has_access || !it.envelope) continue;
       try {
-        const dk = openDKFromEnvelope(it.envelope);
-        const kv = it.envelope.key_version || it.key_version || 1;
-        const title = it._title || await TVCrypto.decryptTitle(
-          TVCrypto.b64dec(it.title_ciphertext_b64),
-          TVCrypto.b64dec(it.title_nonce_b64),
-          dk, kv
-        );
-        const det = await api("/api/secrets/" + it.id);
-        const ddk = openDKFromEnvelope(det.envelope);
-        const pt = await TVCrypto.decryptPayload(
-          TVCrypto.b64dec(det.ciphertext_b64),
-          TVCrypto.b64dec(det.nonce_b64),
-          ddk, det.key_version || kv
-        );
-        ddk.fill(0); dk.fill(0);
-        const payload = normalizeSecretPayload(JSON.parse(new TextDecoder().decode(pt)));
+        const { title, payload: raw } = await decryptSecret(it.id, await api("/api/secrets/" + it.id));
+        const payload = normalizeSecretPayload(raw);
         items.push({ title, payload: mergeFolderIntoTags(payload, it.collection_id) });
       } catch (_) { /* skip undecryptable */ }
       assertStillOpen(locks); // never offer a partial export as a complete one
@@ -268,12 +254,8 @@ function setupTransfer(ui) {
   async function postEncryptedSecret(title, payload, shareOpts) {
     const kv = 1;
     const dk = TVCrypto.generateDataKey();
-    const titleEnc = await TVCrypto.encryptTitle(title, dk, kv);
-    const bodyEnc = await TVCrypto.encryptPayload(
-      new TextEncoder().encode(JSON.stringify(payload)),
-      dk,
-      kv
-    );
+    const id = TVCrypto.newSecretId();
+    const sealed = await encryptSecret(id, title, payload, dk, kv);
     const meKeys = await api("/api/vault/keys");
     const envelopes = [];
     const seen = new Set();
@@ -319,11 +301,8 @@ function setupTransfer(ui) {
     }
     dk.fill(0);
     const body = {
-      title_ciphertext_b64: TVCrypto.b64enc(titleEnc.ciphertext),
-      title_nonce_b64: TVCrypto.b64enc(titleEnc.nonce),
-      ciphertext_b64: TVCrypto.b64enc(bodyEnc.ciphertext),
-      nonce_b64: TVCrypto.b64enc(bodyEnc.nonce),
-      key_version: kv,
+      id,
+      ...sealed,
       envelopes,
       visibility: visibility === "shared" ? "shared" : "private",
     };

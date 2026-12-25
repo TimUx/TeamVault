@@ -78,31 +78,34 @@ func LegacyOpen(enc []byte) (string, error) {
 
 // Sealer encrypts small blobs with the instance unlock AEAD (configstore).
 type Sealer interface {
-	SealBlob(plain []byte) ([]byte, error)
-	OpenBlob(blob []byte) ([]byte, error)
+	SealBlob(plain []byte, context ...string) ([]byte, error)
+	OpenBlob(blob []byte, context ...string) ([]byte, error)
+	OpenLegacyBlob(blob []byte) ([]byte, error)
 }
 
-// SealWith encrypts the TOTP secret with the config unlock key.
-func SealWith(s Sealer, plain string) ([]byte, error) {
-	return s.SealBlob([]byte(plain))
+const sealContext = "totp"
+
+// SealWith encrypts a TOTP secret for one account.
+func SealWith(s Sealer, tenantID, userID, plain string) ([]byte, error) {
+	return s.SealBlob([]byte(plain), sealContext, tenantID, userID)
 }
 
-// OpenWith decrypts SealWith output; falls back to LegacyOpen for pre-Phase-9 rows.
-func OpenWith(s Sealer, enc []byte) (string, error) {
+// OpenWith decrypts SealWith output of the same account.
+func OpenWith(s Sealer, tenantID, userID string, enc []byte) (string, error) {
+	pt, err := s.OpenBlob(enc, sealContext, tenantID, userID)
+	return string(pt), err
+}
+
+// IsBound reports whether enc has the format of SealWith. Up to 1.6.11 the
+// secrets were not bound to an account.
+func IsBound(enc []byte) bool { return len(enc) > 0 && enc[0] == 2 }
+
+// OpenUnbound decrypts the formats before SealWith. They could have been moved
+// from another account, so they only count until they are converted.
+func OpenUnbound(s Sealer, enc []byte) (string, error) {
 	if len(enc) > 0 && enc[0] == 1 {
-		pt, err := s.OpenBlob(enc)
-		if err != nil {
-			return "", err
-		}
-		return string(pt), nil
-	}
-	// Heuristic: legacy base64 (printable, no version byte 1 as sole indicator —
-	// versioned blobs start with 0x01 which is not valid start of std base64 alphabet often,
-	// but 'A' etc. Legacy path for anything that fails AEAD or looks like base64.
-	if s != nil && len(enc) >= 1+12+16 {
-		if pt, err := s.OpenBlob(enc); err == nil {
-			return string(pt), nil
-		}
+		pt, err := s.OpenLegacyBlob(enc)
+		return string(pt), err
 	}
 	return LegacyOpen(enc)
 }

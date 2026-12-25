@@ -23,7 +23,7 @@ Secrets und Titel werden nur im Browser entschlüsselt — Server und Storage se
 
 ## Sicherheitsprinzipien (kurz)
 
-1. Zero-Knowledge — kein Klartext-Secret auf dem Server  
+1. Zero-Knowledge — kein Klartext-Secret auf dem Server ([Grenzen](docs/security-architecture.md#11-was-zero-knowledge-hier-bedeutet))  
 2. Client-Crypto — WebCrypto / NaCl / Argon2id  
 3. Hybrid-Auth — LDAP nur Login, Rechte immer lokal  
 4. Ein externes Bootstrap-Secret: Unlock-Keyfile (≥32 Byte Entropie)

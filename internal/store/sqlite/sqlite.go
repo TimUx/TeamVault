@@ -228,6 +228,7 @@ CREATE TABLE IF NOT EXISTS secret_group_shares (
 		{"escrow_public_key", "BLOB"},
 		{"totp_required", "INTEGER NOT NULL DEFAULT 0"},
 		{"offline_key_requirement", "TEXT NOT NULL DEFAULT ''"},
+		{"directory_json", "TEXT NOT NULL DEFAULT ''"},
 	}); err != nil {
 		return err
 	}
@@ -352,13 +353,14 @@ func (s *Store) PutTenant(ctx context.Context, t store.Tenant) error {
 	}
 	t.UpdatedAt = now
 	_, err := s.q.ExecContext(ctx, `
-INSERT INTO tenants(id, name, slug, recovery_mode, escrow_allowed, totp_required, offline_key_requirement, escrow_public_key, status, created_at, updated_at)
-VALUES(?,?,?,?,?,?,?,?,?,?,?)
+INSERT INTO tenants(id, name, slug, recovery_mode, escrow_allowed, totp_required, offline_key_requirement, escrow_public_key, directory_json, status, created_at, updated_at)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET
   name=excluded.name, slug=excluded.slug, recovery_mode=excluded.recovery_mode,
   escrow_allowed=excluded.escrow_allowed, totp_required=excluded.totp_required, escrow_public_key=excluded.escrow_public_key,
+  directory_json=excluded.directory_json,
   status=excluded.status, updated_at=excluded.updated_at
-`, t.ID, t.Name, t.Slug, t.RecoveryMode, boolToInt(t.EscrowAllowed), boolToInt(t.TOTPRequired), t.OfflineKeyRequirement, t.EscrowPublicKey, t.Status,
+`, t.ID, t.Name, t.Slug, t.RecoveryMode, boolToInt(t.EscrowAllowed), boolToInt(t.TOTPRequired), t.OfflineKeyRequirement, t.EscrowPublicKey, t.DirectoryJSON, t.Status,
 		t.CreatedAt.Format(time.RFC3339Nano), t.UpdatedAt.Format(time.RFC3339Nano))
 	return err
 }
@@ -388,19 +390,19 @@ func (s *Store) GetTenant(ctx context.Context, id store.TenantID) (*store.Tenant
 		return nil, err
 	}
 	return s.scanTenant(s.q.QueryRowContext(ctx, `
-SELECT id, name, slug, recovery_mode, escrow_allowed, totp_required, offline_key_requirement, escrow_public_key, status, created_at, updated_at
+SELECT id, name, slug, recovery_mode, escrow_allowed, totp_required, offline_key_requirement, escrow_public_key, directory_json, status, created_at, updated_at
 FROM tenants WHERE id = ?`, id))
 }
 
 func (s *Store) GetTenantBySlug(ctx context.Context, slug string) (*store.Tenant, error) {
 	return s.scanTenant(s.db.QueryRowContext(ctx, `
-SELECT id, name, slug, recovery_mode, escrow_allowed, totp_required, offline_key_requirement, escrow_public_key, status, created_at, updated_at
+SELECT id, name, slug, recovery_mode, escrow_allowed, totp_required, offline_key_requirement, escrow_public_key, directory_json, status, created_at, updated_at
 FROM tenants WHERE slug = ?`, slug))
 }
 
 func (s *Store) ListTenants(ctx context.Context) ([]store.Tenant, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT id, name, slug, recovery_mode, escrow_allowed, totp_required, offline_key_requirement, escrow_public_key, status, created_at, updated_at
+SELECT id, name, slug, recovery_mode, escrow_allowed, totp_required, offline_key_requirement, escrow_public_key, directory_json, status, created_at, updated_at
 FROM tenants ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -421,7 +423,7 @@ func (s *Store) scanTenant(row scanner) (*store.Tenant, error) {
 	var t store.Tenant
 	var escrow, totpRequired int
 	var cAt, uAt string
-	if err := row.Scan(&t.ID, &t.Name, &t.Slug, &t.RecoveryMode, &escrow, &totpRequired, &t.OfflineKeyRequirement, &t.EscrowPublicKey, &t.Status, &cAt, &uAt); err != nil {
+	if err := row.Scan(&t.ID, &t.Name, &t.Slug, &t.RecoveryMode, &escrow, &totpRequired, &t.OfflineKeyRequirement, &t.EscrowPublicKey, &t.DirectoryJSON, &t.Status, &cAt, &uAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, store.ErrNotFound
 		}

@@ -240,7 +240,8 @@ func TestUpdateSecretKeepsUnknownFields(t *testing.T) {
 	if put["base_revision"] != "as-opened" {
 		t.Fatalf("base_revision %v", put["base_revision"])
 	}
-	pt, err := cryptocore.DecryptPayload(cryptocore.Ciphertext{Nonce: mustB64(str(put["nonce_b64"])), Ciphertext: mustB64(str(put["ciphertext_b64"])), KeyVersion: 1}, dk, nil)
+	_, pt, err := cryptocore.OpenEntry(titleOf(put), cryptocore.Ciphertext{Nonce: mustB64(str(put["nonce_b64"])), Ciphertext: mustB64(str(put["ciphertext_b64"]))},
+		dk, cryptocore.EntryRef{TenantID: "ten1", SecretID: "s1", KeyVersion: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

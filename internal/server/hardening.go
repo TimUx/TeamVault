@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -8,6 +10,8 @@ import (
 
 	"github.com/teamvault/teamvault/internal/auth/session"
 	"github.com/teamvault/teamvault/internal/auth/totp"
+	"github.com/teamvault/teamvault/internal/instcfg"
+	"github.com/teamvault/teamvault/internal/store"
 )
 
 // requestSecure reports whether the client connection should be treated as HTTPS
@@ -68,12 +72,63 @@ func (a *API) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (a *API) sealTOTP(plain string) ([]byte, error) {
-	return totp.SealWith(a.App.ConfigStore, plain)
+func (a *API) sealTOTP(u *store.UserRecord, plain string) ([]byte, error) {
+	return totp.SealWith(a.App.ConfigStore, string(u.TenantID), string(u.ID), plain)
 }
 
-func (a *API) openTOTP(enc []byte) (string, error) {
-	return totp.OpenWith(a.App.ConfigStore, enc)
+func (a *API) openTOTP(u *store.UserRecord) (string, error) {
+	if !totp.IsBound(u.TotpSecretEnc) && !a.bundle().TOTPBound {
+		return totp.OpenUnbound(a.App.ConfigStore, u.TotpSecretEnc)
+	}
+	return totp.OpenWith(a.App.ConfigStore, string(u.TenantID), string(u.ID), u.TotpSecretEnc)
+}
+
+// bindTOTPSecrets converts secrets of older versions once. Afterwards only
+// secrets bound to their account count: one copied from another account in the
+// database does not work. restored: the accounts come from a backup.
+func (a *API) bindTOTPSecrets(restored bool) {
+	if a.App == nil || a.App.Vault == nil || !a.App.Config.Initialized || a.bundle().TOTPBound && !restored {
+		return
+	}
+	ctx := context.Background()
+	err := func() error {
+		tenants, err := a.App.Vault.ListTenants(ctx)
+		if err != nil {
+			return err
+		}
+		for _, t := range tenants {
+			users, err := a.tenantUsers(ctx, t.ID)
+			if err != nil {
+				return err
+			}
+			for _, u := range users {
+				if len(u.TotpSecretEnc) == 0 || totp.IsBound(u.TotpSecretEnc) {
+					continue
+				}
+				plain, err := totp.OpenUnbound(a.App.ConfigStore, u.TotpSecretEnc)
+				if err != nil { // did not work before either
+					log.Printf("WARN: 2FA secret of user %s is unreadable; an admin has to reset it", u.ID)
+					continue
+				}
+				before := u
+				if u.TotpSecretEnc, err = a.sealTOTP(&u, plain); err != nil {
+					return err
+				}
+				if err := a.App.Vault.UpdateUser(ctx, before, u); err != nil {
+					return err
+				}
+			}
+		}
+		_, err = a.changeBundle(func(b *instcfg.Bundle) bool {
+			changed := !b.TOTPBound
+			b.TOTPBound = true
+			return changed
+		})
+		return err
+	}()
+	if err != nil {
+		log.Printf("WARN: 2FA secrets not converted: %v", err)
+	}
 }
 
 // withSecurity wraps the mux: security headers + Origin check for cookie-auth mutating requests.

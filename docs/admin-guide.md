@@ -198,7 +198,7 @@ Sidebar **Administration → Benutzer & Gruppen → Gruppen**:
 - Gruppe anlegen; **Name** und **Beschreibung** in der Karte bearbeiten (Speichern beim Verlassen des Feldes); **Löschen** mit Bestätigung. Die Mitglieder verlieren dabei den Zugriff auf Secrets, die nur über diese Gruppe geteilt sind; danach die Schlüssel dieser Secrets erneuern und die Passwörter im Zielsystem ändern
 - Rechte/Sharing bleiben über lokale Zuordnung — **keine** LDAP-Gruppen-Autorisierung
 - Secrets können an Gruppen geteilt werden (pro Mitglied eigener Envelope) — siehe User Guide
-- **Neue Gruppenmitglieder** erhalten bestehende Gruppen-Secrets nicht automatisch. Eine Person mit dem Recht **Teilen** muss den Zugriff bestätigen (`GET /api/secrets/group-share-gaps` listet die offenen Fälle). Das lokale Fingerprint-Verzeichnis ist keine unabhängig bestätigte Empfänger-PKI; Details und Grenzen in der [Sicherheitsdokumentation](security-architecture.md#63-vertrauen-in-öffentliche-empfängerschlüssel).
+- **Neue Gruppenmitglieder** erhalten bestehende Gruppen-Secrets nicht automatisch. Eine Person mit dem Recht **Teilen** muss den Zugriff bestätigen (`GET /api/secrets/group-share-gaps` listet die offenen Fälle). Vorher muss der Schlüssel der Person verglichen oder im [Schlüsselverzeichnis](#schlüsselverzeichnis) signiert sein; Grenzen in der [Sicherheitsdokumentation](security-architecture.md#63-vertrauen-in-öffentliche-empfängerschlüssel).
 
 ### 3.4 Zugriff & Proxy
 
@@ -323,7 +323,7 @@ Sidebar **Administration → Krypto & Policy**:
   | Auswahl | Wirkung |
   |---|---|
   | Nein | Alle Versionen zugelassen |
-  | Unterhalb einer Mindestversion | Empfohlen: nach sicherheitsrelevanten Updates anheben. Höchstens die Serverversion |
+  | Unterhalb einer Mindestversion | Empfohlen: nach sicherheitsrelevanten Updates anheben, auf jeden Fall nach dem Wechsel von v1.6.11 oder älter: Diese Clients können neu gespeicherte Einträge nicht öffnen. Höchstens die Serverversion |
   | Alles unterhalb der Serverversion | Nach jedem Server-Update müssen alle Clients sofort nachziehen |
 
   - Gesperrte Clients zeigen „Update erforderlich“ mit dem Download vom eigenen Server; die Web-UI bittet um Neuladen. Der Desktop merkt sich die Vorgabe und öffnet dann auch die Offline-Kopie nicht mehr. Clients bis 1.5.41 melden keine Version, gelten immer als veraltet und zeigen nur die Fehlermeldung; ihre Offline-Kopie bleibt bis zum Ablauf der Löschfrist lesbar.
@@ -395,6 +395,20 @@ Beteiligt sind die betroffene Person, **ein Admin** und so viele **Verwahrer**, 
 - Ein Antrag gilt 7 Tage. Jeder Schritt steht im Audit-Log. Mit eingerichtetem SMTP bekommen die Person und die Verwahrer E-Mails, wenn sie etwas tun müssen.
 - Antrag, Freigabe und Öffnen verlangen 2FA-Code oder Login-Passwort. API-Keys sind ausgeschlossen.
 - Ist ein Konto noch für einen Escrow-Schlüssel aus einer früheren Version hinterlegt, gibt ein zweiter Admin die alten Shares ein. Shares aus `tvcli escrow-split` haben ein anderes Format und funktionieren hier nicht.
+
+#### Schlüsselverzeichnis
+
+Vor dem ersten Teilen muss jede Person den Fingerabdruck der anderen vergleichen. Mit dem Schlüsselverzeichnis erledigt das die Administration einmal für alle.
+
+1. **Recovery & Escrow → Schlüsselverzeichnis → Schlüsselverzeichnis anlegen**, mit 2FA-Code oder Login-Passwort bestätigen.
+2. Bei jeder Person **Vergleichen und signieren**. Den Fingerabdruck persönlich oder am Telefon erfragen; er steht bei der Person unter **Passwörter & 2FA → Schlüssel**.
+3. Den Fingerabdruck des Verzeichnisses an alle weitergeben, nicht über TeamVault selbst, sondern persönlich, am Telefon oder als Aushang. Jede Person bestätigt ihn beim ersten Teilen einmal je Gerät.
+4. Einem zweiten Admin **Signieren erlauben**, sonst kann bei einem Ausfall niemand mehr signieren.
+
+- Neue Personen und erneuerte Schlüssel stehen als offen in der Liste und müssen neu verglichen werden. Admins mit Signierrecht signieren ihren eigenen erneuerten Schlüssel automatisch.
+- **Verzeichnis ersetzen**, wenn niemand mehr signieren kann, ein Admin mit Signierrecht ausscheidet oder ein Schlüssel gestohlen wurde. Danach alle Schlüssel neu signieren, und alle vergleichen den neuen Fingerabdruck.
+- Ein Wechsel des Recovery-Modus löscht das Verzeichnis.
+- Warnt die Seite vor einem fremden Verzeichnis, den Fingerabdruck nicht weitergeben und zuerst klären, wer es ersetzt hat (Audit-Log: `directory.create`).
 
 ### 3.11 Audit & API-Keys
 

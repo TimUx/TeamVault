@@ -27,7 +27,7 @@ Version und Entwickler (Timo Braun) sehen Sie unten in der App bzw. unter Login.
 | **Login-Passwort** (oder Passkey; bei TOTP: zweiter Login-Schritt) | Session beim Server |
 | **Master-Passwort** | Entschlüsselt Ihren privaten Schlüssel **nur im Browser** |
 
-Der Server sieht niemals Ihr Master-Passwort und niemals Klartext-Secrets (Zero-Knowledge).
+Der Server sieht niemals Ihr Master-Passwort und niemals Klartext-Secrets (Zero-Knowledge). Das gilt, solange der Server unverändert ist: Wer ihn kontrolliert, könnte eine manipulierte Web-App ausliefern. Für besonders kritische Konten eignet sich deshalb die installierte Desktop-App.
 
 ## 2. Erste Anmeldung
 
@@ -158,7 +158,7 @@ Die Tabelle **Geteilte Secrets** zeigt Anleger, User- und Gruppen-Freigaben. **M
 
 Wird ein User **neu in eine Gruppe** aufgenommen oder später erst onboardet, erhält er bestehende Gruppen-Secrets erst nach einer Zustimmung. Wer ein Secret teilen darf (Eigentümer oder Recht **Teilen**), sieht nach dem Entsperren einen Hinweis, prüft Name und Fingerabdruck und wählt **Zugriff geben**. Der Server erzeugt keine Umschläge (Zero-Knowledge).
 
-**„Schlüssel hat sich geändert“:** Hat ein Empfänger einen anderen Vault-Schlüssel als bisher, fragt TeamVault vor dem Teilen nach. Lassen Sie sich den Fingerabdruck persönlich oder am Telefon vorlesen (**Passwörter & 2FA → Schlüssel**) und bestätigen Sie nur, wenn er übereinstimmt. Im Zweifel **Nicht teilen** wählen und die IT fragen.
+**„Schlüssel vergleichen“:** Bevor Sie zum ersten Mal etwas mit einer Person teilen, fragt TeamVault nach ihrem Fingerabdruck. Führt Ihre Organisation ein Schlüsselverzeichnis, vergleichen Sie stattdessen nur einmal dessen Fingerabdruck mit der Administration. **„Schlüssel hat sich geändert“** erscheint, wenn ein bekannter Schlüssel ein anderer ist. Lassen Sie sich den Fingerabdruck persönlich oder am Telefon vorlesen (**Passwörter & 2FA → Schlüssel**) und bestätigen Sie nur, wenn er übereinstimmt. Im Zweifel **Abbrechen** wählen und die IT fragen.
 
 **Import** legt Secrets immer als **privat** an.
 
@@ -308,7 +308,7 @@ Nötig, wenn jemand Ihr Master-Passwort oder Recovery-Kit **und** eine Kopie Ihr
 3. Seite geöffnet lassen, bis die Secrets neu verschlüsselt sind. Bei einem Abbruch einfach wiederholen.
 4. Danach die **gespeicherten Passwörter in den jeweiligen Diensten ändern**, denn die kann ein Angreifer schon kennen.
 
-Ihr Master-Passwort bleibt gleich; ändern Sie es bei Verdacht zuerst. Andere Sitzungen enden, Desktop und CLI brauchen eine neue Anmeldung, Offline-Kopien neu synchronisieren. Secrets, die andere verwalten, können nur diese neu verschlüsseln. Beim nächsten Teilen werden Ihre Kollegen nach Ihrem neuen Fingerabdruck gefragt.
+Ihr Master-Passwort bleibt gleich; ändern Sie es bei Verdacht zuerst. Andere Sitzungen enden, Desktop und CLI brauchen eine neue Anmeldung, Offline-Kopien neu synchronisieren. Secrets, die andere verwalten, können nur diese neu verschlüsseln. Beim nächsten Teilen werden Ihre Kollegen nach Ihrem neuen Fingerabdruck gefragt, bis die Administration ihn im Schlüsselverzeichnis signiert hat.
 
 ### Master-Passwort wiederherstellen (Recovery-Kit)
 

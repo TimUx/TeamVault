@@ -6,7 +6,6 @@ function setupSharing(ui) {
   // Used by other parts of the app page.
   Object.assign(ui, {
     closeShareEditor,
-    confirmRecipientKey,
     recipientPubForUser,
     normalizeShareUsersFromPublicKeys,
     confirmGroupShareGaps,
@@ -22,88 +21,7 @@ function setupSharing(ui) {
     openShareEditor,
     unshareSecret,
     renewDataKey,
-    fingerprintOfB64,
   });
-
-  function keyDirStorageKey() {
-    return "tv_keydir_" + (vault.me?.tenant_id || "");
-  }
-  function loadKeyDir() {
-    try {
-      return JSON.parse(localStorage.getItem(keyDirStorageKey()) || "{}");
-    } catch (_) {
-      return {};
-    }
-  }
-  function saveKeyDir(dir) {
-    localStorage.setItem(keyDirStorageKey(), JSON.stringify(dir));
-  }
-  async function fingerprintOfB64(b64) {
-    const raw = TVCrypto.b64dec(b64);
-    const hash = await crypto.subtle.digest("SHA-256", raw);
-    const hex = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    return hex.replace(/(.{4})/g, "$1 ").trim().toUpperCase();
-  }
-  const DECLINED_MS = 30000; // one "no" counts for all entries of a batch
-  const declinedKeys = new Map();
-  let keyDialog = Promise.resolve(); // batches ask one question at a time
-
-  /**
-   * True if data may be sealed for this key. The first key of a person is
-   * remembered; a different one later needs an explicit comparison
-   * (opts.ask), otherwise the person is skipped.
-   */
-  async function confirmRecipientKey(userId, username, publicKeyB64, opts = {}) {
-    if (!userId || !publicKeyB64) return false;
-    if (userId === vault.me?.user_id) return true;
-    const fp = await fingerprintOfB64(publicKeyB64);
-    const remember = () => {
-      const dir = loadKeyDir();
-      dir[userId] = { fp, username: username || userId, at: Date.now() };
-      saveKeyDir(dir);
-      return true;
-    };
-    const known = () => loadKeyDir()[userId]?.fp;
-    if (!known()) return remember();
-    if (known() === fp) return true;
-    if (!opts.ask) return false;
-    const answer = keyDialog.then(async () => {
-      if (known() === fp) return true;
-      if (Date.now() - (declinedKeys.get(userId + fp) || 0) < DECLINED_MS) return false;
-      if (await askChangedKey(username || userId, known(), fp)) return remember();
-      declinedKeys.set(userId + fp, Date.now());
-      return false;
-    });
-    keyDialog = answer.catch(() => {});
-    return answer;
-  }
-
-  function askChangedKey(name, before, now) {
-    return new Promise((resolve) => {
-      const dlg = el(`<dialog class="panel reauth-dialog key-dialog" aria-labelledby="keyDlgTitle">
-        <form method="dialog">
-          <h2 id="keyDlgTitle">Schlüssel hat sich geändert</h2>
-          <p id="keyDlgMsg"></p>
-          <p class="hint">Bisheriger Fingerabdruck</p><code data-before></code>
-          <p class="hint">Neuer Fingerabdruck</p><code data-now></code>
-          <label class="inline"><input type="checkbox" id="keyDlgOk" required /> Ich habe den neuen Fingerabdruck verglichen, er stimmt überein.</label>
-          <div class="row">
-            <button class="btn-accent" type="submit" value="ok" disabled>Schlüssel übernehmen</button>
-            <button class="btn-ghost" type="button" autofocus>Nicht teilen</button>
-          </div>
-        </form></dialog>`);
-      dlg.querySelector("#keyDlgMsg").textContent =
-        `${name} verwendet einen anderen Vault-Schlüssel als bisher. Das ist normal, wenn ${name} die Schlüssel erneuert hat. Es kann aber auch ein untergeschobener Schlüssel sein. Fragen Sie ${name} persönlich oder am Telefon nach dem Fingerabdruck. Er steht unter „Passwörter & 2FA“ im Reiter „Schlüssel“.`;
-      dlg.querySelector("[data-before]").textContent = before;
-      dlg.querySelector("[data-now]").textContent = now;
-      const ok = dlg.querySelector('button[type="submit"]');
-      dlg.querySelector("#keyDlgOk").onchange = (ev) => { ok.disabled = !ev.target.checked; };
-      dlg.querySelector('button[type="button"]').onclick = () => dlg.close();
-      dlg.onclose = () => { dlg.remove(); resolve(dlg.returnValue === "ok"); };
-      document.body.appendChild(dlg);
-      dlg.showModal();
-    });
-  }
 
   function recipientPubForUser(userId, serverB64) {
     if (userId === vault.me?.user_id && vault.sk && TVCrypto.publicKeyFromSecret) {
@@ -147,7 +65,7 @@ function setupSharing(ui) {
     const allowed = new Map();
     for (const g of items) {
       if (!chosen.has(gapKey(g)) || allowed.has(g.user_id)) continue;
-      allowed.set(g.user_id, await confirmRecipientKey(g.user_id, g.username, g.public_key_b64, { ask: true }));
+      allowed.set(g.user_id, await ui.confirmRecipientKey(g.user_id, g.username, g.public_key_b64, { ask: true }));
     }
     const byShare = new Map();
     for (const g of items) {
@@ -193,7 +111,7 @@ function setupSharing(ui) {
       row.count++;
       rows.set(gapKey(g), row);
     }
-    for (const row of rows.values()) row.fp = await fingerprintOfB64(row.public_key_b64);
+    for (const row of rows.values()) row.fp = await ui.fingerprintOfB64(row.public_key_b64);
     return new Promise((resolve) => {
       const dlg = el(`<dialog class="panel reauth-dialog key-dialog" aria-labelledby="gapDlgTitle">
         <form method="dialog">
@@ -684,16 +602,10 @@ function setupSharing(ui) {
     const detailOpen = n.querySelector("#sdetail") && !n.querySelector("#sdetail").hidden;
     shareEditorPreserveDetail = detailOpen && ui.currentSecret?.id === id;
     const det = await api("/api/secrets/" + id);
-    ui.currentSecret = det;
+    ui.currentSecret = { ...det, id };
     let title = id;
     try {
-      const dk = openDKFromEnvelope(det.envelope);
-      title = await TVCrypto.decryptTitle(
-        TVCrypto.b64dec(det.title_ciphertext_b64),
-        TVCrypto.b64dec(det.title_nonce_b64),
-        dk, det.key_version
-      );
-      dk.fill(0);
+      title = await decryptSecretTitle({ ...det, id });
     } catch (_) {}
     assertStillOpen(locks);
     n.querySelector("#shareAccessTitle").textContent = "Zugriff: " + title;
@@ -738,7 +650,7 @@ function setupSharing(ui) {
     const pks = await api("/api/users/public-keys");
     const pk = pks.find((p) => p.user_id === userId);
     if (!pk) throw new Error("Pubkey fehlt");
-    if (!(await confirmRecipientKey(userId, pk.username, pk.public_key_b64, { ask: true }))) return false;
+    if (!(await ui.confirmRecipientKey(userId, pk.username, pk.public_key_b64, { ask: true }))) return false;
     const dk = openDKFromEnvelope(secret.envelope);
     const env = TVCrypto.sealDataKeyForRecipient(dk, recipientPubForUser(userId, pk.public_key_b64), secret.key_version);
     dk.fill(0);
@@ -775,7 +687,7 @@ function setupSharing(ui) {
     if (!pks.length) throw new Error("Keine registrierten Gruppenmitglieder");
     const allowed = [];
     for (const p of pks) {
-      if (await confirmRecipientKey(p.user_id, p.username, p.public_key_b64, { ask: true })) allowed.push(p);
+      if (await ui.confirmRecipientKey(p.user_id, p.username, p.public_key_b64, { ask: true })) allowed.push(p);
     }
     if (!allowed.length) return false;
     const dk = openDKFromEnvelope(secret.envelope);
@@ -795,30 +707,18 @@ function setupSharing(ui) {
 
   /** Encrypts a secret with a new data key and seals it for keepUsers only. */
   async function rotateDataKey(det, keepUsers, extra) {
-    const oldDk = openDKFromEnvelope(det.envelope);
     const kv = det.key_version;
-    const title = await TVCrypto.decryptTitle(
-      TVCrypto.b64dec(det.title_ciphertext_b64),
-      TVCrypto.b64dec(det.title_nonce_b64),
-      oldDk, kv
-    );
-    const pt = await TVCrypto.decryptPayload(
-      TVCrypto.b64dec(det.ciphertext_b64),
-      TVCrypto.b64dec(det.nonce_b64),
-      oldDk, kv
-    );
-    oldDk.fill(0);
+    const { title, payload } = await decryptSecret(det.id, det);
     const newKv = kv + 1;
     const newDk = TVCrypto.generateDataKey();
-    const titleEnc = await TVCrypto.encryptTitle(title, newDk, newKv);
-    const bodyEnc = await TVCrypto.encryptPayload(pt, newDk, newKv);
+    const sealed = await encryptSecret(det.id, title, payload, newDk, newKv);
     const pks = await api("/api/users/public-keys");
     const byId = Object.fromEntries(pks.map((p) => [p.user_id, p]));
     const envelopes = [];
     for (const uid of keepUsers) {
       const pk = byId[uid];
       if (!pk?.public_key_b64) continue; // inactive: cannot receive a key, must not block the others
-      if (!(await confirmRecipientKey(uid, pk.username, pk.public_key_b64, { ask: true }))) {
+      if (!(await ui.confirmRecipientKey(uid, pk.username, pk.public_key_b64, { ask: true }))) {
         throw new Error("Empfängerschlüssel nicht bestätigt: " + (pk.username || uid));
       }
       envelopes.push(TVCrypto.envelopeToAPI(uid, TVCrypto.sealDataKeyForRecipient(newDk, recipientPubForUser(uid, pk.public_key_b64), newKv)));
@@ -827,11 +727,7 @@ function setupSharing(ui) {
     await api("/api/secrets/" + det.id + "/rotate", {
       method: "POST",
       body: JSON.stringify({
-        title_ciphertext_b64: TVCrypto.b64enc(titleEnc.ciphertext),
-        title_nonce_b64: TVCrypto.b64enc(titleEnc.nonce),
-        ciphertext_b64: TVCrypto.b64enc(bodyEnc.ciphertext),
-        nonce_b64: TVCrypto.b64enc(bodyEnc.nonce),
-        key_version: newKv,
+        ...sealed,
         base_revision: det.revision,
         envelopes,
         ...extra,

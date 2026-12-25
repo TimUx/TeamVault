@@ -1567,18 +1567,18 @@
 
   $("shTargetType").addEventListener("change", renderShareTargetOptions);
 
-  // Repeats a call after the user has compared a changed recipient key.
+  // Repeats a call after the user has compared the fingerprints of unconfirmed keys.
   async function withKeyCheck(call) {
     for (;;) {
       try {
         return await call();
       } catch (err) {
         const text = errMsg(err);
-        if (!text.startsWith("Schlüssel geändert")) throw err;
-        if (!confirm(`${text}\n\nDas ist normal, wenn die Person ihre Schlüssel erneuert hat. Es kann auch ein untergeschobener Schlüssel sein.\n\nOK: Ich habe verglichen, der neue Fingerabdruck stimmt.\nAbbrechen: nichts ändern.`)) {
+        if (!text.startsWith("Schlüssel bestätigen")) throw err;
+        if (!confirm(`${text}\n\nOhne Vergleich könnte ein untergeschobener Schlüssel unbemerkt bleiben.\n\nOK: Ich habe verglichen, alles stimmt.\nAbbrechen: nichts ändern.`)) {
           throw new Error("Abgebrochen. Es wurde nichts geändert.");
         }
-        await App().AcceptChangedKeys();
+        await App().AcceptKeys();
       }
     }
   }

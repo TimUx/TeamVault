@@ -78,25 +78,16 @@ function setupDetail(ui) {
   };
   /** Encrypts a new state with the current key of the secret and stores it. */
   async function putSecret(base, title, payload) {
-    const kv = base.key_version;
     const dk = openDKFromEnvelope(base.envelope);
-    let titleEnc, bodyEnc;
+    let sealed;
     try {
-      titleEnc = await TVCrypto.encryptTitle(title, dk, kv);
-      bodyEnc = await TVCrypto.encryptPayload(new TextEncoder().encode(JSON.stringify(payload)), dk, kv);
+      sealed = await encryptSecret(base.id, title, payload, dk, base.key_version);
     } finally {
       dk.fill(0);
     }
     await api("/api/secrets/" + base.id, {
       method: "PUT",
-      body: JSON.stringify({
-        title_ciphertext_b64: TVCrypto.b64enc(titleEnc.ciphertext),
-        title_nonce_b64: TVCrypto.b64enc(titleEnc.nonce),
-        ciphertext_b64: TVCrypto.b64enc(bodyEnc.ciphertext),
-        nonce_b64: TVCrypto.b64enc(bodyEnc.nonce),
-        key_version: kv,
-        base_revision: base.revision,
-      }),
+      body: JSON.stringify({ ...sealed, base_revision: base.revision }),
     });
   }
 
@@ -114,16 +105,8 @@ function setupDetail(ui) {
 
   async function decryptVersion(v) {
     if (!v.envelope) return null; // encrypted before the user got access
-    const dk = openDKFromEnvelope(v.envelope);
-    try {
-      const title = await TVCrypto.decryptTitle(
-        TVCrypto.b64dec(v.title_ciphertext_b64), TVCrypto.b64dec(v.title_nonce_b64), dk, v.key_version);
-      const pt = await TVCrypto.decryptPayload(
-        TVCrypto.b64dec(v.ciphertext_b64), TVCrypto.b64dec(v.nonce_b64), dk, v.key_version);
-      return { title, payload: normalizeSecretPayload(JSON.parse(new TextDecoder().decode(pt))) };
-    } finally {
-      dk.fill(0);
-    }
+    const { title, payload } = await decryptSecret(ui.currentSecret.id, v);
+    return { title, payload: normalizeSecretPayload(payload) };
   }
 
   /** Names what differs between an earlier state and the one shown now. */
@@ -425,21 +408,10 @@ function setupDetail(ui) {
       } else {
         det = await api("/api/secrets/" + id);
       }
-      ui.currentSecret = det;
-      const dk = openDKFromEnvelope(det.envelope);
-      const kv = det.key_version;
-      const title = await TVCrypto.decryptTitle(
-        TVCrypto.b64dec(det.title_ciphertext_b64),
-        TVCrypto.b64dec(det.title_nonce_b64),
-        dk, kv
-      );
-      const pt = await TVCrypto.decryptPayload(
-        TVCrypto.b64dec(det.ciphertext_b64),
-        TVCrypto.b64dec(det.nonce_b64),
-        dk, kv
-      );
-      const payload = normalizeSecretPayload(JSON.parse(new TextDecoder().decode(pt)));
-      dk.fill(0);
+      ui.currentSecret = { ...det, id };
+      const opened = await decryptSecret(id, det);
+      const title = opened.title;
+      const payload = normalizeSecretPayload(opened.payload);
       assertStillOpen(locks);
       ui.applyReadOnlyFavorite(det, payload);
       ui.currentSecretPayload = payload;
