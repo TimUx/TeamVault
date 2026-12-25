@@ -77,6 +77,12 @@ func TestSeedDownloadsReplacesOnUpgrade(t *testing.T) {
 	}
 	seed("next upgrade", map[string]string{cli: "cli 2", desktop: "desktop 3", desktop + ".version": ""})
 
+	// Same binary, but its version file is stale.
+	write(bundled, desktop+".version", "v3", 24*time.Hour)
+	write(target, desktop+".version", "stale", 0)
+	write(target, shippedRecord, "{}", 0)
+	seed("same binary", map[string]string{desktop: "desktop 3", desktop + ".version": "v3"})
+
 	// A deleted file comes back, a damaged record does no harm.
 	if err := os.Remove(filepath.Join(target, cli)); err != nil {
 		t.Fatal(err)

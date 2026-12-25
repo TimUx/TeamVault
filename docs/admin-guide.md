@@ -505,13 +505,21 @@ Liegt eine eigene Liste vor, wird der Online-Dienst nie gefragt. Eine unsortiert
 
 Ein Update stellt gespeicherte Daten um, die ältere Versionen danach nicht mehr lesen. Zurück geht es deshalb **nur mit einer Sicherung des Datenvolumes von vor dem Update**. Ein Instanz-Backup reicht dafür nicht: Es enthält kein Audit-Log, und ältere Versionen können `.tvsnap` nicht lesen.
 
-Die Befehle im Installationsordner ausführen (dort liegt `docker-compose.yml`).
+Die Befehle im Installationsordner ausführen (dort liegt `docker-compose.yml`). Die PowerShell verfälscht Binärdaten beim Umleiten, dort gelten die eigens genannten Befehle.
 
 **1. Stoppen und sichern**
 
 ```bash
 docker compose stop
 (umask 077; docker compose cp teamvault:/data/. - > data-vor-update.tar)
+tar -tf data-vor-update.tar ./config/config.sealed
+```
+
+Windows (PowerShell):
+
+```powershell
+docker compose stop
+cmd /c "docker compose cp teamvault:/data/. - > data-vor-update.tar"
 tar -tf data-vor-update.tar ./config/config.sealed
 ```
 
@@ -539,9 +547,11 @@ docker compose logs --tail 20
    docker compose up -d
    ```
 
+   In der PowerShell statt der dritten Zeile: `cmd /c "docker compose cp - teamvault:/data < data-vor-update.tar"`
+
    `down -v` löscht alle Daten dieser Installation. Einfach darüberkopieren genügt nicht, weil sonst Dateien der neuen Version übrig bleiben.
 
-**Ohne Docker:** Server stoppen, das Datenverzeichnis kopieren (`cp -a data data-vor-update`), dann das neue Programm starten. Zurück: Server stoppen, das Datenverzeichnis durch die Kopie ersetzen und das alte Programm starten.
+**Ohne Docker:** Server stoppen, das Datenverzeichnis kopieren (Linux/macOS: `cp -a data data-vor-update`, PowerShell: `Copy-Item -Recurse data data-vor-update`), dann das neue Programm starten. Zurück: Server stoppen, das Datenverzeichnis durch die Kopie ersetzen und das alte Programm starten.
 
 Wer nur das alte Image startet, ohne die Daten zurückzuspielen, sperrt alle Konten mit 2FA aus: Die alte Version meldet „invalid totp“. Mit der neuen Version funktioniert die Anmeldung wieder.
 

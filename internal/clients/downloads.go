@@ -109,17 +109,16 @@ func SeedDownloads(bundledDir, targetDir string) error {
 		if err != nil {
 			return err
 		}
-		got, err := sums.of(dst)
+		_, err = os.Stat(dst)
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		if got != "" && shipped[name] == want {
+		if err == nil && shipped[name] == want {
 			continue
 		}
-		if got != want {
-			if err := copyArtifact(src, dst, strings.HasPrefix(name, "teamvault-desktop-")); err != nil {
-				return err
-			}
+		// Even if the file is the same: its version file may be missing or stale.
+		if err := copyArtifact(src, dst, strings.HasPrefix(name, "teamvault-desktop-")); err != nil {
+			return err
 		}
 		// Only after the copy: an interrupted one is repeated at the next start.
 		shipped[name] = want
