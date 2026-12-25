@@ -363,7 +363,10 @@ Im Recovery-Modus **Admin-Escrow** (im Wizard gewählt oder später umgeschaltet
 
 1. Zuerst richten die künftigen Verwahrer ihren Vault ein. Das geht auch ohne Escrow-Schlüssel, eine Wiederherstellung ist bis dahin aber nicht möglich.
 2. **Recovery & Escrow → Escrow-Schlüssel:** Verwahrer auswählen und festlegen, wie viele Shares nötig sind (mindestens 2, Vorgabe aus der Plattform-Policy). Verwahrer müssen keine Admins sein.
-3. **Escrow-Schlüssel erzeugen.** Alle Vaults werden beim nächsten Entsperren in der Web-App für diesen Schlüssel hinterlegt. Die Ansicht zeigt, wie viele noch fehlen.
+3. **Escrow-Schlüssel erzeugen.** Die Ansicht zeigt den Fingerabdruck des Schlüssels und wie viele Vaults noch nicht dafür hinterlegt sind.
+4. **Fingerabdruck weitergeben**, persönlich, am Telefon oder als Aushang, nicht über TeamVault. Nach dem Entsperren in der Web-App bittet TeamVault jede Person, ihn einmal je Gerät zu vergleichen. Erst danach wird ihr Vault hinterlegt. Führt die Organisation ein Schlüsselverzeichnis, signiert ein Admin mit Signierrecht den Escrow-Schlüssel mit (beim Erzeugen automatisch, sonst **Vergleichen und signieren**). Wer das Verzeichnis bestätigt hat, wird dann nicht mehr gefragt.
+
+- **Meldet sich jemand wegen dieser Frage, ohne dass Sie einen Schlüssel erzeugt haben, nicht bestätigen lassen** und das Audit-Log sowie den Zugriff auf Server und Datenbank prüfen.
 
 - **Mehr Verwahrer als nötige Shares wählen**, zum Beispiel 3 von 5. Vergisst ein Verwahrer selbst das Master-Passwort oder wird das Konto deaktiviert, fällt dessen Share aus. Sind zu wenige übrig, lässt sich niemand mehr wiederherstellen und der Schlüssel auch nicht mehr ersetzen. TeamVault warnt vorher.
 - Vor dem Deaktivieren oder Löschen eines Verwahrers den Escrow-Schlüssel ersetzen.

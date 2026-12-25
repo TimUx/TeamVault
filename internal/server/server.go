@@ -1339,9 +1339,13 @@ func (a *API) handlePersistKDFParams(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "stored": true})
 }
 
-// setEscrowEnvelope takes over the private key sealed for the escrow key. While
-// the tenant has none yet, the client deposits it later.
+// setEscrowEnvelope takes over the private key sealed for the escrow key. A
+// client leaves it out while there is no key or its user has not confirmed it;
+// it then deposits the envelope later, and until then a present one stays.
 func setEscrowEnvelope(w http.ResponseWriter, u *store.UserRecord, ten *store.Tenant, req onboardReq) bool {
+	if req.EscrowKey == "" && req.EscrowEnvelope == "" {
+		return true
+	}
 	// A page from before the update does not name the key; its envelope may be
 	// sealed for a former one.
 	if req.EscrowKey != base64.StdEncoding.EncodeToString(ten.EscrowPublicKey) {

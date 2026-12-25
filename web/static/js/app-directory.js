@@ -2,11 +2,12 @@
 // Classic script: all files in js/ and app.js share one global scope.
 
 const DIRECTORY = "@directory"; // the directory's own key in the list of known keys
+const ESCROW = "@escrow"; // the tenant's escrow key, also in the directory's signatures
 
 function setupDirectory(ui) {
   const n = ui.n;
   // Used by other parts of the app page.
-  Object.assign(ui, { confirmRecipientKey, directoryFingerprint, fingerprintOfB64, loadDirectory, renewDirectorySeed });
+  Object.assign(ui, { confirmEscrowKey, confirmRecipientKey, directoryFingerprint, escrowKeyState, fingerprintOfB64, loadDirectory, renewDirectorySeed, signEscrowKey, trustNewEscrowKey });
 
   const storageKey = () => "tv_keydir_" + (vault.me?.tenant_id || "");
   function knownKeys() {
@@ -86,6 +87,12 @@ function setupDirectory(ui) {
     return confirmKey(userId, username || userId, fp, opts);
   }
 
+  /** The same for the escrow key: who holds it can open the whole vault. */
+  function confirmEscrowKey(publicKeyB64, opts = {}) {
+    if (opts.ask) declinedKeys.clear(); // asked for on purpose
+    return confirmRecipientKey(ESCROW, "Escrow-Schlüssel", publicKeyB64, opts);
+  }
+
   async function confirmKey(id, name, fp, opts) {
     if (isConfirmed(id, fp)) return true;
     if (!opts.ask) return false;
@@ -108,6 +115,12 @@ function setupDirectory(ui) {
       return changed
         ? "Das Schlüsselverzeichnis Ihrer Organisation hat einen anderen Schlüssel als bisher. Das ist normal, wenn die Administration es ersetzt hat. Es kann aber auch ein untergeschobener Schlüssel sein. Fragen Sie die Administration persönlich oder am Telefon nach dem Fingerabdruck."
         : "Ihre Organisation bestätigt die Schlüssel aller Personen mit einem Schlüsselverzeichnis. Vergleichen Sie dessen Fingerabdruck einmal mit der Administration, persönlich oder am Telefon. Danach entfällt diese Frage für alle bestätigten Personen.";
+    }
+    if (id === ESCROW) {
+      return (changed
+        ? "Der Escrow-Schlüssel Ihrer Organisation ist ein anderer als bisher. Das ist normal, wenn die Administration ihn ersetzt hat. Es kann aber auch ein untergeschobener Schlüssel sein."
+        : "Ihre Organisation möchte Ihren Vault-Schlüssel für den Notfall hinterlegen.")
+        + " Wer den Escrow-Schlüssel besitzt, kann Ihren ganzen Vault öffnen. Fragen Sie die Administration persönlich oder am Telefon nach dem Fingerabdruck. Hat niemand die Hinterlegung angekündigt, brechen Sie ab.";
     }
     const where = `Fragen Sie ${name} persönlich oder am Telefon nach dem Fingerabdruck. Er steht unter „Passwörter & 2FA“ im Reiter „Schlüssel“.`;
     return changed
@@ -169,6 +182,36 @@ function setupDirectory(ui) {
   async function postSignatures(signatures) {
     await api("/api/admin/directory/signatures", { method: "POST", body: JSON.stringify({ signatures }) });
     dirCache = null;
+  }
+
+  /** For admins: the escrow key's fingerprint, whether it is trusted here, and whether they still have to sign it. */
+  async function escrowKeyState(publicKeyB64) {
+    const dir = await freshDirectory();
+    return {
+      fp: await fingerprintOfB64(publicKeyB64),
+      trusted: await confirmEscrowKey(publicKeyB64),
+      unsigned: !!dir.own_sealed_b64 && !isSigned(dir, ESCROW, publicKeyB64),
+    };
+  }
+
+  async function postEscrowSignature(publicKeyB64) {
+    const dir = await freshDirectory();
+    if (!dir.own_sealed_b64) return;
+    await withSeed(dir, vault.sk, (seed) => postSignatures({ [ESCROW]: signFor(seed, ESCROW, TVCrypto.b64dec(publicKeyB64)) }));
+  }
+
+  /** Signing needs the admin's own comparison, an older signature is not enough. */
+  async function signEscrowKey(publicKeyB64) {
+    declinedKeys.clear();
+    if (!(await confirmKey(ESCROW, "Escrow-Schlüssel", await fingerprintOfB64(publicKeyB64), { ask: true }))) return false;
+    await postEscrowSignature(publicKeyB64);
+    return true;
+  }
+
+  /** The escrow key was made right here, there is nothing to compare. */
+  async function trustNewEscrowKey(publicKeyB64) {
+    remember(ESCROW, "Escrow-Schlüssel", await fingerprintOfB64(publicKeyB64));
+    await postEscrowSignature(publicKeyB64);
   }
 
   async function createDirectory(replace) {

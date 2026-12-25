@@ -88,6 +88,7 @@ func (a *API) handleRenewKeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := *u
+	u.EscrowEnvelope, u.EscrowEnvelopeKey = nil, nil // holds the former private key
 	if !applySealedKeys(w, u, ten, req.onboardReq) {
 		return
 	}

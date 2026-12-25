@@ -55,7 +55,7 @@ Beim ersten Vault-Zugriff führt ein **zweistufiger Assistent** durch die Einric
 
 1. **Schritt 1 — Master-Passwort:** mindestens 16 Zeichen, mit Groß- und Kleinbuchstaben, Ziffer und Sonderzeichen; **Umlaute und Leerzeichen sind erlaubt** → **Schlüssel erzeugen** (läuft lokal im Browser)
 2. **Schritt 2 — Recovery-Kit** (bei Modus *User Recovery-Kit*): Kit **kopieren** oder **herunterladen**, Checkliste abarbeiten, Häkchen **Ich habe das Recovery-Kit außerhalb von TeamVault gesichert** setzen → **Weiter zur App**
-3. Bei **Admin-Escrow** entfällt das Kit — nach der Schlüsselerzeugung direkt **Weiter zur App**
+3. Bei **Admin-Escrow** entfällt das Kit — nach der Schlüsselerzeugung direkt **Weiter zur App**. Nach dem ersten Entsperren bittet TeamVault Sie, den Fingerabdruck des Escrow-Schlüssels mit der Administration zu vergleichen, persönlich oder am Telefon. Erst danach ist ein vergessenes Master-Passwort wiederherstellbar. Hat niemand die Hinterlegung angekündigt, nicht bestätigen, sondern nachfragen: Wer diesen Schlüssel besitzt, kann Ihren ganzen Vault öffnen.
 
 ![Onboarding Schritt 1](images/onboard.png)
 

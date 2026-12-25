@@ -852,7 +852,7 @@ paths:
               type: object
               required: [signatures]
               properties:
-                signatures: { type: object, additionalProperties: { type: string } }
+                signatures: { type: object, additionalProperties: { type: string }, description: "By user ID; `@escrow` signs the tenant's escrow key" }
       responses:
         '200': { description: Stored }
         '409': { description: No directory, or a signature does not fit the present key }
