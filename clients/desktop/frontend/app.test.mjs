@@ -201,3 +201,38 @@ test("the expiry date is shown as in the web app", () => {
   assert.equal(at("2026-02-30"), "");
   assert.equal(ctx.expiryText({}, new Date()), "");
 });
+
+test("a new screen puts the cursor into its first field", () => {
+  const els = {};
+  const focused = [];
+  const $ = (id) => (els[id] ||= { id, hidden: true, value: "", focus() { focused.push(id); } });
+  const ctx = { $, state: { outdated: false } };
+  vm.createContext(ctx);
+  vm.runInContext(part("  const screens = [", "  function lockOffline("), ctx);
+  const open = (id) => { focused.length = 0; ctx.showScreen(id); return focused.join(); };
+  assert.equal(open("screenConnect"), "cServer");
+  assert.equal(open("screenConnect"), "", "already open: leave the cursor alone");
+  assert.equal(open("screenLogin"), "lUser");
+  open("screenConnect");
+  $("lUser").value = "anna";
+  assert.equal(open("screenLogin"), "lPass");
+  assert.equal(open("screenTenant"), "lTenant");
+  assert.equal(open("screenTotp"), "lTotp");
+  assert.equal(open("screenUnlock"), "uPass");
+  assert.equal(open("screenForm"), "fTitle");
+  assert.equal(open("screenVault"), "");
+});
+
+test("buttons that need the server are locked offline and say why", () => {
+  const ctx = { state: { offline: false } };
+  vm.createContext(ctx);
+  vm.runInContext(part("  function lockOffline(", "\n\n  const state = {"), ctx);
+  const btn = { disabled: false, title: "Bearbeiten" };
+  ctx.lockOffline(btn);
+  assert.deepEqual(btn, { disabled: false, title: "Bearbeiten" });
+  ctx.state.offline = true;
+  ctx.lockOffline(btn);
+  assert.deepEqual(btn, { disabled: true, title: "Offline nicht möglich" });
+  const detail = part("  function renderDetail(", "  // --- Create / Edit form");
+  for (const b of ["editBtn", "shareBtn", "delBtn"]) assert.ok(detail.includes(`lockOffline(${b})`), b);
+});

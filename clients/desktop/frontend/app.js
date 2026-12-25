@@ -12,7 +12,22 @@
   function showScreen(id) {
     // A step that was still running must not cover the update screen.
     if (state.outdated && id !== "screenOutdated") return;
+    const opened = $(id).hidden;
     for (const s of screens) $(s).hidden = s !== id;
+    if (opened) firstField(id)?.focus();
+  }
+
+  /** The field to type into on a new screen; none where people mostly read. */
+  function firstField(id) {
+    if (id === "screenLogin") return $($("lUser").value ? "lPass" : "lUser");
+    const field = { screenConnect: "cServer", screenTenant: "lTenant", screenTotp: "lTotp", screenUnlock: "uPass", screenForm: "fTitle" }[id];
+    return field ? $(field) : null;
+  }
+
+  function lockOffline(btn) {
+    if (!state.offline) return;
+    btn.disabled = true;
+    btn.title = "Offline nicht möglich";
   }
 
   const state = {
@@ -564,6 +579,7 @@
     checkForUpdate(settings.server_url || "");
     syncRecoveryLink();
     showScreen("screenConnect");
+    if (!$("screenConnect").hidden) firstField("screenConnect").focus(); // visible from the start
   }
 
   // --- Connect / Login / Unlock ---------------------------------------
@@ -801,6 +817,9 @@
       state.offline = !!(res && res.offline);
       $("offlineBadge").hidden = !state.offline;
       $("offlineBadge").title = (res && res.warning) || "";
+      $("vNew").disabled = false;
+      $("vNew").title = "";
+      lockOffline($("vNew"));
       await loadPolicy();
       await syncRemoteAppearance();
       await enterVault();
@@ -1364,22 +1383,24 @@
     iconOnly(editBtn, icons.edit, "Bearbeiten");
     // Older servers do not name the capability; they refuse the change themselves.
     const readOnly = det.my_capability === "read";
-    editBtn.disabled = state.offline || readOnly;
+    editBtn.disabled = readOnly;
     if (readOnly) editBtn.title = "Nur-Lesen-Freigabe";
+    lockOffline(editBtn);
     editBtn.addEventListener("click", () => openForm(det));
     actions.appendChild(editBtn);
     const shareBtn = document.createElement("button");
     shareBtn.type = "button";
     shareBtn.className = "btn-icon detail-action-btn";
     iconOnly(shareBtn, icons.share, "Freigabe verwalten");
-    shareBtn.disabled = state.offline;
+    lockOffline(shareBtn);
     shareBtn.addEventListener("click", () => openShareScreen(det.id, det.title));
     actions.appendChild(shareBtn);
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "btn-icon detail-action-btn detail-action-danger";
     iconOnly(delBtn, icons.trash, "Löschen");
-    delBtn.disabled = state.offline || (!!det.my_capability && det.my_capability !== "admin");
+    delBtn.disabled = !!det.my_capability && det.my_capability !== "admin";
+    lockOffline(delBtn);
     delBtn.addEventListener("click", async () => {
       if (!confirm("Secret in den Papierkorb verschieben? Wiederherstellen ist in der Weboberfläche möglich.")) return;
       try {

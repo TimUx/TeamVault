@@ -68,7 +68,7 @@ Offline-Snapshots werden nur nach explizitem Klick auf **Offline-Sync** aktualis
 ## Offline nutzen
 
 - Ohne Netzwerkverbindung: „Offline öffnen“ auf dem Verbinden-Bildschirm und Master-Passwort eingeben. Nach dem Software-Key fragt die App nur, wenn auf diesem Gerät keiner gemerkt ist oder der gemerkte nicht passt.
-- Es wird ein gelber **Offline-Modus**-Hinweis angezeigt; Anlegen/Ändern/Löschen/Freigabe-Verwaltung ist deaktiviert, bis wieder online entsperrt wurde.
+- Es wird ein gelber **Offline-Modus**-Hinweis angezeigt; Anlegen/Ändern/Löschen/Freigabe-Verwaltung ist deaktiviert (die Knöpfe sind ausgegraut), bis wieder online entsperrt wurde.
 - Löschfrist: Ohne erneuten Sync wird die Kopie nach der vom Administrator vorgegebenen Zeit gelöscht (Standard 30 Tage, siehe [`offline-vault.md`](planning/offline-vault.md)). Das Datum steht in den Einstellungen.
 - **Windows:** Die Offline-Datei ist zusätzlich an das Windows-Konto gebunden (DPAPI). Auf einem anderen Konto oder Gerät lässt sie sich auch mit Master-Passwort und Software-Key nicht öffnen. Unter Linux gibt es keine Entsprechung; dort schützen Dateirechte (`0600`), Software-Key und Master-Passwort.
 - Ist weder der Server erreichbar noch eine Offline-Kopie vorhanden, zeigt die App beides mit Grund an und bietet **Erneut versuchen**.
