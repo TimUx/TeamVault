@@ -9,6 +9,7 @@ info:
 
     API-Key-Scopes (mind. einer): `read` (GET-Allowlist), `vault` (Secret-/Vault-Mutationen),
     `admin` (`/api/admin/*`, plus User-Rollen). Cookie-Sessions ohne Scope-Limit.
+    Login-Passwort, 2FA, Passkeys und SSO des eigenen Kontos sind mit API-Keys nicht änderbar.
 
     Instanz-Backup: `GET /api/admin/backup`, `POST /api/admin/backup/restore` (platform_admin, encrypted with the unlock key).
 servers:
@@ -89,6 +90,98 @@ components:
         envelopes:
           type: array
           items: { $ref: '#/components/schemas/EnvelopeIn' }
+    SealedKeys:
+      type: object
+      description: Key material sealed in the client. The recovery fields belong to mode user_kit, the escrow fields to admin_escrow
+      required: [encrypted_private_key_b64, encrypted_private_key_nonce_b64, salt_b64, argon2]
+      properties:
+        public_key_b64: { type: string, format: byte, description: 32 bytes; onboarding only }
+        encrypted_private_key_b64: { type: string, format: byte }
+        encrypted_private_key_nonce_b64: { type: string, format: byte, description: 24 bytes }
+        salt_b64: { type: string, format: byte, description: 16 bytes }
+        encrypted_private_key_recovery_b64: { type: string, format: byte }
+        recovery_nonce_b64: { type: string, format: byte }
+        recovery_salt_b64: { type: string, format: byte }
+        escrow_envelope_b64: { type: string, format: byte }
+        escrow_public_key_b64: { type: string, format: byte, description: Escrow key the envelope is sealed for }
+        argon2: { $ref: '#/components/schemas/Argon2Params' }
+        reauth_code: { type: string, description: change-master only }
+        reauth_password: { type: string, description: change-master only }
+    MemberKey:
+      type: object
+      properties:
+        user_id: { type: string }
+        username: { type: string }
+        public_key_b64: { type: string, format: byte }
+        fingerprint: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        username: { type: string }
+        display_name: { type: string }
+        email: { type: string }
+        auth_backend: { type: string, enum: [local, ldap, oidc] }
+        status: { type: string }
+        onboarded: { type: boolean }
+        roles: { type: string, description: 'JSON array as text, e.g. ["member"]' }
+        totp_enabled: { type: boolean }
+        sso_linked: { type: boolean }
+        has_passkey: { type: boolean }
+    Group:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        members:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id: { type: string }
+              username: { type: string }
+    LDAPConfig:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        host: { type: string }
+        port: { type: integer }
+        use_tls: { type: boolean }
+        insecure_skip_verify: { type: boolean }
+        bind_dn: { type: string }
+        bind_password: { type: string, description: 'Never returned. Empty or "***" keeps the stored one while host, port, bind_dn and TLS settings stay the same' }
+        base_dn: { type: string }
+        user_filter: { type: string, example: (uid=%s) }
+    LDAPConnection:
+      allOf:
+        - $ref: '#/components/schemas/LDAPConfig'
+        - type: object
+          properties:
+            id: { type: string, description: Empty for a new connection }
+            tenant_id: { type: string, description: Default is the own tenant; others only for platform_admin }
+            name: { type: string }
+    MailTemplates:
+      type: object
+      description: 'Placeholders: {{username}} and {{tenant}}'
+      properties:
+        invite_subject: { type: string }
+        invite_body: { type: string }
+        disabled_subject: { type: string }
+        disabled_body: { type: string }
+    PublicAccess:
+      type: object
+      description: Values in effect, those configured, and which of them an environment variable overrides
+      properties:
+        base_path: { type: string }
+        public_url: { type: string }
+        trust_forwarded: { type: boolean }
+        use_forwarded_prefix: { type: boolean }
+        configured_base_path: { type: string }
+        configured_public_url: { type: string }
+        configured_trust_fwd: { type: boolean, nullable: true }
+        env_overrides: { type: object, additionalProperties: { type: boolean } }
+        env_trust_forwarded: { type: boolean }
 paths:
   /api/health:
     get:
@@ -124,6 +217,71 @@ paths:
       responses:
         '200':
           description: initialized flag and storage info
+  /api/setup/commit:
+    post:
+      tags: [health]
+      security: []
+      summary: "First setup: storage, first tenant and its administrator; works once"
+      description: |
+        The setup token is in the server log and in `setup.token` in the data directory. Send it as the header
+        `X-TeamVault-Setup-Token` or as `setup_token`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant, admin]
+              properties:
+                setup_token: { type: string }
+                tenant: { type: object, required: [name, slug], properties: { name: { type: string }, slug: { type: string }, recovery_mode: { type: string, enum: [user_kit, admin_escrow], default: user_kit }, escrow_allowed: { type: boolean } } }
+                admin: { type: object, required: [username, password], properties: { username: { type: string }, display_name: { type: string }, email: { type: string }, password: { type: string } } }
+                storage: { type: object, properties: { backend: { type: string, enum: [sqlite, json], default: sqlite }, dsn: { type: string, description: Default is a file in the data directory } } }
+                argon2: { $ref: '#/components/schemas/Argon2Params' }
+                ldap: { $ref: '#/components/schemas/LDAPConfig' }
+                mail: { type: object, description: "Same fields as PUT /api/admin/mail" }
+                require_2fa: { type: boolean, default: true }
+                auto_backup: { type: boolean, default: true }
+      responses:
+        '200':
+          description: "tenant_id and user_id"
+        '400':
+          description: "Invalid values, e.g. a password that is too weak"
+        '401':
+          description: "Setup token missing or wrong"
+        '409':
+          description: "Already set up"
+  /api/public/config:
+    get:
+      tags: [health]
+      security: []
+      summary: "Path prefix and public address of this installation"
+      responses:
+        '200':
+          description: "Settings"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicAccess' }
+  /api/client-downloads:
+    get:
+      tags: [health]
+      security: []
+      summary: "CLI and desktop files offered for download"
+      responses:
+        '200':
+          description: "`features`, `cli` and `desktop` (name, platform, arch, kind, size, url), `install` commands"
+  /downloads/{path}:
+    get:
+      tags: [health]
+      security: []
+      summary: Download a client file; SHA256SUMS lists the checksums of all of them
+      parameters:
+        - { in: path, name: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: File
+        '404':
+          description: Not found
   /api/auth/login:
     post:
       tags: [auth]
@@ -173,6 +331,107 @@ paths:
       responses:
         '200':
           description: user_id, roles, needs_vault_onboard, entry_format (newest entry format the server stores), …
+  /api/me/profile:
+    put:
+      tags: [auth]
+      summary: "Change the own display name and e-mail address; both are replaced"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name: { type: string }
+                email: { type: string }
+      responses:
+        '200':
+          description: "Saved"
+        '409':
+          description: "Changed elsewhere meanwhile, nothing saved"
+  /api/me/preferences:
+    put:
+      tags: [auth]
+      summary: "Change the own appearance; omitted fields stay"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                theme: { type: string, enum: [system, light, dark] }
+                accent: { type: string, enum: [blue, indigo, teal, graphite, rose, amber, emerald] }
+      responses:
+        '200':
+          description: "`preferences` as stored; unknown values become the default"
+  /api/me/password:
+    post:
+      tags: [auth]
+      summary: "Change the own login password (local accounts, no API keys); ends all other sessions"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string }
+      responses:
+        '200':
+          description: "Changed; sets a new session cookie"
+        '400':
+          description: "Not a local account, new password too weak or unchanged"
+        '401':
+          description: "Current password wrong"
+        '429':
+          description: "Too many attempts"
+  /api/totp/setup:
+    post:
+      tags: [auth]
+      summary: "Create a new 2FA secret; the present one stays valid until the new one is confirmed (no API keys)"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: string, description: "Current 2FA code; if 2FA is active, this or the password is required" }
+                password: { type: string, description: "Login password" }
+      responses:
+        '200':
+          description: "`secret`, `otpauth_url` and `qr_data_url`"
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`)"
+        '429':
+          description: "Too many attempts"
+  /api/totp/enable:
+    post:
+      tags: [auth]
+      summary: "Confirm the new 2FA secret with a code (no API keys)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        '200':
+          description: "2FA active"
+        '400':
+          description: "Wrong code, or no setup running"
+  /api/policy/client:
+    get:
+      tags: [auth]
+      summary: "Policies that clients have to follow, for the own tenant"
+      responses:
+        '200':
+          description: "Among others session_hours, unlock_idle_seconds, clipboard_clear_seconds, lock_on_minimize, lock_on_screen_lock, offline_cache_allowed, offline_key_requirement, offline_retention_days, breach_check (off, local, online), min_client_version and totp_required"
   /api/vault/status:
     get:
       tags: [vault]
@@ -186,9 +445,35 @@ paths:
       summary: Argon2id params for client KDF
       responses:
         '200':
+          description: Parameters for new keys
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Argon2Params' }
+  /api/crypto/presets:
+    get:
+      tags: [vault]
+      summary: "Suggested Argon2id settings"
+      responses:
+        '200':
+          description: "`presets` with id, label, time, memory_kib, threads and key_len"
+  /api/vault/kdf-params:
+    post:
+      tags: [vault]
+      summary: "Store the Argon2id parameters of the own key once, for accounts from before they were kept; does not change stored ones"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [argon2]
+              properties:
+                argon2: { $ref: '#/components/schemas/Argon2Params' }
+      responses:
+        '200':
+          description: "Stored, now or earlier"
+        '400':
+          description: "Parameters missing"
   /api/vault/keys:
     get:
       tags: [vault]
@@ -215,9 +500,36 @@ paths:
     post:
       tags: [vault]
       summary: Complete vault onboarding (ciphertext blobs only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SealedKeys'
+                - type: object
+                  required: [public_key_b64]
       responses:
         '200':
           description: ok
+  /api/vault/change-master:
+    post:
+      tags: [vault]
+      summary: "Store the private key sealed under a new master password; also completes an admin recovery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SealedKeys' }
+      responses:
+        '200':
+          description: "Changed"
+        '400':
+          description: "Key material invalid or Argon2id parameters too weak"
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`)"
+        '409':
+          description: "Changed elsewhere meanwhile, nothing saved"
   /api/vault/key-envelopes:
     get:
       tags: [vault]
@@ -286,20 +598,110 @@ paths:
       responses:
         '200':
           description: "items: user, status, one-time public key, can_approve, can_open"
-  /api/admin/recovery/{id}/{action}:
+  /api/admin/recovery/{id}/approve:
     post:
       tags: [admin]
-      summary: Handle a request; approve by one admin, who opens and completes it once enough custodians have released their shares (another admin for keys up to 1.6.6); reject by any (no API keys). The body names the request by its public_key_b64
+      summary: "Approve a request; not the own one (tenant_admin or platform_admin, no API keys)"
+      description: |
+        The same administrator opens and completes it once enough custodians have released their shares
+        (another one for keys up to 1.6.6).
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
-        - { in: path, name: action, required: true, schema: { type: string, enum: [approve, open, complete, reject] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key_b64]
+              properties:
+                public_key_b64: { type: string, description: "One-time public key of the request it is about" }
+                reauth_code: { type: string }
+                reauth_password: { type: string }
       responses:
         '200':
-          description: New status; for open the escrow envelope and the user's public key
+          description: "New status"
         '403':
-          description: Own request, wrong admin for this step, or proof of identity required
+          description: "Own request, or identity not confirmed (`code: reauth_required`)"
+        '404':
+          description: "Unknown user or no open request"
         '409':
-          description: Request was replaced or is in another step
+          description: "Request was replaced or is in another step"
+  /api/admin/recovery/{id}/open:
+    post:
+      tags: [admin]
+      summary: "Get the escrow envelope and the released shares (tenant_admin or platform_admin, no API keys)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key_b64]
+              properties:
+                public_key_b64: { type: string, description: "One-time public key of the request it is about" }
+                reauth_code: { type: string }
+                reauth_password: { type: string }
+      responses:
+        '200':
+          description: "escrow_envelope_b64, escrow_public_key_b64, user_public_key_b64 and releases"
+        '403':
+          description: "Wrong administrator for this step, or identity not confirmed (`code: reauth_required`)"
+        '404':
+          description: "Unknown user or no open request"
+        '409':
+          description: "Request was replaced or is in another step"
+  /api/admin/recovery/{id}/complete:
+    post:
+      tags: [admin]
+      summary: "Hand over the private key, sealed for the one-time key (tenant_admin or platform_admin, no API keys)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key_b64, transfer_b64]
+              properties:
+                public_key_b64: { type: string, description: "One-time public key of the request it is about" }
+                transfer_b64: { type: string }
+      responses:
+        '200':
+          description: "New status"
+        '400':
+          description: "Invalid transfer_b64"
+        '403':
+          description: "Wrong administrator for this step"
+        '404':
+          description: "Unknown user or no open request"
+        '409':
+          description: "Request was replaced or is in another step"
+  /api/admin/recovery/{id}/reject:
+    post:
+      tags: [admin]
+      summary: "Reject a request (tenant_admin or platform_admin, no API keys)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key_b64]
+              properties:
+                public_key_b64: { type: string, description: "One-time public key of the request it is about" }
+      responses:
+        '200':
+          description: "status none"
+        '404':
+          description: "Unknown user or no open request"
+        '409':
+          description: "Request was replaced"
   /api/admin/tenant/escrow:
     get:
       tags: [admin]
@@ -327,19 +729,53 @@ paths:
       responses:
         '200':
           description: Ended, the present key stays
-  /api/admin/tenant/escrow/replace/{step}:
+  /api/admin/tenant/escrow/replace/begin:
     post:
       tags: [admin]
-      summary: Replace the escrow key; begin returns a challenge for the present key, finish takes its solution and the new key with shares (no API keys)
-      parameters:
-        - { in: path, name: step, required: true, schema: { type: string, enum: [begin, finish] } }
+      summary: "Start replacing the escrow key (tenant_admin or platform_admin, no API keys)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reauth_code: { type: string }
+                reauth_password: { type: string }
       responses:
         '200':
-          description: Challenge, or replaced
+          description: "`challenge` sealed for the present key, and `expires_at`"
         '403':
-          description: Wrong solution, or proof of identity required
+          description: "Identity not confirmed (`code: reauth_required`)"
         '409':
-          description: Another admin is replacing the key, or no replacement is running
+          description: "No key yet, or another administrator is replacing it"
+  /api/admin/tenant/escrow/replace/finish:
+    post:
+      tags: [admin]
+      summary: "Store the new escrow key (tenant_admin or platform_admin, no API keys)"
+      description: |
+        Takes the solved challenge as `challenge_b64` and the new key with its shares as for `/api/admin/tenant/escrow-pubkey`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_b64, public_key_b64, k, shares]
+              properties:
+                challenge_b64: { type: string }
+                public_key_b64: { type: string }
+                k: { type: integer, minimum: 2 }
+                shares: { type: array, minItems: 2, maxItems: 255, items: { type: object, required: [user_id, public_key_b64, sealed_b64], properties: { user_id: { type: string }, public_key_b64: { type: string }, sealed_b64: { type: string } } } }
+      responses:
+        '200':
+          description: "Replaced"
+        '400':
+          description: "Challenge or shares invalid"
+        '403':
+          description: "Wrong solution"
+        '409':
+          description: "No replacement is running, or a custodian's key has changed"
   /api/vault/escrow-shares:
     get:
       tags: [vault]
@@ -547,6 +983,54 @@ paths:
       responses:
         '200':
           description: ok
+  /api/secrets/{id}/share-group:
+    post:
+      tags: [secrets]
+      summary: "Share with a group, or give new members of a group access (share capability)"
+      description: |
+        One envelope for each member. For a group that already has access, omitting `capability` keeps its rights.
+        Unless the policy allows read-only shares, `read` is stored as `write`.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id, envelopes]
+              properties:
+                group_id: { type: string }
+                capability: { type: string, enum: [read, write, share, admin] }
+                envelopes: { type: array, items: { $ref: '#/components/schemas/EnvelopeIn' } }
+      responses:
+        '200':
+          description: "`shared`: number of envelopes stored"
+        '400':
+          description: "Recipient not in the group or not onboarded, or outdated key_version"
+        '403':
+          description: "No access, no share capability, or more rights than the own"
+        '404':
+          description: "Unknown secret"
+        '409':
+          description: "An envelope of this key version was revoked; rotate first"
+  /api/secrets/{id}/group-member-keys:
+    get:
+      tags: [secrets]
+      summary: "Public keys of group members for sharing or rotating this secret"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: query, name: group_id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "If the group already has access, only the members with an envelope; otherwise all onboarded members (share capability)"
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MemberKey' } }
+        '400':
+          description: "group_id missing"
+        '403':
+          description: "No access, or share capability required"
   /api/secrets/{id}/versions:
     get:
       tags: [secrets]
@@ -662,6 +1146,20 @@ paths:
       responses:
         '200':
           description: Array of { id, name }
+  /api/groups/{id}/member-keys:
+    get:
+      tags: [secrets]
+      summary: "Public keys of the onboarded members of a group (members and administrators)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "Active members with a key"
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MemberKey' } }
+        '403':
+          description: "Not a member"
   /api/users/public-keys:
     get:
       tags: [secrets]
@@ -689,6 +1187,64 @@ paths:
       responses:
         '200':
           description: Saved PEM (empty clears)
+  /api/admin/public-access:
+    get:
+      tags: [admin]
+      summary: "Path prefix, public address and proxy headers (platform_admin)"
+      responses:
+        '200':
+          description: "Settings"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicAccess' }
+    put:
+      tags: [admin]
+      summary: "Replace these settings; takes effect at once (platform_admin)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                base_path: { type: string }
+                public_url: { type: string }
+                trust_forwarded: { type: boolean, description: "Trust X-Forwarded-* of the reverse proxy" }
+                use_forwarded_prefix: { type: boolean, description: "Take the path prefix from X-Forwarded-Prefix" }
+      responses:
+        '200':
+          description: "Settings now in effect"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicAccess' }
+        '400':
+          description: "public_url is not an absolute URL"
+  /api/admin/crypto:
+    get:
+      tags: [admin]
+      summary: "Argon2id parameters for new keys (platform_admin)"
+      responses:
+        '200':
+          description: "Parameters"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Argon2Params' }
+    put:
+      tags: [admin]
+      summary: "Change the Argon2id parameters for new keys (platform_admin)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Argon2Params' }
+      responses:
+        '200':
+          description: "Saved"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Argon2Params' }
+        '400':
+          description: "Parameters too weak"
   /api/auth/oidc/start:
     get:
       tags: [auth]
@@ -775,17 +1331,126 @@ paths:
       responses:
         '200':
           description: Saved (password redacted)
+  /api/admin/ldap/test:
+    post:
+      tags: [admin]
+      summary: "Test the LDAP connection (tenant_admin or platform_admin); without a body the stored one"
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LDAPConfig' }
+      responses:
+        '200':
+          description: "Connection works"
+        '400':
+          description: "Connection failed, or bind password missing for a changed target"
+  /api/admin/ldap/connections:
+    get:
+      tags: [admin]
+      summary: "LDAP connections of the own tenant, for platform_admin of all tenants (tenant_admin or platform_admin)"
+      responses:
+        '200':
+          description: "Connections, passwords redacted"
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/LDAPConnection' } }
+    post:
+      tags: [admin]
+      summary: "Create a connection, or replace the one with the given id (tenant_admin or platform_admin)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LDAPConnection' }
+      responses:
+        '200':
+          description: "Saved, password redacted"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LDAPConnection' }
+        '400':
+          description: "Invalid TLS settings, or bind password needed again"
+        '403':
+          description: "Connection of another tenant"
+  /api/admin/ldap/connections/{id}:
+    delete:
+      tags: [admin]
+      summary: "Remove a connection (tenant_admin or platform_admin)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "Removed"
+        '403':
+          description: "Connection of another tenant"
+        '404':
+          description: "Unknown connection"
+  /api/admin/ldap/sync:
+    post:
+      tags: [admin]
+      summary: "Disable accounts of the own tenant that are gone from the directory (tenant_admin or platform_admin)"
+      responses:
+        '200':
+          description: "`checked` and `disabled` counts"
+        '400':
+          description: "LDAP disabled or not reachable"
+  /api/admin/ldap/users:
+    get:
+      tags: [admin]
+      summary: "Search the directory (tenant_admin or platform_admin)"
+      parameters:
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: limit, schema: { type: integer, default: 50 } }
+      responses:
+        '200':
+          description: "`users` with username, dn, display_name, email, provisioned and, if there is an account, local_id and local_status"
+        '400':
+          description: "LDAP disabled or search failed"
+  /api/admin/ldap/users/import:
+    post:
+      tags: [admin]
+      summary: "Create accounts for directory users (tenant_admin or platform_admin)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usernames]
+              properties:
+                usernames: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+      responses:
+        '200':
+          description: "`created` and `skipped` counts, `failed` with username and error"
+        '400':
+          description: "No names, more than 100, or LDAP disabled"
   /api/admin/mail:
     get:
       tags: [admin]
+      summary: "Mail server (platform_admin)"
       responses:
         '200':
-          description: SMTP config redacted
+          description: "Settings, password redacted"
     put:
       tags: [admin]
+      summary: "Replace the mail server settings (platform_admin)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                host: { type: string }
+                port: { type: integer }
+                username: { type: string }
+                password: { type: string }
+                from: { type: string }
+                use_tls: { type: boolean }
       responses:
         '200':
-          description: Saved
+          description: "Saved"
   /api/admin/mail/test:
     post:
       tags: [admin]
@@ -797,6 +1462,30 @@ paths:
           description: No mail server configured, or the account has no e-mail address
         '502':
           description: "Not sent; error holds the answer of the mail server"
+  /api/admin/mail/templates:
+    get:
+      tags: [admin]
+      summary: "Texts of the invitation and the notice of a disabled account (platform_admin)"
+      responses:
+        '200':
+          description: "Texts"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailTemplates' }
+    put:
+      tags: [admin]
+      summary: "Replace these texts (platform_admin)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MailTemplates' }
+      responses:
+        '200':
+          description: "Saved"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailTemplates' }
   /api/admin/policy:
     get:
       tags: [admin]
@@ -882,6 +1571,17 @@ paths:
           description: id + token
         '400':
           description: missing/invalid scopes
+  /api/admin/api-keys/{id}/revoke:
+    post:
+      tags: [admin]
+      summary: "Revoke an API key (platform_admin)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "Revoked"
+        '404':
+          description: "Unknown key"
   /api/admin/tenants:
     get:
       tags: [admin]
@@ -939,6 +1639,64 @@ paths:
       responses:
         '200':
           description: Tenant active
+  /api/admin/tenant/settings:
+    get:
+      tags: [admin]
+      summary: "Settings of the own tenant and the policies in effect (tenant_admin or platform_admin)"
+      responses:
+        '200':
+          description: "Among others name, slug, recovery_mode, has_escrow_pubkey; totp_required and offline_key_requirement each for platform, tenant and in effect"
+    put:
+      tags: [admin]
+      summary: "Change policies of the own tenant; it can only be stricter than the platform (tenant_admin or platform_admin)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [totp_required]
+              properties:
+                totp_required: { type: boolean, description: "Omitting it means false" }
+                offline_key_requirement: { type: string, enum: [ANY, SOFTWARE, HARDWARE, COMBINED] }
+      responses:
+        '200':
+          description: "Policies in effect"
+        '400':
+          description: "Unknown offline_key_requirement"
+        '409':
+          description: "The platform requires 2FA"
+  /api/admin/tenant/recovery:
+    post:
+      tags: [admin]
+      summary: "Set how forgotten master passwords are recovered (tenant_admin or platform_admin)"
+      description: |
+        A change of the mode removes the vault keys of all users of the tenant, the escrow key and the key directory.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recovery_mode]
+              properties:
+                recovery_mode: { type: string, enum: [user_kit, admin_escrow] }
+                escrow_allowed: { type: boolean }
+                confirm: { type: string, enum: [REONBOARD], description: Required when the mode changes }
+      responses:
+        '200':
+          description: "`re_onboarded`: accounts that have to set up their vault again"
+        '400':
+          description: "Invalid mode, or confirm missing"
+        '409':
+          description: "The tenant still has secrets, the trash included"
+  /api/admin/storage:
+    get:
+      tags: [admin]
+      summary: "Storage in use (platform_admin)"
+      responses:
+        '200':
+          description: "`backend` and `dsn`"
   /api/admin/storage/migrate:
     post:
       tags: [admin]
@@ -1032,6 +1790,248 @@ paths:
           description: Restore applied and every session ended; `previous_state` names the server backup of the replaced data
         '400':
           description: confirm missing or snapshot invalid
+  /api/admin/users:
+    get:
+      tags: [admin]
+      summary: "All accounts of the own tenant (tenant_admin or platform_admin)"
+      responses:
+        '200':
+          description: "Accounts"
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/User' } }
+    post:
+      tags: [admin]
+      summary: "Create an account with the role member (tenant_admin or platform_admin)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username: { type: string }
+                display_name: { type: string }
+                email: { type: string }
+                auth_backend: { type: string, enum: [local, ldap], default: local }
+                password: { type: string, description: "Local accounts only, required there; has to be changed at the first login" }
+      responses:
+        '200':
+          description: "id"
+        '400':
+          description: "Name missing, password too weak, or not found in LDAP"
+        '409':
+          description: "The directory entry belongs to another account"
+  /api/admin/users/{id}:
+    put:
+      tags: [admin]
+      summary: "Change an account (tenant_admin or platform_admin); name and address are replaced, password and roles only if given"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name: { type: string }
+                email: { type: string }
+                password: { type: string }
+                roles: { type: array, minItems: 1, items: { type: string, enum: [member, tenant_admin, platform_admin, auditor] } }
+                reauth_code: { type: string }
+                reauth_password: { type: string }
+      responses:
+        '200':
+          description: "Saved; a new password or roles end the sessions of the user"
+        '400':
+          description: "Password too weak, not a local account, or invalid role"
+        '403':
+          description: "Only platform_admin may change or appoint one, or identity not confirmed (`code: reauth_required`)"
+        '404':
+          description: "Unknown user"
+        '409':
+          description: "Changed elsewhere meanwhile, nothing saved"
+  /api/admin/users/{id}/password:
+    post:
+      tags: [admin]
+      summary: "Set a new login password, to be changed at the next login (tenant_admin or platform_admin)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+                reauth_code: { type: string }
+                reauth_password: { type: string }
+      responses:
+        '200':
+          description: "Set; ends the sessions of the user"
+        '400':
+          description: "Password too weak, or not a local account"
+        '403':
+          description: "Target not allowed, or identity not confirmed (`code: reauth_required`)"
+        '404':
+          description: "Unknown user"
+  /api/admin/users/{id}/roles:
+    post:
+      tags: [admin]
+      summary: "Replace the roles of an account (tenant_admin or platform_admin)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roles]
+              properties:
+                roles: { type: array, minItems: 1, items: { type: string, enum: [member, tenant_admin, platform_admin, auditor] } }
+                reauth_code: { type: string }
+                reauth_password: { type: string }
+      responses:
+        '200':
+          description: "`roles`; ends the sessions of the user"
+        '400':
+          description: "Invalid role"
+        '403':
+          description: "Only platform_admin may change or appoint one, or identity not confirmed (`code: reauth_required`)"
+        '404':
+          description: "Unknown user"
+  /api/admin/users/{id}/disable:
+    post:
+      tags: [admin]
+      summary: "Disable an account and end its sessions (tenant_admin or platform_admin)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "Disabled"
+        '403':
+          description: "Target not allowed"
+        '404':
+          description: "Unknown user"
+  /api/admin/users/{id}/accessible-secrets:
+    get:
+      tags: [admin]
+      summary: "Secrets an account holds a key for, to be rotated when access ends (tenant_admin or platform_admin)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "Array of id and key_version"
+        '404':
+          description: "Unknown user"
+  /api/admin/groups:
+    get:
+      tags: [admin]
+      summary: "Groups of the own tenant with members (tenant_admin or platform_admin)"
+      responses:
+        '200':
+          description: "Groups"
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Group' } }
+    post:
+      tags: [admin]
+      summary: "Create a group (tenant_admin or platform_admin)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                description: { type: string }
+      responses:
+        '200':
+          description: "id"
+        '400':
+          description: "Name missing"
+  /api/admin/groups/{id}:
+    put:
+      tags: [admin]
+      summary: "Change name and description (tenant_admin or platform_admin)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                description: { type: string }
+      responses:
+        '200':
+          description: "Saved"
+        '400':
+          description: "Name missing"
+        '404':
+          description: "Unknown group"
+    delete:
+      tags: [admin]
+      summary: "Delete a group and withdraw access that came from it (tenant_admin or platform_admin)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "`rotate_secret_ids`: secrets that need a new key"
+  /api/admin/groups/{id}/members:
+    post:
+      tags: [admin]
+      summary: "Add a member (tenant_admin or platform_admin); access to shared secrets follows with POST /api/secrets/{id}/share-group"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id: { type: string }
+      responses:
+        '200':
+          description: "Added"
+        '400':
+          description: "Unknown user"
+        '404':
+          description: "Unknown group"
+  /api/admin/groups/{id}/members/{userId}:
+    delete:
+      tags: [admin]
+      summary: "Remove a member and withdraw access that came from the group (tenant_admin or platform_admin)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: path, name: userId, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "`rotate_secret_ids`: secrets that need a new key"
+  /api/admin/groups/{id}/members/public-keys:
+    get:
+      tags: [admin]
+      summary: "Public keys of the onboarded members (tenant_admin, platform_admin, auditor)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "Active members with a key"
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MemberKey' } }
   /api/admin/users/{id}/passkeys/reset:
     post:
       tags: [admin]
@@ -1094,6 +2094,26 @@ paths:
       responses:
         '200':
           description: credential id
+  /api/webauthn/credentials:
+    get:
+      tags: [auth]
+      summary: "Own passkeys (no API keys)"
+      responses:
+        '200':
+          description: "Array of id, name and created_at"
+  /api/webauthn/credentials/{id}:
+    delete:
+      tags: [auth]
+      summary: "Remove an own passkey (no API keys)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "Removed"
+        '404':
+          description: "Unknown passkey"
+        '409':
+          description: "Last passkey of an account that has to use one"
   /api/webauthn/login/begin:
     post:
       tags: [auth]
@@ -1122,3 +2142,11 @@ paths:
             application/yaml:
               schema:
                 type: string
+  /api/openapi.yaml:
+    get:
+      tags: [health]
+      security: []
+      summary: "This OpenAPI document, same as /openapi.yaml"
+      responses:
+        '200':
+          description: "YAML"
