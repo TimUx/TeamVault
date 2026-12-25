@@ -25,67 +25,66 @@ func TestSeedDownloadsCopiesMissing(t *testing.T) {
 	}
 }
 
-func TestSeedDownloadsKeepsDesktopMetadataPaired(t *testing.T) {
-	const name = "teamvault-desktop-windows-amd64.exe"
-	for _, tc := range []struct {
-		label, bundleVersion, targetVersion, wantVersion string
-		preserveTarget                                   bool
-	}{
-		{"custom-with-version", "bundled", "custom", "custom", true},
-		{"custom-without-version", "bundled", "", "", true},
-		{"replacement", "bundled", "custom", "bundled", false},
-		{"legacy-replacement", "", "custom", "", false},
-	} {
-		t.Run(tc.label, func(t *testing.T) {
-			bundled, target := t.TempDir(), t.TempDir()
-			write := func(dir, file, content string) {
-				t.Helper()
-				if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			write(bundled, name, "bundled")
-			write(target, name, "custom")
-			if tc.bundleVersion != "" {
-				write(bundled, name+".version", tc.bundleVersion)
-			}
-			if tc.targetVersion != "" {
-				write(target, name+".version", tc.targetVersion)
-			}
-			bundleTime := time.Now().Add(-time.Hour)
-			targetTime := bundleTime.Add(-time.Hour)
-			if tc.preserveTarget {
-				targetTime = bundleTime.Add(time.Hour)
-			}
-			for file, stamp := range map[string]time.Time{
-				filepath.Join(bundled, name): bundleTime,
-				filepath.Join(target, name):  targetTime,
-			} {
-				if err := os.Chtimes(file, stamp, stamp); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := SeedDownloads(bundled, target); err != nil {
-				t.Fatal(err)
-			}
-			content, err := os.ReadFile(filepath.Join(target, name))
-			wantContent := "bundled"
-			if tc.preserveTarget {
-				wantContent = "custom"
-			}
-			if err != nil || string(content) != wantContent {
-				t.Fatalf("binary = %q, err = %v", content, err)
-			}
-			version, err := os.ReadFile(filepath.Join(target, name+".version"))
-			if tc.wantVersion == "" {
-				if !os.IsNotExist(err) {
-					t.Fatalf("expected no sidecar, got %q, err = %v", version, err)
-				}
-			} else if err != nil || string(version) != tc.wantVersion {
-				t.Fatalf("version = %q, want %q, err = %v", version, tc.wantVersion, err)
-			}
-		})
+func TestSeedDownloadsReplacesOnUpgrade(t *testing.T) {
+	const cli, desktop = "tvcli-linux-amd64", "teamvault-desktop-windows-amd64.exe"
+	bundled, target := t.TempDir(), t.TempDir()
+	write := func(dir, name, content string, age time.Duration) {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		stamp := time.Now().Add(-age)
+		if err := os.Chtimes(p, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
 	}
+	seed := func(step string, want map[string]string) {
+		t.Helper()
+		if err := SeedDownloads(bundled, target); err != nil {
+			t.Fatal(err)
+		}
+		for name, content := range want {
+			got, err := os.ReadFile(filepath.Join(target, name))
+			if content == "" {
+				if !os.IsNotExist(err) {
+					t.Fatalf("%s: %s should be gone, got %q", step, name, got)
+				}
+			} else if err != nil || string(got) != content {
+				t.Fatalf("%s: %s = %q, want %q (%v)", step, name, got, content, err)
+			}
+		}
+	}
+
+	// Files of a version without a record, copied after the new image was built.
+	write(target, cli, "cli 1", 0)
+	write(target, desktop, "desktop 1", 0)
+	write(target, desktop+".version", "v1", 0)
+	write(bundled, cli, "cli 2", 24*time.Hour)
+	write(bundled, desktop, "desktop 2", 24*time.Hour)
+	write(bundled, desktop+".version", "v2", 24*time.Hour)
+	seed("upgrade", map[string]string{cli: "cli 2", desktop: "desktop 2", desktop + ".version": "v2"})
+
+	// An own build survives restarts, however old it is.
+	write(target, desktop, "own", 48*time.Hour)
+	write(target, desktop+".version", "own", 48*time.Hour)
+	seed("restart", map[string]string{cli: "cli 2", desktop: "own", desktop + ".version": "own"})
+
+	// The next image replaces it. Without a version file the old one must go.
+	write(bundled, desktop, "desktop 3", 24*time.Hour)
+	if err := os.Remove(filepath.Join(bundled, desktop+".version")); err != nil {
+		t.Fatal(err)
+	}
+	seed("next upgrade", map[string]string{cli: "cli 2", desktop: "desktop 3", desktop + ".version": ""})
+
+	// A deleted file comes back, a damaged record does no harm.
+	if err := os.Remove(filepath.Join(target, cli)); err != nil {
+		t.Fatal(err)
+	}
+	seed("deleted", map[string]string{cli: "cli 2"})
+	write(target, shippedRecord, "null", 0)
+	write(target, cli, "cli 1", 0)
+	seed("damaged record", map[string]string{cli: "cli 2", desktop: "desktop 3"})
 }
 
 func TestBuildManifest(t *testing.T) {

@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -75,8 +76,10 @@ func ResolveBundledDir() string {
 }
 
 // SeedDownloads copies bundled client artifacts into the runtime downloads folder
-// when the target is missing or older than the bundle (image upgrade). It also
-// removes files of retired clients, with or without a bundle.
+// when the target is missing or the bundle has changed since the last copy (image
+// upgrade). File times say nothing about that: a copy is as new as the first start
+// of the old image. An own build stays until the next upgrade. It also removes
+// files of retired clients, with or without a bundle.
 func SeedDownloads(bundledDir, targetDir string) error {
 	// Before the bundle checks: servers without a bundle serve this folder too.
 	for _, name := range retiredArtifacts {
@@ -91,58 +94,89 @@ func SeedDownloads(bundledDir, targetDir string) error {
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		return err
 	}
+	shipped := readShipped(targetDir)
+	var sums Checksums
 	for _, name := range BundledArtifactNames {
 		if strings.HasSuffix(name, ".version") {
 			continue
 		}
 		src := filepath.Join(bundledDir, filepath.FromSlash(name))
 		dst := filepath.Join(targetDir, filepath.FromSlash(name))
-		copied, err := copyIfNewer(src, dst)
+		want, err := sums.of(src)
+		if os.IsNotExist(err) {
+			continue
+		}
 		if err != nil {
 			return err
 		}
-		if copied && strings.HasPrefix(name, "teamvault-desktop-") {
-			// Metadata must follow the binary, never its own modification time.
-			if err := os.Remove(dst + ".version"); err != nil && !os.IsNotExist(err) {
+		got, err := sums.of(dst)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if got != "" && shipped[name] == want {
+			continue
+		}
+		if got != want {
+			if err := copyArtifact(src, dst, strings.HasPrefix(name, "teamvault-desktop-")); err != nil {
 				return err
 			}
-			info, err := os.Stat(src + ".version")
-			if os.IsNotExist(err) {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			if err := copyFile(src+".version", dst+".version", info.Mode().Perm()); err != nil {
-				return err
-			}
+		}
+		// Only after the copy: an interrupted one is repeated at the next start.
+		shipped[name] = want
+		if err := writeShipped(targetDir, shipped); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func copyIfNewer(src, dst string) (bool, error) {
-	si, err := os.Stat(src)
+func copyArtifact(src, dst string, withVersion bool) error {
+	info, err := os.Stat(src)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
-		return false, err
+		return err
 	}
-	if !si.Mode().IsRegular() {
-		return false, nil
+	if err := copyFile(src, dst, info.Mode().Perm()); err != nil {
+		return err
 	}
-	di, err := os.Stat(dst)
-	if err == nil && !di.ModTime().Before(si.ModTime()) {
-		return false, nil
+	if !withVersion {
+		return nil
 	}
-	if err != nil && !os.IsNotExist(err) {
-		return false, err
+	// The version file must follow the binary.
+	if err := os.Remove(dst + ".version"); err != nil && !os.IsNotExist(err) {
+		return err
 	}
-	if err := copyFile(src, dst, si.Mode().Perm()); err != nil {
-		return false, err
+	info, err = os.Stat(src + ".version")
+	if os.IsNotExist(err) {
+		return nil
 	}
-	return true, nil
+	if err != nil {
+		return err
+	}
+	return copyFile(src+".version", dst+".version", info.Mode().Perm())
+}
+
+// shippedRecord remembers which bundled files were copied last, by SHA-256.
+const shippedRecord = ".shipped.json"
+
+func readShipped(dir string) map[string]string {
+	shipped := map[string]string{}
+	raw, err := os.ReadFile(filepath.Join(dir, shippedRecord))
+	if err != nil || json.Unmarshal(raw, &shipped) != nil || shipped == nil {
+		return map[string]string{}
+	}
+	return shipped
+}
+
+func writeShipped(dir string, shipped map[string]string) error {
+	raw, err := json.Marshal(shipped)
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(dir, shippedRecord+".tmp")
+	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, shippedRecord))
 }
 
 func copyFile(src, dst string, mode os.FileMode) error {

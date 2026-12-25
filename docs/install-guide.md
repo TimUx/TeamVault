@@ -59,11 +59,13 @@ Stoppen / Logs / Update:
 
 ```bash
 cd ~/teamvault
-# Update Compose-Datei + Image: One-Liner erneut, oder:
+# Update: vorher sichern (siehe unten). Compose-Datei + Image: One-Liner erneut, oder:
 docker compose pull && docker compose up -d
 docker compose logs -f
 docker compose down
 ```
+
+**Vor jedem Update das Datenvolume sichern.** Ohne diese Sicherung gibt es keinen Weg zurück auf die alte Version: [Update und Rückweg](admin-guide.md#42-update-und-rückweg).
 
 ## One-Liner: Go (ohne Docker)
 
@@ -231,7 +233,7 @@ Für **Offline-Lesen** im Browser (verschlüsselte lokale Kopie, Löschfrist per
 | GHCR-Pull fehlgeschlagen | `docker login ghcr.io`; Package öffentlich/sichtbar? Sonst `TEAMVAULT_BUILD=1` / `docker-compose.build.yml` |
 | Go zu alt | Go 1.25+ von [go.dev/dl](https://go.dev/dl/) |
 | Setup erscheint erneut | Anderes Data-Dir oder anderes Unlock-Keyfile |
-| Altes Image | `docker compose pull && docker compose up -d`; bei fester Version zuerst `TEAMVAULT_IMAGE` in `.env` anheben |
+| Altes Image | [Daten sichern](admin-guide.md#42-update-und-rückweg), dann `docker compose pull && docker compose up -d`; bei fester Version zuerst `TEAMVAULT_IMAGE` in `.env` anheben |
 | Von anderen Rechnern nicht erreichbar | Gewollt: Port liegt auf `127.0.0.1`. Reverse Proxy mit HTTPS davorschalten oder `TEAMVAULT_PUBLISH_BIND` setzen |
 
 ## Verwandte Doku

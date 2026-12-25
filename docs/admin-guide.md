@@ -462,6 +462,8 @@ Der Container läuft ohne Root, mit schreibgeschütztem Dateisystem, ohne Capabi
 docker compose pull && docker compose up -d
 ```
 
+**Vor jedem Update sichern**, siehe [4.2](#42-update-und-rückweg).
+
 Pin auf Release (empfohlen Prod): `TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:1.6.5` in `.env`.  
 Lokaler Build nur bei Bedarf: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build` bzw. Install-Skript mit `TEAMVAULT_BUILD=1`.
 
@@ -469,7 +471,7 @@ Unlock-Key nie ins Image legen.
 
 ### 4.1 Client-Downloads (CLI & Desktop)
 
-**Docker-Image:** `tvcli` (vier Plattformen) und in Release-Images auch die Desktop-App sind unter `/opt/teamvault/bundled-downloads/` enthalten. Beim Serverstart werden fehlende oder ältere Dateien nach **`<data-dir>/downloads/`** kopiert und unter **`/downloads/`** ausgeliefert. `/downloads/SHA256SUMS` nennt die Prüfsummen der gerade ausgelieferten Dateien. Weicht eine Datei von der im Image ab, steht das beim Start im Log. Haben Sie dort keinen eigenen Build abgelegt, löschen Sie die Datei und starten den Server neu.
+**Docker-Image:** `tvcli` (vier Plattformen) und in Release-Images auch die Desktop-App sind unter `/opt/teamvault/bundled-downloads/` enthalten. Beim Serverstart kommen fehlende Dateien nach **`<data-dir>/downloads/`**, nach einem Update werden dort alle durch die des neuen Images ersetzt. Ein eigener Build an dieser Stelle übersteht Neustarts, aber kein Update: danach neu ablegen. Die Dateien werden unter **`/downloads/`** ausgeliefert. `/downloads/SHA256SUMS` nennt die Prüfsummen der gerade ausgelieferten Dateien. Weicht eine Datei von der im Image ab, steht das beim Start im Log. Haben Sie dort keinen eigenen Build abgelegt, löschen Sie die Datei und starten den Server neu.
 
 **Web-App:** Nutzer finden Downloads unter **Konto & Sicherheit → Clients**; die Hilfe unter **`/help/cli`** und **`/help/desktop`** zeigt dieselben Buttons und Installations-Einzeiler.
 
@@ -499,6 +501,50 @@ Ohne Einrichtung gibt es keinen Abgleich. Es gibt zwei Wege:
 
 Liegt eine eigene Liste vor, wird der Online-Dienst nie gefragt. Eine unsortierte Liste verwendet der Server nicht und schreibt das ins Log.
 
+### 4.2 Update und Rückweg
+
+Ein Update stellt gespeicherte Daten um, die ältere Versionen danach nicht mehr lesen. Zurück geht es deshalb **nur mit einer Sicherung des Datenvolumes von vor dem Update**. Ein Instanz-Backup reicht dafür nicht: Es enthält kein Audit-Log, und ältere Versionen können `.tvsnap` nicht lesen.
+
+Die Befehle im Installationsordner ausführen (dort liegt `docker-compose.yml`).
+
+**1. Stoppen und sichern**
+
+```bash
+docker compose stop
+(umask 077; docker compose cp teamvault:/data/. - > data-vor-update.tar)
+tar -tf data-vor-update.tar ./config/config.sealed
+```
+
+Der letzte Befehl muss `./config/config.sealed` ausgeben, sonst ist die Sicherung unbrauchbar. Sie enthält Passwort-Hashes und Sitzungen: nur für Admins lesbar ablegen, getrennt vom Unlock-Keyfile, und löschen, sobald der Rückweg nicht mehr gebraucht wird. Die bisherige Version notieren, sie steht unten auf der Anmeldeseite.
+
+**2. Aktualisieren:** Bei fester Version zuerst `TEAMVAULT_IMAGE` in `.env` anheben.
+
+```bash
+docker compose pull && docker compose up -d
+docker compose logs --tail 20
+```
+
+**3. Prüfen:** Anmelden, Vault entsperren, einen Eintrag öffnen. Danach Desktop-App und CLI auf allen Geräten aktualisieren: Clients bis v1.6.11 können neu gespeicherte Einträge nicht lesen. Die CLI verlangt danach eine neue Anmeldung.
+
+**Zurück zur alten Version:** Alles, was seit dem Update gespeichert wurde, geht dabei verloren.
+
+1. Prüfen, dass `data-vor-update.tar` vorhanden und lesbar ist (`tar -tf`, wie oben) und das Unlock-Keyfile unverändert in `secrets/` liegt.
+2. In `.env` die alte Version eintragen, zum Beispiel `TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:1.6.6`. Ohne Internet muss ihr Image noch auf dem Server liegen.
+3. Das Datenvolume löschen und aus der Sicherung füllen:
+
+   ```bash
+   docker compose down -v
+   docker compose create
+   docker compose cp - teamvault:/data < data-vor-update.tar
+   docker compose up -d
+   ```
+
+   `down -v` löscht alle Daten dieser Installation. Einfach darüberkopieren genügt nicht, weil sonst Dateien der neuen Version übrig bleiben.
+
+**Ohne Docker:** Server stoppen, das Datenverzeichnis kopieren (`cp -a data data-vor-update`), dann das neue Programm starten. Zurück: Server stoppen, das Datenverzeichnis durch die Kopie ersetzen und das alte Programm starten.
+
+Wer nur das alte Image startet, ohne die Daten zurückzuspielen, sperrt alle Konten mit 2FA aus: Die alte Version meldet „invalid totp“. Mit der neuen Version funktioniert die Anmeldung wieder.
+
 ## 5. Backup
 
 | Was | Hinweis |
@@ -526,7 +572,7 @@ Liegt eine eigene Liste vor, wird der Online-Dienst nie gefragt. Eine unsortiert
 - Ein Restore ersetzt alle Vault-Daten, aber **nicht das Audit-Log**. Er gilt ganz oder gar nicht: Bei einem Fehler bleibt der bisherige Stand erhalten.
 - Vor jedem Restore legt der Server den aktuellen Stand als weiteres Backup in denselben Ordner, auch wenn automatische Backups aus sind. Gelingt das nicht (z. B. Datenträger voll), wird nicht wiederhergestellt. So lässt sich ein falscher Restore rückgängig machen. Die Datei zählt zu den aufbewahrten Backups und wird vom nächsten Backup-Lauf mit aufgeräumt; bei Bedarf vorher herunterladen.
 - Über 64 MiB große Dateien lassen sich nicht hochladen, wohl aber direkt vom Server wiederherstellen.
-- Beim Wechsel zurück auf eine ältere TeamVault-Version erscheinen Einträge aus dem Papierkorb wieder als normale Secrets. Papierkorb vorher leeren.
+- Zurück auf eine ältere TeamVault-Version geht es nur mit einer Sicherung des Datenvolumes von vor dem Update, siehe [4.2](#42-update-und-rückweg).
 
 ### 5.2 Verlorene Instanz neu aufbauen
 
