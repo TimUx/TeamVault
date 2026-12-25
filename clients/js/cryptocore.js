@@ -79,7 +79,7 @@
     const mk = await argon2id(masterPassword, salt, params);
     const sk = nacl.secretbox.open(sealed, nonce, mk);
     mk.fill(0);
-    if (!sk) throw new Error("wrong master password");
+    if (!sk) throw new Error("Falsches Master-Passwort.");
     return sk;
   }
 

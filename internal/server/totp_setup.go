@@ -104,8 +104,17 @@ func (a *API) confirmIdentity(w http.ResponseWriter, r *http.Request, u *store.U
 			return true
 		}
 	}
-	if password != "" && authenticateUser(a, &store.Tenant{ID: u.TenantID}, u, password) {
-		return true
+	if password != "" {
+		switch a.checkPassword(u.TenantID, u, password) {
+		case "":
+			return true
+		case "ldap_down":
+			hint := " Bitte später erneut versuchen."
+			if u.TotpEnabled {
+				hint = " Bitte mit dem aktuellen 2FA-Code bestätigen."
+			}
+			return deny("Der Verzeichnisdienst (LDAP) ist nicht erreichbar, das Login-Passwort lässt sich gerade nicht prüfen." + hint)
+		}
 	}
 	a.auditAccount(r, u.TenantID, u, "account.reauth_failed", nil)
 	return deny("Code oder Login-Passwort nicht korrekt. Ein bereits benutzter Code gilt nicht noch einmal.")

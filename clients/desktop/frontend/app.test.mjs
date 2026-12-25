@@ -154,3 +154,50 @@ test("the software key is only asked for when an offline action needs it", async
   assert.equal(await context.run(false, needs("neu")), null); // cancelled
   await assert.rejects(context.run(false, async () => fail("unauthorized")), /unauthorized/);
 });
+
+function part(from, to) {
+  const a = source.indexOf(from);
+  const b = source.indexOf(to, a);
+  assert.ok(a >= 0 && b > a, `source not found: ${from}`);
+  return source.slice(a, b);
+}
+
+test("Enter presses the button of the start screens, once", async () => {
+  const els = {};
+  const $ = (id) => (els[id] ||= {
+    disabled: false, on: {},
+    addEventListener(type, fn) { this.on[type] = fn; },
+    click() { return this.on.click?.(); },
+  });
+  const ctx = { $, runs: 0, finish: null };
+  vm.createContext(ctx);
+  vm.runInContext(part("  function onSubmit(", '  $("cConnect").addEventListener("click"') +
+    '\nonSubmit("lTotpSubmit", () => { runs++; return new Promise((r) => { finish = r; }); });' +
+    '\nonSubmit("uUnlock", async () => { runs += 10; });', ctx);
+  const press = (id, more = {}) => $(id).on.keydown({ key: "Enter", preventDefault() {}, ...more });
+  press("lTotp");
+  press("lTotp"); // still running: the code must not be sent twice
+  assert.equal(ctx.runs, 1);
+  ctx.finish();
+  await new Promise((r) => setTimeout(r));
+  press("uPass", { key: "a" });
+  press("uPass", { repeat: true });
+  assert.equal(ctx.runs, 1);
+  press("uPass");
+  assert.equal(ctx.runs, 11);
+  for (const id of ["cServer", "lUser", "lPass", "lOrg", "lTenant"]) assert.ok($(id).on.keydown, id);
+});
+
+test("the expiry date is shown as in the web app", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(part("  function expiryText(", "  function hasSSHKey("), ctx);
+  const at = (value) => ctx.expiryText({ extra: [{ type: "text", value: "x" }, { type: "expiry", value }] }, new Date(2026, 11, 25, 23, 30));
+  assert.equal(at("2026-12-31"), "31.12.2026 (läuft in 6 Tagen ab)");
+  assert.equal(at("2026-12-26"), "26.12.2026 (läuft morgen ab)");
+  assert.equal(at("2026-12-25"), "25.12.2026 (läuft heute ab)");
+  assert.equal(at("2026-12-24"), "24.12.2026 (gestern abgelaufen)");
+  assert.equal(at("2026-12-20"), "20.12.2026 (seit 5 Tagen abgelaufen)");
+  assert.equal(at("2026-02-30"), "");
+  assert.equal(ctx.expiryText({}, new Date()), "");
+});

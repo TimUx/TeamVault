@@ -194,7 +194,7 @@ Sidebar **Administration → Benutzer & Gruppen → Gruppen**:
 ![Gruppen](images/admin-groups.png)
 
 - **Zwei Bereiche:** links aktive User (ziehbar), rechts Gruppen-Karten mit Drop-Zone
-- User per **Drag & Drop** in eine Gruppe ziehen; aus Gruppe zurück in den Pool ziehen = Mitgliedschaft entfernen; zwischen Gruppen ziehen = zusätzliche Mitgliedschaft
+- User per **Drag & Drop** in eine Gruppe ziehen; aus Gruppe zurück in den Pool ziehen = Mitgliedschaft entfernen; zwischen Gruppen ziehen = zusätzliche Mitgliedschaft. Ohne Maus: in der Gruppe unter **Mitglied hinzufügen** auswählen, mit **×** am Namen entfernen
 - Gruppe anlegen; **Name** und **Beschreibung** in der Karte bearbeiten (Speichern beim Verlassen des Feldes); **Löschen** mit Bestätigung. Die Mitglieder verlieren dabei den Zugriff auf Secrets, die nur über diese Gruppe geteilt sind; danach die Schlüssel dieser Secrets erneuern und die Passwörter im Zielsystem ändern
 - Rechte/Sharing bleiben über lokale Zuordnung — **keine** LDAP-Gruppen-Autorisierung
 - Secrets können an Gruppen geteilt werden (pro Mitglied eigener Envelope) — siehe User Guide
@@ -634,7 +634,8 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 | Setup erscheint erneut | Falsches Data-Dir/Volume oder anderes Unlock-Keyfile? |
 | Start schlägt fehl „permission denied“ Unlock-Key | Datei von Container-UID lesbar? `chmod 700 secrets && chmod 644 secrets/teamvault_unlock` (Image = nonroot) |
 | GHCR-Pull fehlgeschlagen | `docker login ghcr.io`; Image `ghcr.io/timux/teamvault` sichtbar? Sonst lokal bauen (`docker-compose.build.yml`) |
-| LDAP-Login fehl | Test-Bind; Filter; User lokal nicht disabled |
+| LDAP-Login fehl | Grund im Audit-Log ansehen; Test-Bind; Filter; User lokal nicht disabled |
+| Meldung „Der Verzeichnisdienst (LDAP) ist nicht erreichbar“ | Der LDAP-Server antwortet nicht oder lehnt das Bind-Konto ab. Die Ursache steht im Server-Log (`WARN: ldap …`), im Audit-Log steht „LDAP nicht erreichbar“. Lokale Konten können sich weiter anmelden; bei falschem Passwort sehen auch sie solange diese Meldung, damit niemand lokale Konten erkennen kann |
 | LDAP TLS `unknown authority` | Firmen-Root-CA unter Administration → Firmen-CA hochladen; Host = Zertifikatsname; nur notfalls „TLS-Zertifikatsfehler ignorieren“ |
 | SSO: „nicht verfügbar“ oder „fehlgeschlagen“ | Server-Log (Zeilen mit `sso:`); Issuer-URL exakt wie beim Anbieter; Redirect-URI eingetragen; Client-Secret gültig; Uhrzeit des Servers |
 | SSO: „Benutzername ist schon vergeben“ | Vorhandenes Konto im eigenen Konto-Bereich mit SSO verknüpfen |

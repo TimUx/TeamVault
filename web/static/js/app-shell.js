@@ -725,7 +725,7 @@ function appShellHTML() {
                   <div class="groups-workspace">
                     <aside class="groups-pool panel-inset">
                       <h3>Benutzer</h3>
-                      ${hintBox("Aktive Benutzer in eine Gruppe ziehen.")}
+                      ${hintBox("Benutzer in eine Gruppe ziehen oder in der Gruppe unter „Mitglied hinzufügen“ auswählen.")}
                       <div id="userPool" class="drag-pool"></div>
                     </aside>
                     <div class="groups-board">

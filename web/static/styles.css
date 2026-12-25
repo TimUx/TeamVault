@@ -1336,7 +1336,22 @@ body.admin-modal-open { overflow: hidden; }
   cursor: grab;
   user-select: none;
 }
-.drag-user.in-group { background: var(--color-input-bg); }
+.drag-user.in-group { background: var(--color-input-bg); display: inline-flex; align-items: center; gap: 0.25rem; }
+.group-member-del {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.group-member-del:hover { background: var(--color-hover); }
+.group-add { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.group-add select { flex: 1 1 11rem; min-width: 0; margin: 0; }
 .drag-user.dragging { opacity: 0.45; cursor: grabbing; }
 
 /* Secret access dual panel */

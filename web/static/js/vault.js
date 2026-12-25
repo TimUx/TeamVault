@@ -353,7 +353,7 @@ async function unlockVault(masterPassword, opts = {}) {
   const sk = opened.sk;
   const params = opened.params;
   if (!sk || !params) {
-    throw new Error("wrong master password");
+    throw new Error("Falsches Master-Passwort.");
   }
   vault.sk = sk;
   vault.params = params;
@@ -392,7 +392,7 @@ async function unlockPrivateKeyWithCandidates(secret, salt, nonce, ciphertext, c
       lastErr = e;
     }
   }
-  throw (lastErr || new Error("wrong master password"));
+  throw (lastErr || new Error("Falsches Master-Passwort."));
 }
 
 async function recoverVaultWithKit(recoveryKitB64, newMasterPassword) {
@@ -405,7 +405,13 @@ async function recoverVaultWithKit(recoveryKitB64, newMasterPassword) {
   if (!keys.encrypted_private_key_recovery_b64 || !keys.recovery_nonce_b64 || !keys.recovery_salt_b64) {
     throw new Error("Kein Recovery-Kit-Material vorhanden");
   }
-  const kit = TVCrypto.b64dec((recoveryKitB64 || "").trim());
+  const wrongKit = "Das Recovery-Kit ist falsch oder unvollständig. Bitte den ganzen Text genau so eingeben, wie er gespeichert wurde.";
+  let kit;
+  try {
+    kit = TVCrypto.b64dec((recoveryKitB64 || "").replace(/\s+/g, ""));
+  } catch (_) {
+    throw new Error(wrongKit); // not even base64
+  }
   let sk = null;
   let params = null;
   let keepRecoveredUnlocked = false;
@@ -416,7 +422,9 @@ async function recoverVaultWithKit(recoveryKitB64, newMasterPassword) {
       TVCrypto.b64dec(keys.recovery_nonce_b64),
       TVCrypto.b64dec(keys.encrypted_private_key_recovery_b64),
       paramsCandidates
-    );
+    ).catch((e) => {
+      throw e.message === "Falsches Master-Passwort." ? new Error(wrongKit) : e;
+    });
     sk = opened.sk;
     params = await api("/api/vault/crypto-params"); // the new seal does not keep weaker old values
     const sealed = await TVCrypto.sealPrivateKey(sk, newMasterPassword, params);
