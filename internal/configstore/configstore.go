@@ -152,7 +152,7 @@ func (s *Store) Load() (*Data, error) {
 	nonce, ct := raw[:nonceSize], raw[nonceSize:]
 	pt, err := s.aead.Open(nil, nonce, ct, nil)
 	if err != nil {
-		return nil, fmt.Errorf("config decrypt failed (wrong unlock key or corrupt file): %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrDecrypt, err)
 	}
 	var d Data
 	if err := json.Unmarshal(pt, &d); err != nil {
@@ -229,6 +229,9 @@ func (s *Store) recoverTmp() error {
 }
 
 var ErrNotExist = errors.New("config store does not exist")
+
+// ErrDecrypt is returned by Load if the config does not belong to the unlock key.
+var ErrDecrypt = errors.New("config decrypt failed (wrong unlock key or corrupt file)")
 
 const (
 	blobAAD   = "teamvault-blob-v1"
