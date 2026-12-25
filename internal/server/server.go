@@ -39,6 +39,7 @@ type API struct {
 	loginRL        *rateLimiter
 	pendingLogins  *pendingLoginStore
 	configMu       sync.RWMutex
+	vaultGate      sync.RWMutex // held for reading while App.Vault is in use, see lockVault
 	escrowReplace  map[store.TenantID]escrowReplacePending
 	totpMu         sync.Mutex
 	totpCounters   map[store.UserID]int64
@@ -141,53 +142,59 @@ func (a *API) ldapSyncLoop() {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for range ticker.C {
-		b := a.bundle()
-		if b.Policy.LDAPSyncHours <= 0 {
+		a.ldapSyncDue()
+	}
+}
+
+func (a *API) ldapSyncDue() {
+	a.vaultGate.RLock()
+	defer a.vaultGate.RUnlock()
+	b := a.bundle()
+	if b.Policy.LDAPSyncHours <= 0 {
+		return
+	}
+	if b.LastLDAPSyncAt != nil && time.Since(*b.LastLDAPSyncAt) < time.Duration(b.Policy.LDAPSyncHours)*time.Hour {
+		return
+	}
+	tenants, err := a.App.Vault.ListTenants(context.Background())
+	if err != nil {
+		return
+	}
+	for _, t := range tenants {
+		cfg := a.ldapConfigFor(t.ID)
+		if !cfg.Enabled {
 			continue
 		}
-		if b.LastLDAPSyncAt != nil && time.Since(*b.LastLDAPSyncAt) < time.Duration(b.Policy.LDAPSyncHours)*time.Hour {
-			continue
-		}
-		tenants, err := a.App.Vault.ListTenants(context.Background())
+		users, err := a.App.Vault.ListUsers(context.Background(), t.ID, store.UserQuery{Limit: 5000})
 		if err != nil {
 			continue
 		}
-		for _, t := range tenants {
-			cfg := a.ldapConfigFor(t.ID)
-			if !cfg.Enabled {
+		for _, u := range users {
+			if u.AuthBackend != "ldap" || u.Status == "disabled" {
 				continue
 			}
-			users, err := a.App.Vault.ListUsers(context.Background(), t.ID, store.UserQuery{Limit: 5000})
+			ok, err := ldapauth.UserExists(cfg, u.Username)
+			if err != nil || ok {
+				continue
+			}
+			gone, err := a.disableLDAPUser(context.Background(), t.ID, u.ID)
 			if err != nil {
+				if !errors.Is(err, errNothingToDo) {
+					log.Printf("ldap sync: disable user %s: %v", u.ID, err)
+				}
 				continue
 			}
-			for _, u := range users {
-				if u.AuthBackend != "ldap" || u.Status == "disabled" {
-					continue
-				}
-				ok, err := ldapauth.UserExists(cfg, u.Username)
-				if err != nil || ok {
-					continue
-				}
-				gone, err := a.disableLDAPUser(context.Background(), t.ID, u.ID)
-				if err != nil {
-					if !errors.Is(err, errNothingToDo) {
-						log.Printf("ldap sync: disable user %s: %v", u.ID, err)
-					}
-					continue
-				}
-				meta, _ := json.Marshal(map[string]string{"actor_username": "LDAP-Sync", "target_username": u.Username})
-				_ = a.App.Vault.AppendAudit(context.Background(), store.AuditEvent{
-					ID: newID("aud"), TenantID: t.ID, ActorID: "system", Action: "admin.ldap.sync_disable",
-					ResourceType: "user", ResourceID: string(u.ID), Metadata: meta, CreatedAt: time.Now().UTC(),
-				})
-				a.maybeMailDisabled(*gone, t.ID)
-			}
+			meta, _ := json.Marshal(map[string]string{"actor_username": "LDAP-Sync", "target_username": u.Username})
+			_ = a.App.Vault.AppendAudit(context.Background(), store.AuditEvent{
+				ID: newID("aud"), TenantID: t.ID, ActorID: "system", Action: "admin.ldap.sync_disable",
+				ResourceType: "user", ResourceID: string(u.ID), Metadata: meta, CreatedAt: time.Now().UTC(),
+			})
+			a.maybeMailDisabled(*gone, t.ID)
 		}
-		now := time.Now().UTC()
-		if _, err := a.changeBundle(func(b *instcfg.Bundle) bool { b.LastLDAPSyncAt = &now; return true }); err != nil {
-			log.Printf("ldap sync: save time: %v", err)
-		}
+	}
+	now := time.Now().UTC()
+	if _, err := a.changeBundle(func(b *instcfg.Bundle) bool { b.LastLDAPSyncAt = &now; return true }); err != nil {
+		log.Printf("ldap sync: save time: %v", err)
 	}
 }
 

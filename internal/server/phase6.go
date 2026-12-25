@@ -927,6 +927,7 @@ func (a *API) handleMigrateStorage(w http.ResponseWriter, r *http.Request) {
 			body.DSN = filepath.Join(a.App.DataDir, "vault-migrated.json")
 		}
 	}
+	defer a.lockVault()()
 	// Export all ciphertext + metadata (never plaintext vault secrets).
 	snap, err := a.App.Vault.ExportSnapshot(r.Context(), nil)
 	if err != nil {
@@ -951,8 +952,11 @@ func (a *API) handleMigrateStorage(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = dst.Close()
 	a.configMu.Lock()
+	previous := a.App.Config.Storage
 	a.App.Config.Storage = target
-	err = a.App.ConfigStore.Save(a.App.Config)
+	if err = a.App.ConfigStore.Save(a.App.Config); err != nil {
+		a.App.Config.Storage = previous
+	}
 	a.configMu.Unlock()
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "save config: "+err.Error())

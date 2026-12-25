@@ -63,7 +63,7 @@ func scanAudit(rows *sql.Rows) (e store.AuditEvent, err error) {
 
 // StartAuditChain links all later entries. The entries of a log without a chain
 // are linked now, in their order.
-func (s *Store) StartAuditChain(ctx context.Context, c *store.AuditChain) error {
+func (s *Store) StartAuditChain(ctx context.Context, c *store.AuditChain, started bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -78,6 +78,7 @@ func (s *Store) StartAuditChain(ctx context.Context, c *store.AuditChain) error 
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM audit_events WHERE seq IS NOT NULL)`).Scan(&sealed); err != nil {
 			return err
 		}
+		sealed = sealed || started
 		head = c.Start(sealed)
 		if !sealed {
 			ids, err := queryIDs[string](ctx, tx, `SELECT id FROM audit_events ORDER BY created_at, rowid`)

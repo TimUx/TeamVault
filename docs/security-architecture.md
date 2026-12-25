@@ -717,7 +717,7 @@ Insbesondere:
 
 - Offline-Lesezugriffe werden nicht nachträglich vollständig als Server-Auditereignisse erfasst.
 - Das Ausliefern eines Secrets wird als `secret.read` erfasst, je Benutzer und Secret einmal am Tag. Anzeigen und Kopieren im Client erfährt der Server nicht. Lässt sich das Ereignis nicht schreiben, wird trotzdem ausgeliefert.
-- Die Einträge sind über HMAC-SHA256 verkettet (Schlüssel per HKDF aus dem Unlock-Key), eine ebenso geschützte Angabe zum letzten Eintrag deckt fehlende Einträge am Ende auf. Nicht erkennbar sind der Austausch der ganzen Datenbank gegen eine ältere Kopie und das vollständige Löschen; dafür gibt es die Ausgabe an ein externes Log (`TEAMVAULT_AUDIT_STDOUT`). Eine WORM-Garantie besteht nicht.
+- Die Einträge sind über HMAC-SHA256 verkettet (Schlüssel per HKDF aus dem Unlock-Key), eine ebenso geschützte Angabe zum letzten Eintrag deckt fehlende Einträge am Ende auf. Dass die Kette begonnen hat, steht in der versiegelten Konfiguration; ein gelöschtes Protokoll oder entfernte Prüfsummen fallen deshalb auf. Nicht erkennbar ist der Austausch der ganzen Datenbank gegen eine ältere Kopie; dafür gibt es die Ausgabe an ein externes Log (`TEAMVAULT_AUDIT_STDOUT`). Eine WORM-Garantie besteht nicht.
 - Ein privilegierter Betreiber mit Zugriff auf Store/Backups liegt außerhalb einer unveränderlichen Audit-Vertrauensgrenze.
 
 **Betriebsanforderung:** Logs/Audit getrennt schützen, externe Sammlung und Aufbewahrung nach Bedarf ergänzen. Reverse-Proxy-/APM-Logging darf keine Request-Bodies, Authorization-Header, Cookies, Passwörter, Kit-Inhalte oder entschlüsselten Secret-Felder aufzeichnen. Das bei Ersteinrichtung ausgegebene Setup-Token ist eine ausdrücklich zu berücksichtigende Ausnahme sensibler Startlogs.

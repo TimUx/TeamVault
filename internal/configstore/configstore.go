@@ -38,6 +38,10 @@ type Data struct {
 	Initialized bool          `json:"initialized"`
 	UpdatedAt   time.Time     `json:"updated_at"`
 	Storage     StorageConfig `json:"storage"`
+	// AuditChained tells that the audit log is linked. Kept here, out of reach of
+	// whoever can only write to the database: a log without its head is then no
+	// longer mistaken for one from before the chain.
+	AuditChained bool `json:"audit_chained,omitempty"`
 	// Extra holds future wizard fields (LDAP, mail, …) without schema churn.
 	Extra json.RawMessage `json:"extra,omitempty"`
 }

@@ -55,7 +55,10 @@ func TestAuditChainSQLite(t *testing.T) {
 		"head removed":   {[]string{`DELETE FROM audit_chain`}, store.AuditHeadMissing},
 		"cut and rewound": {[]string{`DELETE FROM audit_events WHERE id = 'new2'`,
 			`UPDATE audit_chain SET head = json_set(head, '$.seq', 5)`}, store.AuditHeadChanged},
-		"head unreadable": {[]string{`UPDATE audit_chain SET head = 'x'`}, store.AuditHeadChanged},
+		"chain stripped": {[]string{`UPDATE audit_events SET seq = NULL, mac = NULL, actor_id = 'x'`,
+			`DELETE FROM audit_chain`}, store.AuditHeadMissing},
+		"everything removed": {[]string{`DELETE FROM audit_events`, `DELETE FROM audit_chain`}, store.AuditHeadMissing},
+		"head unreadable":    {[]string{`UPDATE audit_chain SET head = 'x'`}, store.AuditHeadChanged},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -65,7 +68,7 @@ func TestAuditChainSQLite(t *testing.T) {
 			must(t, err)
 			defer func() { _ = s.Close() }()
 			appendN(t, s, "old", 3)
-			must(t, s.StartAuditChain(ctx, chain))
+			must(t, s.StartAuditChain(ctx, chain, false))
 			appendN(t, s, "new", 3)
 			db, err := sql.Open("sqlite", path)
 			must(t, err)
@@ -82,7 +85,7 @@ func TestAuditChainSQLite(t *testing.T) {
 			must(t, s.Close())
 			s, err = sqlite.Open(path)
 			must(t, err)
-			must(t, s.StartAuditChain(ctx, chain))
+			must(t, s.StartAuditChain(ctx, chain, true))
 			appendN(t, s, "restarted", 1)
 			if got := problem(t, s); (got == "") != (c.want == "") {
 				t.Fatalf("after restart: %q", got)
@@ -110,6 +113,13 @@ func TestAuditChainJSON(t *testing.T) {
 		"newest removed": {func(f file) { f["audit"] = f["audit"].([]any)[:5] }, store.AuditTruncated},
 		"swapped":        {func(f file) { a := f["audit"].([]any); a[1], a[2] = a[2], a[1] }, store.AuditEntry},
 		"head removed":   {func(f file) { delete(f, "audit_head") }, store.AuditHeadMissing},
+		"chain stripped": {func(f file) {
+			delete(f, "audit_head")
+			for i := range f["audit"].([]any) {
+				delete(entry(f, i), "Seq")
+				delete(entry(f, i), "MAC")
+			}
+		}, store.AuditHeadMissing},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -118,7 +128,7 @@ func TestAuditChainJSON(t *testing.T) {
 			s, err := jsonfile.Open(path)
 			must(t, err)
 			appendN(t, s, "old", 3)
-			must(t, s.StartAuditChain(ctx, chain))
+			must(t, s.StartAuditChain(ctx, chain, false))
 			appendN(t, s, "new", 3)
 			raw, err := os.ReadFile(path)
 			must(t, err)
@@ -129,7 +139,7 @@ func TestAuditChainJSON(t *testing.T) {
 			must(t, os.WriteFile(path, raw, 0o600))
 			s, err = jsonfile.Open(path)
 			must(t, err)
-			must(t, s.StartAuditChain(ctx, chain))
+			must(t, s.StartAuditChain(ctx, chain, true))
 			appendN(t, s, "later", 1)
 			got := problem(t, s)
 			if c.want == store.AuditTruncated {

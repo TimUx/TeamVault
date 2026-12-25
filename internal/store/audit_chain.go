@@ -55,8 +55,8 @@ func (c *AuditChain) headSig(h AuditHead) []byte {
 	return c.mac("head", []any{h.Seq, h.MAC, h.Since.UTC().Format(time.RFC3339Nano), h.Broken})
 }
 
-// Start returns the head for a log that has none yet. sealed tells that chained
-// entries exist, so the head must have been removed.
+// Start returns the head for a log that has none yet. sealed tells that the
+// chain was started before, so the head must have been removed.
 func (c *AuditChain) Start(sealed bool) *AuditHead {
 	h := &AuditHead{Since: time.Now().UTC()}
 	if sealed {

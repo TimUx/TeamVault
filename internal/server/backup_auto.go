@@ -166,7 +166,9 @@ func writeFileSynced(path string, write func(*os.File) error) error {
 func (a *API) maintenanceLoop() {
 	time.Sleep(time.Minute)
 	for {
+		a.vaultGate.RLock()
 		a.runMaintenance(context.Background(), time.Now())
+		a.vaultGate.RUnlock()
 		time.Sleep(maintenancePeriod)
 	}
 }

@@ -66,3 +66,64 @@ func TestAuditLogIsCompleteAndSearchable(t *testing.T) {
 func getTenant(e *policyEnv) string {
 	return getJSONCookie(e.t, e.url+"/api/me", e.admin)["tenant_id"].(string)
 }
+
+// Nothing that was confirmed during a change of the backend may be lost.
+func TestMigrationKeepsConcurrentWrites(t *testing.T) {
+	e, _ := newPolicyEnv(t, "sqlite")
+	ctx := context.Background()
+	tenant := store.TenantID(getTenant(e))
+	for i := range 300 { // makes the copying take a while
+		if err := e.app.Vault.AppendAudit(ctx, store.AuditEvent{ID: fmt.Sprint("x", i), TenantID: tenant, Action: "filler"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop, done := make(chan struct{}), make(chan int)
+	for range 4 {
+		go func() {
+			n := 0
+			for {
+				select {
+				case <-stop:
+					done <- n
+					return
+				default:
+				}
+				req, _ := http.NewRequest(http.MethodPut, e.url+"/api/admin/mail/templates", strings.NewReader(`{"invite_subject":"x"}`))
+				req.AddCookie(&http.Cookie{Name: "tv_session", Value: e.admin.m["tv_session"]})
+				req.Header.Set("Origin", e.url)
+				res, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Error(err)
+					continue
+				}
+				_ = res.Body.Close()
+				if res.StatusCode == http.StatusOK {
+					n++
+				} else {
+					t.Errorf("status %d", res.StatusCode)
+				}
+			}
+		}()
+	}
+	for _, backend := range []string{"json", "sqlite"} {
+		if code, raw := e.send(http.MethodPost, "/api/admin/storage/migrate", []byte(`{"backend":"`+backend+`","confirm":"MIGRATE"}`)); code != http.StatusOK {
+			t.Errorf("migrate: %d %s", code, raw)
+		}
+	}
+	close(stop)
+	want, got := 0, 0
+	for range 4 {
+		want += <-done
+	}
+	if _, err := e.app.Vault.EachAudit(ctx, 0, func(ev store.AuditEvent) error {
+		if ev.Action == "admin.mail.templates" {
+			got++
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want == 0 || got != want {
+		t.Fatalf("%d events confirmed, %d in the log", want, got)
+	}
+}

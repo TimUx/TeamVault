@@ -11,14 +11,14 @@ import (
 
 // StartAuditChain links all later entries. The entries of a log without a chain
 // are linked now, in their order.
-func (s *Store) StartAuditChain(_ context.Context, c *store.AuditChain) error {
+func (s *Store) StartAuditChain(_ context.Context, c *store.AuditChain, started bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.chain = c
 	if s.data.AuditHead != nil {
 		return nil
 	}
-	sealed := slices.ContainsFunc(s.data.Audit, func(e store.AuditEvent) bool { return e.Seq != 0 })
+	sealed := started || slices.ContainsFunc(s.data.Audit, func(e store.AuditEvent) bool { return e.Seq != 0 })
 	head := c.Start(sealed)
 	if !sealed {
 		for i := range s.data.Audit {

@@ -56,12 +56,16 @@ func Restore(opts Options, file string) (exportedAt time.Time, err error) {
 		name = "vault.json"
 	}
 	cfg.Storage.DSN = filepath.Join(opts.DataDir, name)
-	vault, err := openChained(cs, cfg.Storage)
+	vault, err := openVault(cfg.Storage)
 	if err != nil {
 		return exportedAt, err
 	}
 	defer func() { err = errors.Join(err, vault.Close()) }()
 	ctx := context.Background()
+	if err := vault.StartAuditChain(ctx, store.NewAuditChain(cs.AuditKey()), false); err != nil {
+		return exportedAt, fmt.Errorf("audit log: %w", err)
+	}
+	cfg.AuditChained = true
 	if err := vault.ImportSnapshot(ctx, c.Snapshot, store.ImportReplace); err != nil {
 		return exportedAt, err
 	}

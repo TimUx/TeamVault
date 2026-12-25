@@ -98,8 +98,25 @@ func (a *API) withSecurity(next http.Handler) http.Handler {
 				return
 			}
 		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			a.vaultGate.RLock()
+			defer a.vaultGate.RUnlock()
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// lockVault waits until no other request uses the vault and holds up new ones, so
+// that nothing is written to a store that is about to be replaced. The timeouts of
+// the HTTP server limit how long a slow request can delay it. Only for API handlers,
+// which hold the gate for reading; they must call unlock before returning.
+func (a *API) lockVault() (unlock func()) {
+	a.vaultGate.RUnlock()
+	a.vaultGate.Lock()
+	return func() {
+		a.vaultGate.Unlock()
+		a.vaultGate.RLock()
+	}
 }
 
 func isMutating(method string) bool {

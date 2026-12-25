@@ -109,10 +109,8 @@ func (a *API) auditStreamLoop(w io.Writer) {
 	ctx := context.Background()
 	after := int64(-1)
 	for failed := false; ; time.Sleep(auditStreamPeriod) {
-		if a.App == nil || a.App.Vault == nil {
-			continue
-		}
 		var err error
+		a.vaultGate.RLock()
 		if after < 0 { // start with what happens from now on
 			var head *store.AuditHead
 			if head, err = a.App.Vault.EachAudit(ctx, 1<<62, func(store.AuditEvent) error { return nil }); err == nil && head != nil {
@@ -121,6 +119,7 @@ func (a *API) auditStreamLoop(w io.Writer) {
 		} else {
 			after, err = a.streamAudit(ctx, w, after)
 		}
+		a.vaultGate.RUnlock()
 		if err != nil && !failed {
 			log.Printf("WARN: audit log could not be streamed: %v", err)
 		}

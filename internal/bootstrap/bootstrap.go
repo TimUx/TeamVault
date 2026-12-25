@@ -79,7 +79,7 @@ func Run(opts Options) (*Result, error) {
 		}
 	}
 
-	vault, err := openChained(cs, cfg.Storage)
+	vault, err := openChained(cs, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -114,15 +114,25 @@ func noVaultFiles(dataDir string) error {
 	return nil
 }
 
-// openChained opens the vault with a linked audit log.
-func openChained(cs *configstore.Store, sc configstore.StorageConfig) (store.VaultStore, error) {
-	vault, err := openVault(sc)
+// openChained opens the vault with a linked audit log and notes in the sealed
+// configuration that the chain exists.
+func openChained(cs *configstore.Store, cfg *configstore.Data) (store.VaultStore, error) {
+	vault, err := openVault(cfg.Storage)
 	if err != nil {
 		return nil, err
 	}
-	if err := vault.StartAuditChain(context.Background(), store.NewAuditChain(cs.AuditKey())); err != nil {
+	// The setup may still switch to another, empty vault.
+	started := cfg.Initialized && cfg.AuditChained
+	if err := vault.StartAuditChain(context.Background(), store.NewAuditChain(cs.AuditKey()), started); err != nil {
 		_ = vault.Close()
 		return nil, fmt.Errorf("audit log: %w", err)
+	}
+	if !cfg.AuditChained {
+		cfg.AuditChained = true
+		if err := cs.Save(cfg); err != nil {
+			_ = vault.Close()
+			return nil, err
+		}
 	}
 	return vault, nil
 }
@@ -132,7 +142,7 @@ func (r *Result) ReopenVault() error {
 	if r.Vault != nil {
 		_ = r.Vault.Close()
 	}
-	v, err := openChained(r.ConfigStore, r.Config.Storage)
+	v, err := openChained(r.ConfigStore, r.Config)
 	if err != nil {
 		return err
 	}
