@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image/png"
 	"io"
 	"log"
@@ -620,19 +621,20 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ldapCfg := a.ldapConfigFor(tenant.ID)
 	if err != nil {
 		// JIT LDAP provision on first successful bind
-		if !ldapCfg.Enabled {
-			password.Burn(req.Password)
-			a.loginGuard.failed(key, ip, nil)
-			a.auditLoginFailed(r, tenant.ID, nil, "unknown_user")
-			writeErr(w, http.StatusUnauthorized, "invalid credentials")
-			return
+		reason, dn := "unknown_user", ""
+		if ldapCfg.Enabled {
+			var lerr error
+			if dn, lerr = ldapauth.Authenticate(ldapCfg, req.Username, req.Password); lerr != nil {
+				if why := a.ldapFailure(ldapCfg, lerr); why != "password" {
+					reason = why
+				}
+			}
 		}
-		dn, lerr := ldapauth.Authenticate(ldapCfg, req.Username, req.Password)
-		if lerr != nil {
+		if dn == "" {
 			password.Burn(req.Password)
 			a.loginGuard.failed(key, ip, nil)
-			a.auditLoginFailed(r, tenant.ID, nil, "unknown_user")
-			writeErr(w, http.StatusUnauthorized, "invalid credentials")
+			a.auditLoginFailed(r, tenant.ID, nil, reason)
+			a.writeLoginFailed(w, ldapCfg, reason == "ldap_down")
 			return
 		}
 		u, created, perr := a.ldapFirstLogin(r.Context(), tenant.ID, ldapCfg, req.Username, dn)
@@ -644,40 +646,11 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 		if created {
 			a.auditAccount(r, tenant.ID, u, "auth.ldap_provision", nil)
 		}
-	} else {
-		switch user.AuthBackend {
-		case "local":
-			ok, verr := password.Verify(req.Password, user.LocalPasswordHash)
-			if verr != nil || !ok {
-				a.loginGuard.failed(key, ip, user)
-				a.auditLoginFailed(r, tenant.ID, user, "password")
-				writeErr(w, http.StatusUnauthorized, "invalid credentials")
-				return
-			}
-		case "ldap":
-			if !ldapCfg.Enabled {
-				password.Burn(req.Password)
-				a.loginGuard.failed(key, ip, user)
-				a.auditLoginFailed(r, tenant.ID, user, "ldap_off")
-				writeErr(w, http.StatusUnauthorized, "invalid credentials")
-				return
-			}
-			// Bind with the stored name: the account was found ignoring case, but a
-			// DN typed in another case may belong to somebody else.
-			if _, lerr := ldapauth.Authenticate(ldapCfg, user.Username, req.Password); lerr != nil {
-				password.Burn(req.Password)
-				a.loginGuard.failed(key, ip, user)
-				a.auditLoginFailed(r, tenant.ID, user, "password")
-				writeErr(w, http.StatusUnauthorized, "invalid credentials")
-				return
-			}
-		default:
-			password.Burn(req.Password)
-			a.loginGuard.failed(key, ip, user)
-			a.auditLoginFailed(r, tenant.ID, user, "no_password")
-			writeErr(w, http.StatusUnauthorized, "invalid credentials")
-			return
-		}
+	} else if reason := a.checkPassword(tenant.ID, user, req.Password); reason != "" {
+		a.loginGuard.failed(key, ip, user)
+		a.auditLoginFailed(r, tenant.ID, user, reason)
+		a.writeLoginFailed(w, ldapCfg, reason == "ldap_down")
+		return
 	}
 	if user.Status == "disabled" {
 		a.auditLoginFailed(r, tenant.ID, user, "disabled")
@@ -717,12 +690,17 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 	var wait time.Duration
 	var unknown []string
 	checked := false
+	var central ldapauth.Config // enabled if a tenant uses the instance-wide directory
+	down := false
 	check := func(x account) {
 		checked = true
-		if !authenticateUser(a, &x.tenant, x.user, req.Password) {
+		if reason := a.checkPassword(x.tenant.ID, x.user, req.Password); reason != "" {
 			a.loginGuard.failed(x.key, ip, x.user)
 			failed = append(failed, x.user)
-			reasons = append(reasons, "password")
+			reasons = append(reasons, reason)
+			// Only the instance-wide directory may show in the answer: a tenant's
+			// own one would tell that the name has an account there.
+			down = down || reason == "ldap_down" && !b.HasOwnLDAP(string(x.tenant.ID))
 			return
 		}
 		if x.user.Status == "disabled" {
@@ -739,6 +717,9 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 		user, uerr := a.App.Vault.GetUserByUsername(r.Context(), tenant.ID, req.Username)
 		x := account{tenant, user, guardKey(tenant.ID, req.Username)}
 		ownLDAP := b.HasOwnLDAP(string(tenant.ID))
+		if !ownLDAP && b.LDAPShared(string(tenant.ID)) {
+			central = b.WithTrust(b.LDAP)
+		}
 		if left := a.loginGuard.wait(x.key, ip); left > 0 {
 			wait = max(wait, left)
 			continue
@@ -759,7 +740,9 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 	if !checked && wait == 0 {
 		// First login of somebody from the instance-wide directory.
 		if len(fresh) > 0 && b.LDAP.Enabled {
-			if dn, err := ldapauth.Authenticate(b.WithTrust(b.LDAP), req.Username, req.Password); err == nil {
+			if dn, err := ldapauth.Authenticate(central, req.Username, req.Password); err != nil {
+				down = a.ldapFailure(central, err) == "ldap_down"
+			} else {
 				for _, t := range fresh {
 					matches = append(matches, pendingCandidate{LDAPName: req.Username, LDAPDN: dn, TenantID: t.ID, Slug: t.Slug, Name: t.Name})
 				}
@@ -787,7 +770,7 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 			writeLoginWait(w, wait)
 			return
 		}
-		writeErr(w, http.StatusUnauthorized, "invalid credentials")
+		a.writeLoginFailed(w, central, down)
 		return
 	}
 	if len(matches) > 1 {
@@ -816,26 +799,69 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 	a.writeLoginSuccess(w, r, user, tenant, req.RememberLogin, "")
 }
 
-func authenticateUser(a *API, tenant *store.Tenant, user *store.UserRecord, pass string) bool {
+// checkPassword returns "" for the right password, otherwise the reason for the
+// audit log.
+func (a *API) checkPassword(tenant store.TenantID, user *store.UserRecord, pass string) string {
 	switch user.AuthBackend {
 	case "local":
-		ok, err := password.Verify(pass, user.LocalPasswordHash)
-		return err == nil && ok
+		if ok, err := password.Verify(pass, user.LocalPasswordHash); err != nil || !ok {
+			return "password"
+		}
+		return ""
 	case "ldap":
-		cfg := a.ldapConfigFor(tenant.ID)
+		cfg := a.ldapConfigFor(tenant)
 		if !cfg.Enabled {
 			password.Burn(pass)
-			return false
+			return "ldap_off"
 		}
+		// Bind with the stored name: the account was found ignoring case, but a
+		// DN typed in another case may belong to somebody else.
 		if _, err := ldapauth.Authenticate(cfg, user.Username, pass); err != nil {
 			password.Burn(pass)
-			return false
+			return a.ldapFailure(cfg, err)
 		}
-		return true
+		return ""
 	default:
 		password.Burn(pass)
-		return false
+		return "no_password"
 	}
+}
+
+// ldapFailure names the reason for the audit log. Problems of the directory
+// itself also go to the server log, at most once a minute.
+func (a *API) ldapFailure(cfg ldapauth.Config, err error) string {
+	reason := "password"
+	switch {
+	case errors.Is(err, ldapauth.ErrUnavailable):
+		reason = "ldap_down"
+	case errors.Is(err, ldapauth.ErrMisconfigured):
+		reason = "ldap_error"
+	default:
+		return reason
+	}
+	if a.loginRL.allow("ldaplog:"+reason+":"+cfg.Host, 1, time.Minute) {
+		log.Printf("WARN: ldap %s: %v", cfg.Host, err)
+	}
+	return reason
+}
+
+const ldapDownText = "Der Verzeichnisdienst (LDAP) ist nicht erreichbar. Anmeldungen darüber sind gerade nicht möglich. Bitte später erneut versuchen oder die IT informieren."
+
+// writeLoginFailed answers every failed login alike. While the directory is
+// down, wrong passwords of local accounts get the same answer as everybody
+// else: it would otherwise show which names are local accounts.
+func (a *API) writeLoginFailed(w http.ResponseWriter, cfg ldapauth.Config, down bool) {
+	if !down && cfg.Enabled {
+		if err := ldapauth.TestServiceBind(cfg); err != nil {
+			a.ldapFailure(cfg, fmt.Errorf("%w: %w", ldapauth.ErrUnavailable, err))
+			down = true
+		}
+	}
+	if down {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": ldapDownText, "code": "ldap_down"})
+		return
+	}
+	writeErr(w, http.StatusUnauthorized, "invalid credentials")
 }
 
 func normalizeTOTPCode(s string) string {

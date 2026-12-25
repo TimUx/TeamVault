@@ -309,6 +309,8 @@ paths:
           description: "Password login not allowed for this account (`code: passkey_required`)"
         '429':
           description: "Too many attempts; after repeated failures `code: login_wait` with retry_after in seconds"
+        '503':
+          description: "Directory (LDAP) unreachable, `code: ldap_down`. While it is down every failed login gets this answer, wrong passwords of local accounts included"
   /api/auth/options:
     get:
       tags: [auth]

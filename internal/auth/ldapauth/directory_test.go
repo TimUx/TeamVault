@@ -1,6 +1,7 @@
 package ldapauth_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/teamvault/teamvault/internal/auth/ldapauth"
@@ -105,5 +106,40 @@ func TestServiceBind(t *testing.T) {
 	cfg.BindPassword = "falsch"
 	if err := ldapauth.TestServiceBind(cfg); err == nil {
 		t.Fatal("wrong service password accepted")
+	}
+}
+
+func TestAuthenticateTellsOutageFromWrongPassword(t *testing.T) {
+	s, cfg := directory(t)
+	kind := func(cfg ldapauth.Config, name, pw string) string {
+		_, err := ldapauth.Authenticate(cfg, name, pw)
+		switch {
+		case err == nil:
+			return "ok"
+		case errors.Is(err, ldapauth.ErrUnavailable):
+			return "unavailable"
+		case errors.Is(err, ldapauth.ErrMisconfigured):
+			return "misconfigured"
+		}
+		return "refused"
+	}
+	if got := kind(cfg, "anna", "falsch"); got != "refused" {
+		t.Error("wrong password:", got)
+	}
+	if got := kind(cfg, "berta", "geheim"); got != "refused" {
+		t.Error("unknown user:", got)
+	}
+	bad := cfg
+	bad.BindPassword = "falsch"
+	if got := kind(bad, "anna", "geheim"); got != "unavailable" {
+		t.Error("service account refused:", got)
+	}
+	s.SizeLimited = true
+	if got := kind(cfg, "anna", "geheim"); got != "misconfigured" {
+		t.Error("failed search:", got)
+	}
+	s.Close()
+	if got := kind(cfg, "anna", "geheim"); got != "unavailable" {
+		t.Error("directory down:", got)
 	}
 }

@@ -153,6 +153,7 @@ function setupUsers(ui) {
       await groupsMemberAdd(gid, payload.uid);
       await ui.refreshAdmin();
       await ui.refreshSharePickers();
+      return true;
     } catch (e) {
       if (errEl) { errEl.hidden = false; errEl.textContent = e.message; }
     } finally {
@@ -168,6 +169,7 @@ function setupUsers(ui) {
       await groupsMemberRemove(payload.fromGid, payload.uid);
       await ui.refreshAdmin();
       await ui.refreshSharePickers();
+      return true;
     } catch (e) {
       if (errEl) { errEl.hidden = false; errEl.textContent = e.message; }
     } finally {
@@ -192,6 +194,14 @@ function setupUsers(ui) {
     });
   }
 
+  /** Keeps the keyboard focus in the group after the list was painted again. */
+  function focusGroup(gid, text) {
+    const card = [...n.querySelectorAll("#glist .group-card")].find((c) => c.dataset.gid === gid);
+    const select = card?.querySelector(".group-add select");
+    (select && !select.disabled ? select : card?.querySelector(".group-name"))?.focus();
+    announceA11y(text);
+  }
+
   function paintGroupsWorkspace(users, groups) {
     const pool = n.querySelector("#userPool");
     const glist = n.querySelector("#glist");
@@ -212,11 +222,14 @@ function setupUsers(ui) {
       return;
     }
 
+    const active = users.filter((u) => u.status !== "disabled");
     glist.innerHTML = groups.map((g) => {
+      const inGroup = new Set((g.members || []).map((m) => (typeof m === "string" ? m : m.user_id)));
+      const others = active.filter((u) => !inGroup.has(u.id));
       const members = (g.members || []).map((m) => {
         const uid = typeof m === "string" ? m : m.user_id;
         const un = typeof m === "string" ? m : (m.username || m.user_id);
-        return `<div class="drag-user in-group" data-uid="${ui.escHtml(uid)}" data-gid="${ui.escHtml(g.id)}" data-username="${ui.escHtml(un)}">${ui.escHtml(un)}</div>`;
+        return `<div class="drag-user in-group" data-uid="${ui.escHtml(uid)}" data-gid="${ui.escHtml(g.id)}" data-username="${ui.escHtml(un)}"><span>${ui.escHtml(un)}</span><button type="button" class="group-member-del" title="Aus der Gruppe entfernen" aria-label="${ui.escHtml(un)} aus Gruppe ${ui.escHtml(g.name)} entfernen">×</button></div>`;
       }).join("");
       return `<div class="group-card" data-gid="${ui.escHtml(g.id)}">
         <div class="group-card-head">
@@ -225,7 +238,14 @@ function setupUsers(ui) {
         </div>
         <input class="group-desc" placeholder="Beschreibung (optional)" value="${ui.escHtml(g.description || "")}" data-gid="${ui.escHtml(g.id)}" aria-label="Beschreibung" />
         <div class="group-drop" data-gid="${ui.escHtml(g.id)}">
-          ${members || '<span class="hint group-drop-hint">Benutzer hierher ziehen</span>'}
+          ${members || '<span class="hint group-drop-hint">Noch keine Mitglieder</span>'}
+        </div>
+        <div class="group-add">
+          <select aria-label="Mitglied für Gruppe ${ui.escHtml(g.name)} auswählen"${others.length ? "" : " disabled"}>
+            <option value="">${others.length ? "Mitglied hinzufügen…" : "Alle sind Mitglied"}</option>
+            ${others.map((u) => `<option value="${ui.escHtml(u.id)}">${ui.escHtml(u.display_name || u.username)}</option>`).join("")}
+          </select>
+          <button type="button" class="btn-ghost btn-sm" aria-label="Zur Gruppe ${ui.escHtml(g.name)} hinzufügen"${others.length ? "" : " disabled"}>Hinzufügen</button>
         </div>
       </div>`;
     }).join("");
@@ -235,6 +255,21 @@ function setupUsers(ui) {
     });
     glist.querySelectorAll(".group-drop").forEach((zone) => {
       wireDropZone(zone, (payload) => handleGroupDrop(zone.dataset.gid, payload));
+    });
+    glist.querySelectorAll(".group-member-del").forEach((btn) => {
+      btn.onclick = async () => {
+        const { uid, gid, username } = btn.closest(".drag-user").dataset;
+        if (await handlePoolDrop({ uid, fromGid: gid })) focusGroup(gid, `${username} entfernt.`);
+      };
+    });
+    glist.querySelectorAll(".group-add").forEach((row) => {
+      const gid = row.closest(".group-card").dataset.gid;
+      const select = row.querySelector("select");
+      row.querySelector("button").onclick = async () => {
+        if (!select.value) { select.focus(); return; }
+        const name = select.selectedOptions[0].textContent;
+        if (await handleGroupDrop(gid, { uid: select.value })) focusGroup(gid, `${name} hinzugefügt.`);
+      };
     });
     glist.querySelectorAll(".group-del").forEach((btn) => {
       btn.onclick = async () => {

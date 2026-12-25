@@ -311,6 +311,7 @@ button {
 .field-value { display: flex; align-items: center; gap: 6px; }
 .field-value input { flex: 1; }
 .field-value button { flex-shrink: 0; }
+.field-notes { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .totp-code { font-size: 22px; letter-spacing: 2px; font-weight: 600; }
 .detail-actions { display: flex; gap: 8px; margin-top: 16px; }
 .tag-chip { display: inline-block; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; font-size: 12px; margin: 2px 4px 2px 0; }

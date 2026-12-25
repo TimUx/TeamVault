@@ -5,13 +5,30 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
 	"strings"
+	"time"
 
 	ldap "github.com/go-ldap/ldap/v3"
 	"github.com/teamvault/teamvault/internal/tlsutil"
+)
+
+var (
+	// ErrUnavailable: the directory did not answer, or refused the service
+	// account. The user's password was not checked.
+	ErrUnavailable = errors.New("directory unavailable")
+	// ErrMisconfigured: the directory answered, but could not look up the user.
+	ErrMisconfigured = errors.New("directory lookup failed")
+
+	errUserNotFound = errors.New("user not found in directory")
+)
+
+const (
+	dialTimeout    = 5 * time.Second
+	requestTimeout = 10 * time.Second
 )
 
 // Config for optional LDAP bind authentication.
@@ -63,18 +80,24 @@ func Authenticate(cfg Config, username, password string) (dn string, err error) 
 	}
 	conn, err := dial(cfg)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer conn.Close()
 
 	userDN := username
 	if cfg.BindDN != "" && cfg.BaseDN != "" {
 		if err := conn.Bind(cfg.BindDN, cfg.BindPassword); err != nil {
-			return "", fmt.Errorf("service bind: %w", err)
+			return "", fmt.Errorf("%w: service bind: %w", ErrUnavailable, err)
 		}
 		du, err := lookupUser(conn, cfg, username)
-		if err != nil {
+		switch {
+		case err == nil:
+		case errors.Is(err, errUserNotFound):
 			return "", err
+		case unavailable(err):
+			return "", fmt.Errorf("%w: %w", ErrUnavailable, err)
+		default:
+			return "", fmt.Errorf("%w: %w", ErrMisconfigured, err)
 		}
 		userDN = du.DN
 	} else if !strings.Contains(username, "=") && cfg.BaseDN != "" {
@@ -82,9 +105,17 @@ func Authenticate(cfg Config, username, password string) (dn string, err error) 
 	}
 
 	if err := conn.Bind(userDN, password); err != nil {
+		if unavailable(err) {
+			return "", fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
 		return "", fmt.Errorf("user bind failed")
 	}
 	return userDN, nil
+}
+
+// unavailable reports whether err says nothing about the user or the password.
+func unavailable(err error) bool {
+	return ldap.IsErrorAnyOf(err, ldap.ErrorNetwork, ldap.LDAPResultBusy, ldap.LDAPResultUnavailable)
 }
 
 // LookupUser resolves a login username via service bind + search.
@@ -161,7 +192,7 @@ func SearchUsers(cfg Config, query string, limit int) ([]DirectoryUser, error) {
 func UserExists(cfg Config, username string) (bool, error) {
 	_, err := LookupUser(cfg, username)
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if errors.Is(err, errUserNotFound) {
 			return false, nil
 		}
 		return false, err
@@ -193,7 +224,7 @@ func lookupUser(conn *ldap.Conn, cfg Config, username string) (DirectoryUser, er
 		return DirectoryUser{}, err
 	}
 	if len(sr.Entries) == 0 {
-		return DirectoryUser{}, fmt.Errorf("user not found in directory")
+		return DirectoryUser{}, errUserNotFound
 	}
 	return entryToDirectoryUser(sr.Entries[0]), nil
 }
@@ -275,12 +306,19 @@ func dial(cfg Config) (*ldap.Conn, error) {
 		}
 	}
 	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(port))
-	if !cfg.UseTLS {
-		return ldap.DialURL(fmt.Sprintf("ldap://%s", addr))
+	dialer := &net.Dialer{Timeout: dialTimeout}
+	url, opt := "ldap://"+addr, ldap.DialWithDialer(dialer)
+	if cfg.UseTLS {
+		tlsCfg, err := TLSConfig(cfg)
+		if err != nil {
+			return nil, err
+		}
+		url, opt = "ldaps://"+addr, ldap.DialWithTLSDialer(tlsCfg, dialer)
 	}
-	tlsCfg, err := TLSConfig(cfg)
+	conn, err := ldap.DialURL(url, opt)
 	if err != nil {
 		return nil, err
 	}
-	return ldap.DialTLS("tcp", addr, tlsCfg)
+	conn.SetTimeout(requestTimeout)
+	return conn, nil
 }

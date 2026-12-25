@@ -483,6 +483,11 @@ function setupRecovery(ui) {
     n.querySelector(`[data-panel-group="recovery"] [data-panel-tab="${tab}"]`).click();
   }
 
+  // People may have set up their vault since the admin area was loaded.
+  const reloadEscrow = () => { if (vault.sk) loadEscrow().catch((e) => console.warn("escrow", e)); };
+  n.querySelector('[data-panel-group="recovery"] [data-panel-tab="escrow"]').addEventListener("click", reloadEscrow);
+  n.querySelector('[data-nav="admin:recovery"]').addEventListener("click", reloadEscrow);
+
   async function paintCustodians() {
     const list = n.querySelector("#escrowCustodians");
     if (!list.children.length) n.querySelector("#shamir_k").value = (await api("/api/policy/client")).escrow_shamir_k || 3;

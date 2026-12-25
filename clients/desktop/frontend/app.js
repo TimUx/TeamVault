@@ -576,6 +576,37 @@
     setError("cOfflineInfo", info.available || explain ? info.message : "");
   }
 
+  /** Runs fn on click, never twice at the same time: a 2FA code counts only once. */
+  function onSubmit(id, fn) {
+    const btn = $(id);
+    btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        await fn();
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  // The start screens are not forms, so Enter has to press the button.
+  for (const [button, ...fields] of [
+    ["cConnect", "cServer"],
+    ["lLogin", "lUser", "lPass", "lOrg"],
+    ["lTenantSelect", "lTenant"],
+    ["lTotpSubmit", "lTotp"],
+    ["uUnlock", "uPass"],
+  ]) {
+    for (const field of fields) {
+      $(field).addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.repeat || e.isComposing) return;
+        e.preventDefault();
+        $(button).click();
+      });
+    }
+  }
+
   $("cConnect").addEventListener("click", async () => {
     const btn = $("cConnect");
     if (btn.disabled) return;
@@ -677,7 +708,7 @@
 
   $("lBack").addEventListener("click", () => showScreen("screenConnect"));
 
-  $("lLogin").addEventListener("click", async () => {
+  onSubmit("lLogin", async () => {
     setError("lError", "");
     const user = $("lUser").value.trim();
     const pass = $("lPass").value;
@@ -713,7 +744,7 @@
     }
   });
 
-  $("lTenantSelect").addEventListener("click", async () => {
+  onSubmit("lTenantSelect", async () => {
     setError("ltError", "");
     try {
       state.tenant = $("lTenant").value;
@@ -730,7 +761,7 @@
     }
   });
 
-  $("lTotpSubmit").addEventListener("click", async () => {
+  onSubmit("lTotpSubmit", async () => {
     setError("lpError", "");
     try {
       const res = await App().LoginStep(state.loginToken, "", state.username, $("lTotp").value.trim(), state.rememberLogin);
@@ -1186,6 +1217,37 @@
     container.appendChild(wrap);
   }
 
+  function notesField(value, container) {
+    const wrap = document.createElement("div");
+    wrap.className = "field";
+    const label = document.createElement("label");
+    label.textContent = "Notizen";
+    const row = document.createElement("div");
+    row.className = "field-value";
+    const text = document.createElement("div");
+    text.className = "field-notes";
+    text.textContent = value;
+    row.append(text, copyBtn(value));
+    wrap.append(label, row);
+    container.appendChild(wrap);
+  }
+
+  /** "31.12.2026 (läuft in 6 Tagen ab)", "" without a valid date; as in the web app. */
+  function expiryText(body, now) {
+    const entry = Array.isArray(body.extra) ? body.extra.find((e) => e?.type === "expiry") : null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(entry?.value || "").trim());
+    if (!m) return "";
+    const end = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+    if (new Date(end).toISOString().slice(0, 10) !== m[0]) return "";
+    const days = Math.round((end - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+    let when = `läuft in ${days} Tagen ab`;
+    if (days < -1) when = `seit ${-days} Tagen abgelaufen`;
+    else if (days === -1) when = "gestern abgelaufen";
+    else if (days === 0) when = "läuft heute ab";
+    else if (days === 1) when = "läuft morgen ab";
+    return `${m[3]}.${m[2]}.${m[1]} (${when})`;
+  }
+
   function hasSSHKey(body) {
     return Array.isArray(body.extra) && body.extra.some((e) => e?.type === "ssh_private_key" && String(e.value || "").trim());
   }
@@ -1288,7 +1350,9 @@
       wrap.appendChild(tagsBox);
       box.appendChild(wrap);
     }
-    if (body.notes) plainField("Notizen", body.notes, box);
+    if (body.notes) notesField(body.notes, box);
+    const expiry = expiryText(body, new Date());
+    if (expiry) plainField("Ablaufdatum", expiry, box);
     state.refreshSSH = null;
     if (hasSSHKey(body)) renderSSHAgent(det.id, box);
 

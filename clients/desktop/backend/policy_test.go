@@ -156,6 +156,7 @@ func TestErrorsAreClassifiedAndReadable(t *testing.T) {
 	}{
 		{401, `{"error":"not authenticated"}`, "/api/me", "unauthorized", "abgelaufen"},
 		{503, `<html>bad</html>`, "/api/me", "unreachable", "nicht verfügbar"},
+		{503, `{"error":"Der Verzeichnisdienst (LDAP) ist nicht erreichbar.","code":"ldap_down"}`, "/api/auth/login", "", "Verzeichnisdienst"},
 		{403, `{"error":"nope"}`, "/api/me", "", "Keine Berechtigung"},
 		{500, `{"error":"boom"}`, "/api/me", "", "boom"},
 		{200, `<html>login</html>`, "/api/me", "", "kein TeamVault-Server"},
