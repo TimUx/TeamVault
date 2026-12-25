@@ -33,19 +33,26 @@ func Restore(opts Options, file string) (exportedAt time.Time, err error) {
 	if err != nil {
 		return exportedAt, err
 	}
+	// The backup first: if it opens, the key is right and any problem below is
+	// one of the data directory.
+	c, err := backup.Open(cs, raw)
+	if err != nil {
+		return exportedAt, err
+	}
 	switch existing, err := cs.Load(); {
 	case errors.Is(err, configstore.ErrNotExist):
 		if err := noVaultFiles(opts.DataDir); err != nil {
 			return exportedAt, err
 		}
+	case errors.Is(err, configstore.ErrDecrypt):
+		return exportedAt, fmt.Errorf("backup and unlock key are fine, but the configuration in %s cannot be read: "+
+			"it was written with another unlock key, for example by a new installation before the old key was in place, or it is damaged. "+
+			"Only if this is a new server without data, empty the directory and try again (Docker: \"docker compose down -v\" deletes the data volume). "+
+			"Otherwise keep a copy of it first", opts.DataDir)
 	case err != nil:
 		return exportedAt, err
 	case existing.Initialized:
 		return exportedAt, fmt.Errorf("%s already contains an instance: restore in the web interface instead", opts.DataDir)
-	}
-	c, err := backup.Open(cs, raw)
-	if err != nil {
-		return exportedAt, err
 	}
 	if c.Config == nil || !c.Config.Initialized || c.Snapshot.TenantFilter != nil {
 		return exportedAt, errors.New("backup does not contain a complete instance")

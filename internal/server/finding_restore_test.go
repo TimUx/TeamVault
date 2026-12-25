@@ -88,6 +88,16 @@ func TestBackupIsEncryptedAndComplete(t *testing.T) {
 		if _, err := bootstrap.Restore(bootstrap.Options{DataDir: filepath.Join(dir, "other"), UnlockKey: bytes.Repeat([]byte("x"), 32)}, file); err == nil {
 			t.Fatal("restored with another unlock key")
 		}
+		// A new installation that started before the old key was in place.
+		used := filepath.Join(dir, "used")
+		other, err := bootstrap.Run(bootstrap.Options{DataDir: used, UnlockKey: bytes.Repeat([]byte("x"), 32)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = other.Vault.Close()
+		if _, err := bootstrap.Restore(bootstrap.Options{DataDir: used, UnlockKey: key}, file); err == nil || !strings.Contains(err.Error(), "another unlock key, ") || !strings.Contains(err.Error(), "damaged") {
+			t.Fatalf("directory of another key: %v", err) // a damaged one looks the same, so both have to be named
+		}
 		if _, err := bootstrap.Restore(bootstrap.Options{DataDir: e.app.DataDir, UnlockKey: key}, file); err == nil || !strings.Contains(err.Error(), "already contains") {
 			t.Fatalf("existing instance overwritten: %v", err)
 		}
