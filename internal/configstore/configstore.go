@@ -28,6 +28,8 @@ const (
 	currentVer = 1
 	hkdfInfo   = "teamvault-config-v1"
 	macInfo    = "teamvault-mac-v1"
+	backupInfo = "teamvault-backup-v1"
+	auditInfo  = "teamvault-audit-v1"
 )
 
 // Data is the plaintext configuration held only in process memory after unlock.
@@ -49,6 +51,8 @@ type Store struct {
 	path   string
 	aead   cipher.AEAD
 	macKey []byte
+	backup cipher.AEAD
+	audit  []byte
 }
 
 // Open derives the AEAD key from unlockKey and prepares the store at dir.
@@ -56,15 +60,15 @@ func Open(dir string, unlockKey []byte) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	key, err := deriveKey(unlockKey)
+	aead, err := newAEAD(unlockKey, hkdfInfo)
 	if err != nil {
 		return nil, err
 	}
-	block, err := aes.NewCipher(key)
+	backup, err := newAEAD(unlockKey, backupInfo)
 	if err != nil {
 		return nil, err
 	}
-	aead, err := cipher.NewGCM(block)
+	audit, err := hkdfSHA256(unlockKey, nil, []byte(auditInfo), 32)
 	if err != nil {
 		return nil, err
 	}
@@ -72,12 +76,21 @@ func Open(dir string, unlockKey []byte) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{path: filepath.Join(dir, fileName), aead: aead, macKey: macKey}
+	s := &Store{path: filepath.Join(dir, fileName), aead: aead, macKey: macKey, backup: backup, audit: audit}
 	return s, s.recoverTmp()
 }
 
-func deriveKey(unlockKey []byte) ([]byte, error) {
-	return hkdfSHA256(unlockKey, nil, []byte(hkdfInfo), 32)
+// newAEAD derives a separate key per purpose.
+func newAEAD(unlockKey []byte, info string) (cipher.AEAD, error) {
+	key, err := hkdfSHA256(unlockKey, nil, []byte(info), 32)
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
 }
 
 // hkdfSHA256 implements RFC 5869 using stdlib HMAC-SHA256 (not a custom primitive).
@@ -240,6 +253,25 @@ func (s *Store) OpenBlob(blob []byte) ([]byte, error) {
 	ct := blob[1+nonceSize:]
 	return s.aead.Open(nil, nonce, ct, []byte(blobAAD))
 }
+
+// SealBackup encrypts an instance backup; header is authenticated as well.
+func (s *Store) SealBackup(plain, header []byte) ([]byte, error) {
+	nonce := make([]byte, nonceSize)
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return s.backup.Seal(nonce, nonce, plain, header), nil
+}
+
+func (s *Store) OpenBackup(sealed, header []byte) ([]byte, error) {
+	if len(sealed) < nonceSize {
+		return nil, errors.New("backup truncated")
+	}
+	return s.backup.Open(nil, sealed[:nonceSize], sealed[nonceSize:], header)
+}
+
+// AuditKey is the key that links the entries of the audit log.
+func (s *Store) AuditKey() []byte { return s.audit }
 
 // MAC returns a value for data that stays the same across restarts and cannot be
 // predicted without the unlock key.

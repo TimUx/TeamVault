@@ -66,8 +66,7 @@ func TestRestoreSignsEverybodyOut(t *testing.T) {
 	eachBackend(t, func(t *testing.T, backend string) {
 		e, _ := newPolicyEnv(t, backend)
 		berta := e.user("berta")
-		snap := getJSONCookie(t, e.url+"/api/admin/backup", e.admin)
-		res := postJSONCookie(t, e.url+"/api/admin/backup/restore", map[string]any{"confirm": "RESTORE", "snapshot": snap}, e.admin)
+		_, res := e.restore(e.backup(), "RESTORE")
 		if res["signed_out"] != true || res["previous_state"] == "" {
 			t.Fatalf("answer: %v", res)
 		}

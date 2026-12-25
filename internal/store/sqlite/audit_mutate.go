@@ -3,33 +3,10 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"time"
 
 	"github.com/teamvault/teamvault/internal/store"
 )
-
-func insertAuditTx(ctx context.Context, tx *sql.Tx, e *store.AuditEvent) error {
-	if e == nil {
-		return nil
-	}
-	if err := store.ValidateAudit(e); err != nil {
-		return err
-	}
-	if e.CreatedAt.IsZero() {
-		e.CreatedAt = time.Now().UTC()
-	}
-	meta := e.Metadata
-	if len(meta) == 0 {
-		meta = json.RawMessage(`{}`)
-	}
-	_, err := tx.ExecContext(ctx, `
-INSERT INTO audit_events(id, tenant_id, actor_id, action, resource_type, resource_id, ip, user_agent, metadata, created_at)
-VALUES(?,?,?,?,?,?,?,?,?,?)`, e.ID, e.TenantID, e.ActorID, e.Action, e.ResourceType, e.ResourceID,
-		e.IP, e.UserAgent, string(meta), e.CreatedAt.Format(time.RFC3339Nano))
-	return err
-}
 
 func putKeyEnvelopeTx(ctx context.Context, tx *sql.Tx, env store.KeyEnvelope) error {
 	if err := requireTenant(env.TenantID); err != nil {
@@ -85,7 +62,7 @@ ON CONFLICT(tenant_id, secret_id, user_id) DO UPDATE SET capability=excluded.cap
 			return err
 		}
 	}
-	if err := insertAuditTx(ctx, tx, audit); err != nil {
+	if err := s.insertAuditTx(ctx, tx, audit); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -117,7 +94,7 @@ ON CONFLICT(tenant_id, secret_id, group_id) DO UPDATE SET capability=excluded.ca
 		group.TenantID, group.SecretID, group.GroupID, store.NormalizeCapability(group.Capability)); err != nil {
 		return err
 	}
-	if err := insertAuditTx(ctx, tx, audit); err != nil {
+	if err := s.insertAuditTx(ctx, tx, audit); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -209,7 +186,7 @@ WHERE tenant_id = ? AND secret_id = ? AND user_id = ? AND revoked = 0`, tenant, 
 			rotate = append(rotate, sid)
 		}
 	}
-	if err := insertAuditTx(ctx, tx, audit); err != nil {
+	if err := s.insertAuditTx(ctx, tx, audit); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

@@ -38,6 +38,7 @@ type persistence struct {
 	Blobs        map[string]store.CiphertextBlob `json:"blobs"`
 	Envelopes    []envelopeRec                   `json:"envelopes"`
 	Audit        []store.AuditEvent              `json:"audit"`
+	AuditHead    *store.AuditHead                `json:"audit_head,omitempty"`
 	Groups       map[string]store.Group          `json:"groups"`
 	Members      []store.GroupMember             `json:"members"`
 	WebAuthn     []store.WebAuthnCredential      `json:"webauthn"`
@@ -51,6 +52,8 @@ type Store struct {
 	path string
 	mu   sync.Mutex
 	data persistence
+
+	chain *store.AuditChain // nil until StartAuditChain
 }
 
 func Open(path string) (*Store, error) {
@@ -1024,46 +1027,6 @@ func (s *Store) ListSecretGroupSharesByGroup(_ context.Context, tenant store.Ten
 	return out, nil
 }
 
-func (s *Store) AppendAudit(_ context.Context, e store.AuditEvent) error {
-	if err := requireTenant(e.TenantID); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if e.CreatedAt.IsZero() {
-		e.CreatedAt = time.Now().UTC()
-	}
-	s.data.Audit = append(s.data.Audit, e)
-	return s.flush()
-}
-
-func (s *Store) ListAudit(_ context.Context, tenant store.TenantID, q store.AuditQuery) ([]store.AuditEvent, error) {
-	if err := requireTenant(tenant); err != nil {
-		return nil, err
-	}
-	limit := q.Limit
-	if limit <= 0 || limit > 1000 {
-		limit = 200
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var out []store.AuditEvent
-	for i := len(s.data.Audit) - 1; i >= 0 && len(out) < limit; i-- {
-		e := s.data.Audit[i]
-		if e.TenantID != tenant {
-			continue
-		}
-		if q.ActionContains != "" && !strings.Contains(strings.ToLower(e.Action), strings.ToLower(q.ActionContains)) {
-			continue
-		}
-		if q.ActorID != "" && e.ActorID != q.ActorID {
-			continue
-		}
-		out = append(out, e)
-	}
-	return out, nil
-}
-
 func (s *Store) Health(_ context.Context) (store.Health, error) {
 	return store.Health{Backend: "json", OK: true, Detail: "ok"}, nil
 }
@@ -1259,7 +1222,7 @@ func (s *Store) ImportSnapshot(_ context.Context, snap store.StoreSnapshot, mode
 			s.wipeTenantLocked(*snap.TenantFilter)
 		} else {
 			s.data = empty()
-			s.data.Audit = before.Audit // a restore must not erase traces
+			s.data.Audit, s.data.AuditHead = before.Audit, before.AuditHead // a restore must not erase traces
 		}
 	}
 	for _, t := range rec.Tenants {

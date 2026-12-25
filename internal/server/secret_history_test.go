@@ -191,13 +191,13 @@ func TestSecretVersions(t *testing.T) {
 		// A snapshot round trip keeps history and trash.
 		second := e.create(admin, "")
 		deleteStatus(t, e.url+"/api/secrets/"+second, admin.jar)
-		snap := getJSONCookie(t, e.url+"/api/admin/backup", e.admin)
-		if code := e.post("/api/admin/backup/restore", map[string]any{"confirm": "RESTORE", "snapshot": snap}, e.admin); code != http.StatusOK {
+		snap := e.backup()
+		if code, _ := e.restore(snap, "RESTORE"); code != http.StatusOK {
 			t.Fatalf("restore: %d", code)
 		}
 		e.relogin("admin", e.admin)
-		snap["checksum_sha256"] = "00"
-		if code := e.post("/api/admin/backup/restore", map[string]any{"confirm": "RESTORE", "snapshot": snap}, e.admin); code < 400 {
+		snap[len(snap)-1] ^= 1
+		if code, _ := e.restore(snap, "RESTORE"); code < 400 {
 			t.Fatalf("wrong checksum accepted: %d", code)
 		}
 		if n := len(e.items(path, admin)); n != 3 {

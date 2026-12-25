@@ -55,9 +55,10 @@ type API struct {
 	backupErr    string     // reason if the last automatic backup failed
 	backupFailed time.Time
 
-	unversionedMu   sync.Mutex
-	unversionedKeys map[string]string // API key ID -> day of the last audit entry
-	loginGuard      *loginGuard
+	seenMu     sync.Mutex
+	seenDay    string
+	seen       map[string]bool // see firstToday
+	loginGuard *loginGuard
 }
 
 func New(app *bootstrap.Result) *API {
@@ -87,6 +88,9 @@ func New(app *bootstrap.Result) *API {
 	api.Sessions.SetIdle(idle)
 	go api.ldapSyncLoop()
 	go api.maintenanceLoop()
+	if os.Getenv("TEAMVAULT_AUDIT_STDOUT") == "1" {
+		go api.auditStreamLoop(os.Stdout)
+	}
 	return api
 }
 
@@ -1147,7 +1151,7 @@ func (a *API) handleVaultOnboard(w http.ResponseWriter, r *http.Request) {
 	}
 	meta, _ := json.Marshal(map[string]string{"actor_username": u.Username})
 	_ = a.App.Vault.AppendAudit(r.Context(), store.AuditEvent{
-		ID: "aud_onboard_" + string(u.ID), TenantID: u.TenantID, ActorID: string(u.ID),
+		ID: newID("aud"), TenantID: u.TenantID, ActorID: string(u.ID), IP: a.clientIP(r),
 		Action: "vault.onboard", ResourceType: "user", ResourceID: string(u.ID), CreatedAt: now,
 		Metadata: meta,
 	})
@@ -1317,7 +1321,7 @@ func (a *API) handleChangeMaster(w http.ResponseWriter, r *http.Request) {
 	_ = a.App.Vault.AppendAudit(r.Context(), store.AuditEvent{
 		ID: newID("aud"), TenantID: sess.TenantID, ActorID: string(sess.UserID),
 		Action: action, ResourceType: "user", ResourceID: string(sess.UserID),
-		CreatedAt: time.Now().UTC(),
+		IP: a.clientIP(r), CreatedAt: time.Now().UTC(),
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

@@ -15,6 +15,9 @@ func (a *API) appendAuditStrict(w http.ResponseWriter, r *http.Request, e store.
 	if e.ID == "" {
 		e.ID = newID("aud")
 	}
+	if e.IP == "" {
+		e.IP = a.clientIP(r)
+	}
 	if e.CreatedAt.IsZero() {
 		e.CreatedAt = time.Now().UTC()
 	}
@@ -29,14 +32,13 @@ func (a *API) mutationAudit(r *http.Request, sess session.Session, action, resou
 	return store.AuditEvent{
 		ID: newID("aud"), TenantID: sess.TenantID, ActorID: string(sess.UserID),
 		Action: action, ResourceType: resourceType, ResourceID: resourceID,
-		CreatedAt: time.Now().UTC(),
+		IP: a.clientIP(r), CreatedAt: time.Now().UTC(),
 	}
 }
 
 // userAudit describes an administrative change to target.
 func (a *API) userAudit(r *http.Request, sess session.Session, action string, target store.UserRecord, extra map[string]any) store.AuditEvent {
 	e := a.mutationAudit(r, sess, action, "user", string(target.ID))
-	e.IP = a.clientIP(r)
 	meta := map[string]any{"actor_username": sess.Username, "target_username": target.Username}
 	for k, v := range extra {
 		meta[k] = v
@@ -48,7 +50,6 @@ func (a *API) userAudit(r *http.Request, sess session.Session, action string, ta
 // groupAudit describes an administrative change to a group.
 func (a *API) groupAudit(r *http.Request, sess session.Session, action string, id store.GroupID, extra map[string]any) store.AuditEvent {
 	e := a.mutationAudit(r, sess, action, "group", string(id))
-	e.IP = a.clientIP(r)
 	meta := map[string]any{"actor_username": sess.Username}
 	for k, v := range extra {
 		meta[k] = v
@@ -60,7 +61,6 @@ func (a *API) groupAudit(r *http.Request, sess session.Session, action string, i
 // ldapAudit records where directory logins are sent, never the bind password.
 func (a *API) ldapAudit(r *http.Request, sess session.Session, action, id string, cfg ldapauth.Config) store.AuditEvent {
 	e := a.mutationAudit(r, sess, action, "ldap", id)
-	e.IP = a.clientIP(r)
 	e.Metadata, _ = json.Marshal(map[string]any{
 		"actor_username": sess.Username, "host": cfg.Host, "port": cfg.Port, "enabled": cfg.Enabled,
 	})

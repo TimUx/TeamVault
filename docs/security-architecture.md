@@ -676,7 +676,7 @@ Passwortabfragen verwenden einen verdeckten Terminal-Eingabepfad. Ausgaben geöf
 |---|---|---|
 | Klartext-JSON/CSV/kompatibler Export | Client entschlüsselt Inhalte und schreibt sie lesbar in eine Datei | Enthält Passwörter/TOTP-Seeds; keine Verschlüsselung |
 | Benutzer-Backup `.tvbak` | Exportinhalt lokal unter eigenem Backup-Passwort verschlüsselt | Nach Entschlüsselung Klartext-Export; unabhängig vom normalen Vault-/Offline-Schlüsselschutz |
-| Admin-Instanz-Snapshot | Vault-Ciphertexte, Kontodatensätze, Metadaten, Gruppen, Freigaben und Login-Passkey-Daten | Kein zusätzlich passwortverschlüsselter Gesamtcontainer |
+| Instanz-Backup `.tvsnap` | Vault-Ciphertexte, Kontodatensätze, Metadaten, Gruppen, Freigaben, Login-Passkey-Daten und Konfiguration, verschlüsselt mit AES-256-GCM (Schlüssel per HKDF-SHA256 aus dem Unlock-Key) | Wer Backup und Unlock-Key hat, liest Metadaten, Hashes und Betriebsgeheimnisse; Secret-Inhalte bleiben Ende-zu-Ende verschlüsselt |
 | Vollständiges Host-/Volume-Backup | Alle tatsächlich kopierten Daten-/Config-/Sitzungsdateien | Kann zusätzlich gültige Sitzungstoken und Betriebsgeheimnisse enthalten |
 
 ### 13.2 `.tvbak`
@@ -691,21 +691,21 @@ Beim Import werden die Inhalte im Client geöffnet und als neue Secrets verschl�
 
 `GET /api/admin/backup` steht dem Plattform-Admin zur Verfügung und exportiert einen backendneutralen Snapshot über den Vault-Store. Er enthält auch Login-Passwort-Hashes und geschützte Authentifizierungsdaten, nicht nur Secret-Ciphertexte.
 
-Eine SHA-256-Prüfsumme der Records erkennt Beschädigung, ist aber keine kryptografische Herkunftssignatur. Restore verlangt die Bestätigung `RESTORE` und ersetzt den Vault-Store; dies ist eine destruktive administrative Operation. Löschen und Einspielen bilden eine Transaktion (SQLite) beziehungsweise einen einzigen Dateitausch (JSON), ein Fehler lässt den bisherigen Stand unverändert. Vorher sichert der Server den aktuellen Stand als Backup; ohne diese Sicherung findet kein Restore statt.
+Das Backup ist mit einem eigenen, aus dem Unlock-Key abgeleiteten Schlüssel authentifiziert verschlüsselt. Ein verändertes oder mit einem anderen Schlüssel erzeugtes Backup wird abgelehnt, ebenso der Upload unverschlüsselter Snapshots aus Versionen bis 1.6.11. Diese nimmt der Server nur aus dem eigenen Backup-Ordner und vermerkt im Audit-Log `verified: false`. Der Nachweis ist ein gemeinsamer Schlüssel, keine Signatur mit öffentlichem Schlüssel. Restore verlangt die Bestätigung `RESTORE` und ersetzt den Vault-Store; dies ist eine destruktive administrative Operation. Löschen und Einspielen bilden eine Transaktion (SQLite) beziehungsweise einen einzigen Dateitausch (JSON), ein Fehler lässt den bisherigen Stand unverändert. Vorher sichert der Server den aktuellen Stand als Backup; ohne diese Sicherung findet kein Restore statt.
 
-**Nicht Bestandteil dieses Snapshot-Formats:** das Config-Bundle, Server-Unlock-Keyfile, `sessions.json`, TOTP-Counter-Datei und die vollständige Audit-Historie. Ein reiner Admin-Snapshot plus Unlock-Keyfile ist deshalb **kein vollständiges Backup der Instanzkonfiguration**.
+**Nicht Bestandteil des Backups:** Server-Unlock-Keyfile, `sessions.json`, TOTP-Counter-Datei und das Audit-Log. Die Konfiguration ist enthalten, wird aber nur beim Neuaufbau einer verlorenen Instanz (`teamvault -restore`) verwendet, nicht beim Restore in eine laufende.
 
 Ein vollständiger Wiederanlauf benötigt je nach Verfahren:
 
-1. konsistenten Vault-Store beziehungsweise Admin-Snapshot;
-2. separat gesicherte `config/config.sealed` und passendes Server-Unlock-Keyfile;
+1. ein Instanz-Backup `.tvsnap` oder einen konsistenten Vault-Store samt `config/config.sealed`;
+2. das passende, separat gesicherte Server-Unlock-Keyfile;
 3. passende Recovery-Kits/Escrow-Shares für die betroffenen Key-Versionen;
 4. notwendige Proxy-/TLS-/PKI-Konfiguration und ein geprüftes Software-Release;
 5. eine bewusste Entscheidung, wie Sitzungen und TOTP-Replay-Zustand nach Restore behandelt werden.
 
 Für SQLite sind WAL-/Konsistenzanforderungen zu beachten. Ein laufendes Kopieren nur der Haupt-DB-Datei ist kein zugesicherter konsistenter Snapshot. Restore regelmäßig isoliert proben, Konten und Entschlüsselung mit synthetischen Testdaten prüfen und wiederhergestellte Sitzungen nicht ungeprüft weiterverwenden.
 
-**Automatische Backups auf dem Server** (Policy; bei Neuinstallationen täglich vorausgewählt, in bestehenden Installationen aus, bis ein Admin sie einschaltet) haben dasselbe Format und denselben Schutz wie der heruntergeladene Snapshot. Sie enthalten weder Konfiguration noch Unlock-Key und kein Audit-Log. Endgültig gelöschte Secrets bleiben in älteren Backups verschlüsselt erhalten, bis diese gelöscht sind. Ein Backup auf demselben Datenträger schützt nicht vor dessen Ausfall. Ein Restore lässt das Audit-Log der Instanz stehen und trägt sich dort ein. Bestehende Sitzungen beendet er nicht.
+**Automatische Backups auf dem Server** (Policy; bei Neuinstallationen täglich vorausgewählt, in bestehenden Installationen aus, bis ein Admin sie einschaltet) haben dasselbe Format und denselben Schutz wie der heruntergeladene Snapshot. Sie enthalten weder Unlock-Key noch Audit-Log. Endgültig gelöschte Secrets bleiben in älteren Backups verschlüsselt erhalten, bis diese gelöscht sind. Ein Backup auf demselben Datenträger schützt nicht vor dessen Ausfall. Ein Restore lässt das Audit-Log der Instanz stehen, trägt sich dort ein und beendet alle Sitzungen.
 
 ## 14. Audit, Protokollierung und Nachvollziehbarkeit
 
@@ -716,8 +716,8 @@ Bei ausgewählten Vault-Mutationen werden Auditereignis und Datenänderung gemei
 Insbesondere:
 
 - Offline-Lesezugriffe werden nicht nachträglich vollständig als Server-Auditereignisse erfasst.
-- Der normale Secret-GET-Pfad stellt keine lückenlose Anzeige-/Kopierprotokollierung bereit.
-- Die Auditablage hat keine durchgängige kryptografische Hashkette, externe Signierung oder WORM-Garantie.
+- Das Ausliefern eines Secrets wird als `secret.read` erfasst, je Benutzer und Secret einmal am Tag. Anzeigen und Kopieren im Client erfährt der Server nicht. Lässt sich das Ereignis nicht schreiben, wird trotzdem ausgeliefert.
+- Die Einträge sind über HMAC-SHA256 verkettet (Schlüssel per HKDF aus dem Unlock-Key), eine ebenso geschützte Angabe zum letzten Eintrag deckt fehlende Einträge am Ende auf. Nicht erkennbar sind der Austausch der ganzen Datenbank gegen eine ältere Kopie und das vollständige Löschen; dafür gibt es die Ausgabe an ein externes Log (`TEAMVAULT_AUDIT_STDOUT`). Eine WORM-Garantie besteht nicht.
 - Ein privilegierter Betreiber mit Zugriff auf Store/Backups liegt außerhalb einer unveränderlichen Audit-Vertrauensgrenze.
 
 **Betriebsanforderung:** Logs/Audit getrennt schützen, externe Sammlung und Aufbewahrung nach Bedarf ergänzen. Reverse-Proxy-/APM-Logging darf keine Request-Bodies, Authorization-Header, Cookies, Passwörter, Kit-Inhalte oder entschlüsselten Secret-Felder aufzeichnen. Das bei Ersteinrichtung ausgegebene Setup-Token ist eine ausdrücklich zu berücksichtigende Ausnahme sensibler Startlogs.
@@ -908,8 +908,8 @@ Die folgenden Pfade sind die maßgeblichen Einstiegspunkte zur technischen Nachp
 | Hardware-Offline | [`web/static/offline-hardware.js`](../web/static/offline-hardware.js): `slotKey`, `checkAuthenticatorData`, `registerKey`, `rotateKeyset`, `snapshotAAD` |
 | Offline-Policy-Kombination | [`internal/offlinepolicy/policy.go`](../internal/offlinepolicy/policy.go): `Combine`, `Allows`; Desktop: [`vaultops.go`](../clients/desktop/backend/vaultops.go): `checkOfflinePolicy`, `SyncOfflineSnapshot` |
 | Desktop-Persistenz/Lock/Privacy | [`clients/desktop/app.go`](../clients/desktop/app.go); [`backend/offline.go`](../clients/desktop/backend/offline.go); [`backend/remembered_login.go`](../clients/desktop/backend/remembered_login.go); [`backend/privacy_windows.go`](../clients/desktop/backend/privacy_windows.go); [`frontend/app.js`](../clients/desktop/frontend/app.js) |
-| Export/Backup | [`web/static/vault-io.js`](../web/static/vault-io.js): `wrapBackup`, `unwrapBackup`; [`internal/server/backup.go`](../internal/server/backup.go); [`internal/store/snapshot.go`](../internal/store/snapshot.go) |
-| Audit | [`internal/server/audit.go`](../internal/server/audit.go); ausgewählte Handler in `phase5.go`, `phase6.go`, `phase7.go` und `server.go` |
+| Export/Backup | [`web/static/vault-io.js`](../web/static/vault-io.js): `wrapBackup`, `unwrapBackup`; [`internal/backup/backup.go`](../internal/backup/backup.go); [`internal/bootstrap/restore.go`](../internal/bootstrap/restore.go); [`internal/server/backup.go`](../internal/server/backup.go); [`internal/store/snapshot.go`](../internal/store/snapshot.go) |
+| Audit | [`internal/store/audit_chain.go`](../internal/store/audit_chain.go): `AuditChain`, `VerifyAudit`; [`internal/server/audit_log.go`](../internal/server/audit_log.go); [`internal/server/audit.go`](../internal/server/audit.go); ausgewählte Handler in `phase5.go`, `phase6.go`, `phase7.go` und `server.go` |
 | Build und Release | [`Dockerfile`](../Dockerfile); [`docker-compose.yml`](../docker-compose.yml); [Security-Workflow](../.github/workflows/security.yml); [Release-Workflow](../.github/workflows/release.yml) |
 
 Weiterführend: [Admin Guide](admin-guide.md), [Installationsanleitung](install-guide.md), [User Guide](user-guide.md), [Desktop Guide](desktop-guide.md), [Offline-Implementierung](planning/offline-vault.md), [Release-Verifikation](release-verification.md).

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"time"
 
 	"github.com/teamvault/teamvault/internal/store"
 )
@@ -24,17 +23,6 @@ func (s *Store) putEnvelopeLocked(env store.KeyEnvelope) error {
 	}
 	s.data.Envelopes = append(s.data.Envelopes, envelopeRec{KeyEnvelope: env})
 	return nil
-}
-
-func (s *Store) appendAuditLocked(e *store.AuditEvent) {
-	if e == nil {
-		return
-	}
-	ev := *e
-	if ev.CreatedAt.IsZero() {
-		ev.CreatedAt = time.Now().UTC()
-	}
-	s.data.Audit = append(s.data.Audit, ev)
 }
 
 func (s *Store) ShareSecret(_ context.Context, envelopes []store.KeyEnvelope, directs []store.SecretDirectShare, audit *store.AuditEvent) error {

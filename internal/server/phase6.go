@@ -44,6 +44,7 @@ func (a *API) registerPhase6(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/tenants/{id}/disable", a.requireAuth(a.requirePlatformAdmin(a.handleDisableTenant)))
 	mux.HandleFunc("POST /api/admin/tenants/{id}/enable", a.requireAuth(a.requirePlatformAdmin(a.handleEnableTenant)))
 	mux.HandleFunc("GET /api/admin/audit", a.requireAuth(a.requireAdminOrAuditor(a.handleListAudit)))
+	mux.HandleFunc("GET /api/admin/audit/verify", a.requireAuth(a.requireAdminOrAuditor(a.handleVerifyAudit)))
 	mux.HandleFunc("GET /api/admin/api-keys", a.requireAuth(a.requirePlatformAdmin(a.handleListAPIKeys)))
 	mux.HandleFunc("POST /api/admin/api-keys", a.requireAuth(a.requirePlatformAdmin(a.handleCreateAPIKey)))
 	mux.HandleFunc("POST /api/admin/api-keys/{id}/revoke", a.requireAuth(a.requirePlatformAdmin(a.handleRevokeAPIKey)))
@@ -753,9 +754,10 @@ func (a *API) handleListAudit(w http.ResponseWriter, r *http.Request) {
 	q := store.AuditQuery{
 		ActionContains: r.URL.Query().Get("action"),
 		ActorID:        r.URL.Query().Get("actor"),
-		Limit:          limit + offset,
+		Limit:          limit + 1,
+		Offset:         offset,
 	}
-	events, err := a.App.Vault.ListAudit(r.Context(), sess.TenantID, q)
+	page, err := a.App.Vault.ListAudit(r.Context(), sess.TenantID, q)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -771,15 +773,10 @@ func (a *API) handleListAudit(w http.ResponseWriter, r *http.Request) {
 		Metadata     json.RawMessage `json:"metadata,omitempty"`
 		CreatedAt    time.Time       `json:"created_at"`
 	}
-	total := len(events)
-	if offset > total {
-		offset = total
+	more := len(page) > limit
+	if more {
+		page = page[:limit]
 	}
-	end := offset + limit
-	if end > total {
-		end = total
-	}
-	page := events[offset:end]
 	// Older and automatic entries carry only the ID of the acting user.
 	users, err := a.App.Vault.ListUsers(r.Context(), sess.TenantID, store.UserQuery{Limit: 10000})
 	if err != nil {
@@ -804,7 +801,7 @@ func (a *API) handleListAudit(w http.ResponseWriter, r *http.Request) {
 			CreatedAt:    e.CreatedAt,
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out, "total": total, "limit": limit, "offset": offset})
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "has_more": more, "limit": limit, "offset": offset})
 }
 
 func (a *API) handleListAPIKeys(w http.ResponseWriter, r *http.Request) {
@@ -945,6 +942,11 @@ func (a *API) handleMigrateStorage(w http.ResponseWriter, r *http.Request) {
 	if err := dst.ImportSnapshot(r.Context(), *snap, store.ImportReplace); err != nil {
 		_ = dst.Close()
 		writeErr(w, http.StatusInternalServerError, "import: "+err.Error())
+		return
+	}
+	if err := dst.ImportAudit(r.Context(), a.App.Vault); err != nil {
+		_ = dst.Close()
+		writeErr(w, http.StatusInternalServerError, "import audit log: "+err.Error())
 		return
 	}
 	_ = dst.Close()

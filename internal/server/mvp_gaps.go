@@ -245,6 +245,10 @@ func (a *API) handlePutMailTemplates(w http.ResponseWriter, r *http.Request) {
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool { b.MailTemplates = t; return true }) {
 		return
 	}
+	sess, _ := a.sessionFrom(r)
+	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "admin.mail.templates", "mail", "templates")) {
+		return
+	}
 	writeJSON(w, http.StatusOK, t)
 }
 

@@ -3,7 +3,6 @@ package server_test
 import (
 	"bytes"
 	"encoding/base64"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,7 +11,6 @@ import (
 	"github.com/teamvault/teamvault/internal/bootstrap"
 	"github.com/teamvault/teamvault/internal/cryptocore"
 	"github.com/teamvault/teamvault/internal/server"
-	"github.com/teamvault/teamvault/internal/store"
 )
 
 func TestAdminBackupRestoreAndMigratePreservesCiphertext(t *testing.T) {
@@ -61,36 +59,13 @@ func TestAdminBackupRestoreAndMigratePreservesCiphertext(t *testing.T) {
 		t.Fatal(created)
 	}
 
-	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/admin/backup", nil)
-	req.AddCookie(&http.Cookie{Name: "tv_session", Value: jar.m["tv_session"]})
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		t.Fatalf("backup GET %d", res.StatusCode)
-	}
-	var snap store.StoreSnapshot
-	if err := json.NewDecoder(res.Body).Decode(&snap); err != nil {
-		t.Fatal(err)
-	}
-	if snap.FormatVersion != 1 || len(snap.Records) == 0 {
-		t.Fatalf("empty snapshot: %+v", snap)
-	}
-
-	code, _ := postJSONCookieStatus(t, ts.URL+"/api/admin/backup/restore", map[string]any{
-		"confirm": "nope", "snapshot": snap,
-	}, jar)
-	if code < 400 {
+	e := &policyEnv{t: t, app: app, url: ts.URL, admin: jar}
+	raw := e.backup()
+	if code, _ := e.restore(raw, "nope"); code < 400 {
 		t.Fatalf("expected reject without RESTORE, got %d", code)
 	}
-
-	ok := postJSONCookie(t, ts.URL+"/api/admin/backup/restore", map[string]any{
-		"confirm": "RESTORE", "snapshot": snap,
-	}, jar)
-	if ok["status"] != "ok" {
-		t.Fatal(ok)
+	if code, ok := e.restore(raw, "RESTORE"); code != http.StatusOK || ok["status"] != "ok" {
+		t.Fatal(code, ok)
 	}
 	postJSON(t, ts.URL+"/api/auth/login", map[string]string{"username": "admin", "password": testPW}, jar)
 	got := getJSONCookie(t, ts.URL+"/api/secrets/"+sid, jar)
@@ -109,5 +84,11 @@ func TestAdminBackupRestoreAndMigratePreservesCiphertext(t *testing.T) {
 	got2 := getJSONCookie(t, ts.URL+"/api/secrets/"+sid, jar)
 	if got2["id"] != sid {
 		t.Fatalf("secret lost after migrate: %#v", got2)
+	}
+	if st := getJSONCookie(t, ts.URL+"/api/admin/audit/verify", jar); st["ok"] != true {
+		t.Fatalf("audit log after migration: %v", st)
+	}
+	if ev := e.items("/api/admin/audit?action=secret.create", policyUser{jar: jar}); len(ev) != 1 {
+		t.Fatalf("audit log lost in migration: %v", ev)
 	}
 }

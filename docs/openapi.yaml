@@ -10,7 +10,7 @@ info:
     API-Key-Scopes (mind. einer): `read` (GET-Allowlist), `vault` (Secret-/Vault-Mutationen),
     `admin` (`/api/admin/*`, plus User-Rollen). Cookie-Sessions ohne Scope-Limit.
 
-    Instanz-Backup: `GET /api/admin/backup`, `POST /api/admin/backup/restore` (platform_admin, Ciphertext only).
+    Instanz-Backup: `GET /api/admin/backup`, `POST /api/admin/backup/restore` (platform_admin, encrypted with the unlock key).
 servers:
   - url: http://127.0.0.1:8080
     description: Local default
@@ -822,29 +822,58 @@ paths:
       responses:
         '200':
           description: New storage config
+  /api/admin/audit:
+    get:
+      tags: [admin]
+      summary: Audit log of the tenant, newest first (tenant_admin, platform_admin, auditor)
+      parameters:
+        - { name: action, in: query, schema: { type: string }, description: part of the action name }
+        - { name: actor, in: query, schema: { type: string }, description: user ID }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 500 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        '200':
+          description: "`items`, `has_more`, `limit`, `offset`"
+  /api/admin/audit/verify:
+    get:
+      tags: [admin]
+      summary: Check the linked audit log of the whole instance (tenant_admin, platform_admin, auditor)
+      responses:
+        '200':
+          description: "`ok`, `since`, `problem` (entry, truncated, head_missing, head_changed, unchained), `problem_at`"
   /api/admin/backup:
     get:
       tags: [admin]
-      summary: Download ciphertext vault snapshot (platform_admin)
+      summary: Download an encrypted instance backup (platform_admin)
       responses:
         '200':
-          description: StoreSnapshot JSON (no plaintext secrets)
+          description: Binary `.tvsnap` file, encrypted with a key derived from the unlock key
   /api/admin/backup/restore:
     post:
       tags: [admin]
-      summary: Replace vault store from snapshot; confirm=RESTORE
+      summary: Replace vault store from an encrypted backup
+      parameters:
+        - name: confirm
+          in: query
+          required: true
+          schema: { type: string, enum: [RESTORE] }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
       responses:
         '200':
           description: Restore applied and every session ended; `previous_state` names the server backup of the replaced data
         '400':
-          description: confirm missing or snapshot invalid
+          description: confirm missing, or `code` is `backup_invalid`, `backup_wrong_key` or `backup_not_encrypted`
   /api/admin/backups:
     get:
       tags: [admin]
       summary: Snapshots stored on the server (platform_admin)
       responses:
         '200':
-          description: "`items` (name, size, created_at), `directory`, `last_error`"
+          description: "`items` (name, size, encrypted, created_at), `directory`, `last_error`"
     post:
       tags: [admin]
       summary: Write a snapshot on the server now (platform_admin)
@@ -862,7 +891,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: StoreSnapshot JSON
+          description: Binary `.tvsnap` file, or the plain JSON of a version up to 1.6.11
         '404':
           description: Unknown backup
   /api/admin/backups/{name}/restore:

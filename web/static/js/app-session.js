@@ -503,7 +503,7 @@ function setupSession(ui) {
     ui.currentSecretTitle = "";
     ui.resetCreateForm();
     ui.resetImportUi();
-    n.querySelectorAll("#dtitle, #dfields, #drec, #dversionList, #slist, #stagOptions, #trashList, #checkList, #checkStatus, #shareAccessTitle, #expiryBannerText, #ktoken")
+    n.querySelectorAll("#dtitle, #dfields, #drec, #dversionList, #slist, #alist, #stagOptions, #trashList, #checkList, #checkStatus, #shareAccessTitle, #expiryBannerText, #ktoken")
       .forEach((box) => box.replaceChildren());
     n.querySelectorAll("#edtitle, #edtags, #eduser, #edpw, #ssearch, #sBatchTags, #sBatchTagsRemove, #simport, #bak_file, #mpw_kit, #rk_kit, #vaultui input[type=password]")
       .forEach((input) => { input.value = ""; });

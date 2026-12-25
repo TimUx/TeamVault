@@ -19,6 +19,7 @@ func main() {
 	dataDir := flag.String("data", envOr("TEAMVAULT_DATA_DIR", "./data"), "data directory")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	checkHealth := flag.Bool("healthcheck", false, "ask the running server whether it is healthy and exit")
+	restoreFile := flag.String("restore", "", "rebuild a lost instance from this encrypted backup (.tvsnap) in an empty data directory and exit")
 	flag.Parse()
 
 	if *showVersion {
@@ -35,6 +36,14 @@ func main() {
 		return
 	}
 	restrictUmask()
+	if *restoreFile != "" {
+		at, err := bootstrap.Restore(bootstrap.Options{DataDir: *dataDir}, *restoreFile)
+		if err != nil {
+			log.Fatalf("restore failed: %v", err)
+		}
+		log.Printf("restored the state of %s, configuration included. Start the server now.", at.Format(time.RFC3339))
+		return
+	}
 	app, err := bootstrap.Run(bootstrap.Options{DataDir: *dataDir})
 	if err != nil {
 		log.Fatalf("bootstrap failed: %v", err)

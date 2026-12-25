@@ -231,7 +231,6 @@ func (a *API) pruneEscrowShares(ctx context.Context, ten *store.Tenant) error {
 
 func (a *API) escrowAudit(r *http.Request, sess session.Session, action string, extra map[string]any) store.AuditEvent {
 	e := a.mutationAudit(r, sess, action, "tenant", string(sess.TenantID))
-	e.IP = a.clientIP(r)
 	meta := map[string]any{"actor_username": sess.Username}
 	for k, v := range extra {
 		meta[k] = v
