@@ -688,8 +688,6 @@ function setupOffline(ui) {
     n.querySelector("#mpw").value = "";
     paintSessionBar(n, { snapshot: snap });
     vault.secretsCache = (snap.secrets || []).map((it) => ({ ...it }));
-    vault.secretsTotal = vault.secretsCache.length;
-    vault.secretsOffset = vault.secretsCache.length;
     await ui.decryptListTitles(vault.secretsCache);
     applyOfflineReadOnlyUI();
     updateOfflineAccountUI(vault.offlineCacheEnvelope);

@@ -20,8 +20,6 @@ const vault = {
   idleTimer: null,
   idleBound: false,
   secretsCache: [],
-  secretsTotal: 0,
-  secretsOffset: 0,
   pageLimit: 50,
   searchQuery: "",
   tagFilters: [],

@@ -109,7 +109,7 @@ function setupUsers(ui) {
         open.push(sid);
       }
     }
-    if (vault.sk && !vault.offlineMode) await ui.refreshSecrets(true).catch(() => {}); // shown above the list
+    if (vault.sk && !vault.offlineMode) await ui.refreshSecrets().catch(() => {}); // shown above the list
     if (open.length) {
       ui.addNotice("groupRotateNotice", `Der Zugriff ist entzogen. Für ${open.length === 1 ? "1 Secret" : open.length + " Secrets"} konnte der Schlüssel nicht erneuert werden (${secretNames(open)}). Bitte den Eigentümer, das nachzuholen und das Passwort im Zielsystem zu ändern.`);
     }

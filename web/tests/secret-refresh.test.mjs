@@ -28,13 +28,11 @@ function buildHarness({ refreshImpl, now, visibilityState = "visible" } = {}) {
       me: { user_id: "u1" },
       offlineMode: false,
       offlinePicker: false,
-      pageLimit: 50,
       secretsRefreshPromise: null,
       secretsLastAutoRefreshAt: 0,
     },
     document: { visibilityState },
     SECRET_AUTO_REFRESH_COOLDOWN_MS: 15000,
-    SECRET_AUTO_REFRESH_MAX_ITEMS: 100,
     console: { warn() {} },
     refreshSecrets: (...args) => {
       callCount += 1;

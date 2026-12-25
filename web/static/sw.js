@@ -8,6 +8,9 @@ const TV_SW_BASE = (() => {
 
 // The server fills in its version, so every release refreshes the offline shell.
 const CACHE = "teamvault-shell-v44-__TV_VERSION__";
+// Same value as in the page (see addAssetVersion): files of different versions
+// never share an address, so they cannot be mixed.
+const ASSETS = "?v=__TV_ASSETS__";
 // Parts of the web app; they belong together with app.js.
 const APP_PARTS = [
   "/js/core.js",
@@ -49,6 +52,7 @@ const PRECACHE = [
   "/vendor/secrets.min.js",
   "/icons/icon.svg",
 ].map((path) => TV_SW_BASE + path);
+const VERSIONED = /\.(js|css)$/;
 
 function isPrecachePath(pathname) {
   return PRECACHE.includes(pathname);
@@ -69,7 +73,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
+      .then((cache) => cache.addAll(PRECACHE.map((path) => (VERSIONED.test(path) ? path + ASSETS : path))))
       .then(() => self.skipWaiting())
       .catch(() => self.skipWaiting())
   );

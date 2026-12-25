@@ -182,31 +182,53 @@
     return { format: "json", items: parseTeamVaultExport(data) };
   }
 
-  function splitRow(line) {
-    const cells = [];
+  /** Splits CSV into rows of cells. Quoted cells may contain commas and line breaks. */
+  function splitCSV(text) {
+    const rows = [];
+    let row = [];
     let cur = "";
-    let q = false;
-    for (let i = 0; i < line.length; i++) {
-      const c = line[i];
-      if (c === '"') {
-        if (q && line[i + 1] === '"') {
+    let quoted = false; // the cell began with a quote
+    let open = false; // that quote is not closed yet
+    const endCell = () => {
+      row.push(quoted ? cur : cur.trim());
+      cur = "";
+      quoted = false;
+    };
+    const endRow = () => {
+      const blank = !row.length && !quoted && !cur.trim();
+      if (!blank) {
+        endCell();
+        rows.push(row);
+      }
+      row = [];
+      cur = "";
+    };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (open) {
+        if (c !== '"') cur += c;
+        else if (text[i + 1] === '"') {
           cur += '"';
           i++;
-        } else q = !q;
-      } else if (c === "," && !q) {
-        cells.push(cur);
+        } else open = false;
+      } else if (c === '"' && !quoted && !cur.trim()) {
         cur = "";
-      } else cur += c;
+        quoted = open = true;
+      } else if (c === ",") endCell();
+      else if (c === "\n" || c === "\r") endRow();
+      else if (!quoted || c.trim()) cur += c;
     }
-    cells.push(cur);
-    return cells.map((x) => x.trim());
+    if (open) throw new Error("CSV unvollständig: Ein Anführungszeichen wird nicht geschlossen.");
+    endRow();
+    return rows;
   }
 
   function parseCSV(text) {
-    const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
-    if (lines.length < 2) return { format: "csv", items: [] };
-    const header = splitRow(lines[0]).map((h) =>
+    const rows = splitCSV(text.replace(/^\uFEFF/, ""));
+    if (rows.length < 2) return { format: "csv", items: [] };
+    const header = rows[0].map((h) =>
       h
+        .trim()
         .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
         .toLowerCase()
         .replace(/\s+/g, "_")
@@ -238,10 +260,9 @@
     else if (header[0] === "name" && header.includes("url") && header.includes("username")) format = "chrome-csv";
 
     const out = [];
-    for (let r = 1; r < lines.length; r++) {
-      const cells = splitRow(lines[r]);
-      if (!cells.length) continue;
-      const url = iUrl >= 0 ? cells[iUrl] : "";
+    const iUrls = idx(["urls"]); // our own export: all addresses, "url" is only the first
+    for (const cells of rows.slice(1)) {
+      const url = (iUrls >= 0 && cells[iUrls]) || (iUrl >= 0 ? cells[iUrl] : "");
       let title = iTitle >= 0 ? cells[iTitle] : "";
       if (!title) title = hostFromUrl(url) || cells[0] || "Import";
       const favRaw = iFav >= 0 ? cells[iFav] : "";

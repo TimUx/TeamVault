@@ -30,10 +30,13 @@ test("every lock empties the page, also without a lock screen", () => {
   assert.equal(cleared, 1);
 });
 
+const secrets = read("app-secrets.js");
+const listSource = secrets.slice(secrets.indexOf("  const LIST_PAGE"), secrets.indexOf("  async function autoRefreshSecrets("));
+
 test("a list that was still loading does not come back after a lock", async () => {
   const el = { hidden: true, textContent: "" };
   const context = {
-    vault: { lockCount: 0, pageLimit: 50, secretsCache: [{ id: "a", _title: "Bank" }], secretsTotal: 1, secretsOffset: 1 },
+    vault: { lockCount: 0, pageLimit: 50, secretsCache: [{ id: "a", _title: "Bank" }] },
     n: { querySelector: () => el },
     normalizeSecretsList: (x) => x,
     api: async () => ({ total: 1, items: [{ id: "a" }] }),
@@ -46,8 +49,8 @@ test("a list that was still loading does not come back after a lock", async () =
     paintSecretList: () => assert.fail("painted"),
   };
   vm.createContext(context);
-  vm.runInContext(fn(read("vault.js"), "assertStillOpen") + fn(read("app-secrets.js"), "refreshSecrets") + fn(read("app-secrets.js"), "loadSecrets"), context);
-  await assert.rejects(context.refreshSecrets(true), /gesperrt/);
+  vm.runInContext(fn(read("vault.js"), "assertStillOpen") + fn(read("app-secrets.js"), "refreshSecrets") + listSource, context);
+  await assert.rejects(context.refreshSecrets(), /gesperrt/);
   assert.equal(context.vault.secretsCache.length, 0);
 });
 

@@ -13,15 +13,14 @@ function setupTransfer(ui) {
 
   async function ensureAllSecretsLoaded() {
     if (vault.offlineMode) return;
-    while (vault.secretsCache.length < vault.secretsTotal) {
-      await ui.refreshSecrets(false);
-    }
+    await ui.refreshSecrets();
   }
 
   async function collectDecryptedExportItems(ids) {
     const locks = vault.lockCount;
     const want = ids && ids.length ? new Set(ids) : null;
     const items = [];
+    let missing = 0;
     for (const it of vault.secretsCache) {
       if (want && !want.has(it.id)) continue;
       if (!it.has_access || !it.envelope) continue;
@@ -29,8 +28,13 @@ function setupTransfer(ui) {
         const { title, payload: raw } = await decryptSecret(it.id, await api("/api/secrets/" + it.id));
         const payload = normalizeSecretPayload(raw);
         items.push({ title, payload: mergeFolderIntoTags(payload, it.collection_id) });
-      } catch (_) { /* skip undecryptable */ }
+      } catch (_) {
+        missing++;
+      }
       assertStillOpen(locks); // never offer a partial export as a complete one
+    }
+    if (missing && !confirm(`${missing} von ${missing + items.length} Secrets konnten nicht gelesen werden und fehlen in der Datei. Trotzdem speichern?`)) {
+      throw new Error("Abgebrochen. Es wurde keine Datei gespeichert.");
     }
     return items;
   }
@@ -53,7 +57,7 @@ function setupTransfer(ui) {
   }
 
   function confirmPlainExport(kind, count) {
-    const scope = vault.selectedIds.size ? `${count} ausgewählte` : `${count} sichtbare`;
+    const scope = vault.selectedIds.size ? `${count} ausgewählten` : `allen ${count} passenden`;
     return confirm(
       `Klartext-Export (${kind}) von ${scope} Secrets speichern? Die Datei enthält Passwörter im Klartext — sicher ablegen und danach löschen.`
     );
@@ -62,6 +66,7 @@ function setupTransfer(ui) {
   async function runPlainExport(format) {
     try {
       if (!window.TVVaultIO) throw new Error("Export-Modul nicht geladen");
+      await ui.ensureFilterReady();
       const ids = selectedExportIds();
       if (!ids.length) throw new Error("Keine Secrets zum Export");
       const label = format === "csv" ? "CSV" : format === "bitwarden" ? "Bitwarden-JSON" : "TeamVault-JSON";
@@ -92,6 +97,7 @@ function setupTransfer(ui) {
   n.querySelector("#sExportCsv").onclick = () => runPlainExport("csv");
   n.querySelector("#sExportBak").onclick = async () => {
     try {
+      await ui.ensureFilterReady();
       const ids = selectedExportIds();
       if (!ids.length) throw new Error("Keine Secrets zum Export");
       if (!confirm(`Verschlüsselte Sicherung von ${ids.length} Secrets erzeugen?`)) return;
@@ -355,7 +361,7 @@ function setupTransfer(ui) {
     okEl.textContent = failed
       ? `${done} importiert, ${failed} fehlgeschlagen`
       : `${done} Einträge importiert`;
-    await ui.refreshSecrets(true);
+    await ui.refreshSecrets();
   }
 
   n.querySelector("#simportRun").onclick = async () => {
@@ -433,7 +439,7 @@ function setupTransfer(ui) {
       const payload = collectCreatePayload();
       const visibility = await postEncryptedSecret(title, payload);
       resetCreateForm();
-      await ui.refreshSecrets(true);
+      await ui.refreshSecrets();
       ui.navigateTo(visibility === "shared" ? "vault:shared" : "vault:mine");
     } catch (e) {
       err.hidden = false; err.textContent = e.message;
