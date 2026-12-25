@@ -548,7 +548,7 @@ Nötig sind nur ein `.tvsnap`-Backup und das Unlock-Keyfile der alten Instanz. D
    Ohne Docker: `teamvault -data ./data -restore backup.tvsnap`. Die Datei muss für den Benutzer im Container lesbar sein (`chmod 644 backup.tvsnap`).
 4. Server starten (`docker compose up -d`), anmelden, Vault entsperren und Einstellungen prüfen.
 
-**Der neue Server lief schon mit einem anderen Keyfile?** Dann meldet `-restore`: „a server with another unlock key has already used /data“. Das alte Keyfile einsetzen, das Datenvolume mit `docker compose down -v` löschen und Schritt 3 wiederholen. Der Befehl löscht alle Daten dieser Installation, also nur auf dem neuen, noch leeren Server ausführen.
+**Der neue Server lief schon mit einem anderen Keyfile?** Dann meldet `-restore`: „backup and unlock key are fine, but the configuration in /data cannot be read“. Das alte Keyfile einsetzen, das Datenvolume mit `docker compose down -v` löschen und Schritt 3 wiederholen. Der Befehl löscht alle Daten dieser Installation, also nur auf dem neuen, noch leeren Server ausführen. Enthielt das Verzeichnis schon Daten, ist womöglich nur die Konfiguration beschädigt: Dann nichts löschen, sondern das Verzeichnis zuerst sichern.
 
 Meldet `-restore` stattdessen „backup was altered or belongs to another unlock key“, liegt noch das falsche Keyfile im Ordner oder die Backup-Datei ist beschädigt.
 

@@ -45,9 +45,10 @@ func Restore(opts Options, file string) (exportedAt time.Time, err error) {
 			return exportedAt, err
 		}
 	case errors.Is(err, configstore.ErrDecrypt):
-		return exportedAt, fmt.Errorf("backup and unlock key are fine, but a server with another unlock key has already used %s, "+
-			"for example a new installation before the old key was in place. "+
-			"If it holds nothing you need, empty it and try again (Docker: \"docker compose down -v\" deletes the data volume)", opts.DataDir)
+		return exportedAt, fmt.Errorf("backup and unlock key are fine, but the configuration in %s cannot be read: "+
+			"it was written with another unlock key, for example by a new installation before the old key was in place, or it is damaged. "+
+			"Only if this is a new server without data, empty the directory and try again (Docker: \"docker compose down -v\" deletes the data volume). "+
+			"Otherwise keep a copy of it first", opts.DataDir)
 	case err != nil:
 		return exportedAt, err
 	case existing.Initialized:
