@@ -95,7 +95,7 @@ components:
       description: Key material sealed in the client. The recovery fields belong to mode user_kit, the escrow fields to admin_escrow
       required: [encrypted_private_key_b64, encrypted_private_key_nonce_b64, salt_b64, argon2]
       properties:
-        public_key_b64: { type: string, format: byte, description: Onboarding only (required there) }
+        public_key_b64: { type: string, format: byte, description: 32 bytes; onboarding only }
         encrypted_private_key_b64: { type: string, format: byte }
         encrypted_private_key_nonce_b64: { type: string, format: byte, description: 24 bytes }
         salt_b64: { type: string, format: byte, description: 16 bytes }
@@ -504,7 +504,11 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/SealedKeys' }
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SealedKeys'
+                - type: object
+                  required: [public_key_b64]
       responses:
         '200':
           description: ok
