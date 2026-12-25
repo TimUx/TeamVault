@@ -158,7 +158,7 @@ Topbar-Theme nutzt flache Inline-SVG-Icons (kein externes Icon-CDN). Jeder Unter
 
 ![User bearbeiten](images/admin-user-edit.png)
 
-- **Benutzer anlegen** öffnet ein **Modal** (nicht mehr am Seitenende): Auth-Backend (lokal / LDAP), Username, Anzeigename, E-Mail; bei **lokal** Login-Passwort (Policy wie Setup-Admin). LDAP-User ohne Passwort in TeamVault.
+- **Benutzer anlegen** öffnet ein **Modal** (nicht mehr am Seitenende): Auth-Backend (lokal / LDAP), Benutzername, Anzeigename, E-Mail; bei **lokal** Login-Passwort (Policy wie Setup-Admin). LDAP-User ohne Passwort in TeamVault.
 - **Ansicht:** Tabelle (Standard), Liste oder Kacheln — Umschalter in der Toolbar
 - **Bearbeiten:** Anzeigename, E-Mail, Rollen (deutsche Bezeichnungen in der UI); für lokale User optional neues Login-Passwort (gleiche Policy). Neues Passwort oder geänderte Rollen bestätigt der Admin mit dem eigenen 2FA-Code oder Login-Passwort
 - Status und Auth-Backend mit **deutschen Labels** (z. B. *Aktiv*, *Lokal*, *LDAP/AD*)
@@ -273,7 +273,8 @@ Sidebar **Administration → SMTP**:
 ![SMTP](images/admin-smtp.png)
 
 - Outbound-Mail (Einladungen/Hinweise je nach Ausbau)
-- Host, Port, From, Credentials; Test-Button
+- Host, Port, From, Credentials
+- **SMTP testen** schickt eine Testmail an die eigene E-Mail-Adresse, mit denselben Einstellungen wie echte Mails. Schlagen TLS, Anmeldung oder Versand fehl, erscheint die Fehlermeldung des Mailservers. Zuerst speichern; der Test geht auch, solange der Versand noch ausgeschaltet ist.
 - SMTP-TLS nutzt dieselbe Firmen-CA
 - Mit aktiviertem TLS muss der Mailserver STARTTLS anbieten, sonst wird nichts gesendet (bis 1.5.42 ging die Mail dann unverschlüsselt hinaus)
 
@@ -632,6 +633,8 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 | Neuer Benutzer kommt in Desktop oder CLI nicht hinein | Einmal im Browser anmelden: eigenes Passwort, ggf. 2FA und Passkey einrichten |
 | „Für dieses Konto ist die Anmeldung mit Passkey vorgeschrieben“ | Im Browser mit Passkey anmelden; Passkey verloren: Passkeys zurücksetzen (§ 3.1) |
 | Passkey funktioniert nicht | HTTPS, RP-ID, Browser-Support |
+| „Der Passkey muss mit PIN, Fingerabdruck oder Gesicht bestätigt werden“ | Am Sicherheitsschlüssel eine PIN einrichten. Geht das nicht, mit dem Passwort anmelden oder die Passkeys zurücksetzen (§ 3.1) |
+| Passkey abgelehnt, „weil es eine Kopie davon geben könnte“ | Der Signaturzähler ist nicht gestiegen. Passkey löschen und neu einrichten; im Audit-Log steht `passkey_cloned`. Ohne Erklärung als Sicherheitsvorfall behandeln |
 | Vault „Idle gesperrt“ | Erneut Master-Passwort; Frist unter **Krypto & Policy → Vault sperren nach Inaktivität** |
 | Cookie-POST „origin check failed“ | Proxy leitet Origin durch? |
 | Restore: „Backup wurde verändert oder gehört zu einem anderen Unlock-Keyfile“ | Datei unverändert hochladen. Stammt sie von einer anderen Instanz, mit deren Keyfile nach 5.2 neu aufbauen |

@@ -214,6 +214,8 @@ Die aktuelle WebUI verlangt bei Onboarding beziehungsweise Neusetzen mindestens 
 
 Die Online-Anmeldung unterstützt WebAuthn über `go-webauthn`. Registrierung und Anmeldung verwenden Challenges mit fünf Minuten Lebensdauer und einmaligem Verbrauch; die Bibliothek prüft die WebAuthn-Antwort im jeweiligen RP-/Origin-Kontext. Gespeichert werden unter anderem Credential-ID, öffentlicher Schlüssel, AAGUID, Transportinformationen und Signaturzähler.
 
+Registrierung und Anmeldung verlangen eine Nutzerprüfung (PIN, Fingerabdruck oder Gesicht); ein gefundener Sicherheitsschlüssel allein genügt nicht. Steigt der Signaturzähler nicht, lehnt der Server die Anmeldung ab und protokolliert `passkey_cloned`. Synchronisierte Passkeys melden immer null, bei ihnen lassen sich Kopien so nicht erkennen.
+
 Ein Login-Passkey ersetzt das Login-Passwort im entsprechenden Anmeldepfad. Eingerichtetes Login-TOTP wird danach weiterhin berücksichtigt. **Der Passkey ersetzt nicht das Vault-Master-Passwort.**
 
 Davon getrennt sind die ausschließlich lokal verwendeten **Offline-FIDO2-PRF-Credentials** aus Abschnitt 11. Die Registrierung eines Login-Passkeys richtet nicht automatisch einen Offline-Keyslot ein. Eine gerätegebundene Hardware- oder Hersteller-Attestation ist nicht pauschal für den Login zugesichert.
@@ -470,7 +472,7 @@ Für LDAPS existiert die Option `InsecureSkipVerify`. Sie deaktiviert die regul�
 
 Mit aktivierter TLS-Option verlangt der Versand STARTTLS und prüft das Serverzertifikat. Bietet der Server kein STARTTLS an, wird nichts gesendet. **Ohne** die Option nutzt TeamVault STARTTLS nur, wenn der Server es anbietet, und sendet sonst unverschlüsselt.
 
-`PLAIN`-Authentifizierung und das Verhalten der SMTP-Bibliothek dürfen nicht mit einer garantiert verschlüsselten Nachrichtenübertragung verwechselt werden. Der SMTP-Testendpunkt bestätigt im Wesentlichen TCP-Erreichbarkeit; ein positives Testergebnis ist kein vollständiger Nachweis für erfolgreiches TLS und Authentifizierung.
+`PLAIN`-Authentifizierung und das Verhalten der SMTP-Bibliothek dürfen nicht mit einer garantiert verschlüsselten Nachrichtenübertragung verwechselt werden. Der SMTP-Test sendet eine Mail an die Adresse des angemeldeten Administrators und meldet Fehler bei TLS, Anmeldung und Übergabe. Er zeigt nicht, wie das Relay die Mail weiterleitet, und ohne die TLS-Option auch nicht, ob verschlüsselt wurde.
 
 **Betriebsanforderung:** SMTP nur über kontrollierte Relays verwenden, die Verschlüsselung nachweislich erzwingen, und die TLS-Option aktivieren. Keine Vault-Passwörter, Recovery-Kits oder Master-Passwörter in E-Mail-Vorlagen aufnehmen.
 
@@ -673,7 +675,7 @@ Der Wails-Client führt Netzwerkzugriffe und Vault-Kryptografie im Go-Backend au
 
 - Kein automatisches Speichern von Master-/Login-Passwort oder Benutzer-SK in den normalen Einstellungen.
 - STANDARD-Offline-Cache mit Software-Key; keine native FIDO2-/TPM-/Windows-Hello-Offline-Implementierung.
-- `remembered-login.json` speichert bei „Angemeldet bleiben“ eine Session-ID im benutzerbezogenen Config-Verzeichnis. Unter Windows ist sie per DPAPI an das Benutzerkonto gebunden. Unter Linux liegt sie **unverschlüsselt** mit Dateimodus `0600` vor; eine Keyring-Anbindung gibt es nicht.
+- „Login merken“ speichert eine Session-ID, die bis zu 90 Tage gilt. Unter Windows liegt sie in `remembered-login.json`, per DPAPI an das Benutzerkonto gebunden. Unter Linux liegt sie nur im Schlüsselbund des Desktops (Secret Service über `secret-tool`); ohne Schlüsselbund wird nichts gemerkt. Eine Datei älterer Versionen löscht die App. Programme desselben Kontos können einen entsperrten Schlüsselbund lesen.
 - `settings.json` enthält Server-/Tenant-/Benutzer- und UI-Einstellungen, keine Vault-Schlüssel.
 - `policy.json` enthält je Server den zuletzt abgerufenen Policy-Stand, der auch offline gilt. Die Datei ist nicht signiert: Wer sie im Benutzerprofil bearbeiten kann, kann diese Vorgaben bis zum nächsten Serverkontakt verändern.
 - Gesperrt wird manuell, über das Tray-Icon sowie nach Policy bei Inaktivität, Minimieren, Standby und Sperren des Arbeitsplatzes (Grenzen siehe Abschnitt 10.4).
@@ -778,7 +780,7 @@ Diese Checkliste ist eine **Betriebsempfehlung**, kein bereits erteilter Freigab
 - [ ] Backend-Port nicht direkt aus unkontrollierten Netzen erreichbar; Forwarded-Header nur vom festgelegten Proxy.
 - [ ] Proxy→Backend-Strecke angemessen geschützt; kein unbeabsichtigter Klartext über fremde Netzsegmente.
 - [ ] LDAPS und Zertifikatsprüfung aktiv; `InsecureSkipVerify` aus.
-- [ ] SMTP-Verschlüsselung und Relay-Zwang unabhängig vom „TCP erreichbar“-Test nachgewiesen.
+- [ ] SMTP-Verschlüsselung und Relay-Zwang unabhängig von der Testmail nachgewiesen.
 - [ ] Server-Unlock-Key separat und hochentropisch; Host-, Container-, Volume- und Backupzugriffe begrenzt.
 - [ ] Zeitabgleich, OS-Patches, EDR, Datenträgerverschlüsselung und Schutz vor unkontrollierten Crash-Dumps vorhanden.
 

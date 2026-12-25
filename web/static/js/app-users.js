@@ -30,8 +30,8 @@ function setupUsers(ui) {
   function closeUserEditor() {
     editingUser = null;
     const modal = n.querySelector("#userEditModal");
-    if (modal) modal.hidden = true;
     document.body.classList.remove("admin-modal-open");
+    closeModal(modal);
   }
 
   function openUserEditor(user) {
@@ -57,7 +57,7 @@ function setupUsers(ui) {
     const localBlock = n.querySelector("#ue_local_block");
     if (localBlock) localBlock.hidden = user.auth_backend === "ldap";
     n.querySelector("#ue_err").hidden = true;
-    modal.hidden = false;
+    openModal(modal, closeUserEditor, { focus: n.querySelector("#ue_display") });
     document.body.classList.add("admin-modal-open");
   }
 
@@ -434,8 +434,8 @@ function setupUsers(ui) {
 
   function closeUserCreateModal() {
     const modal = n.querySelector("#userCreateModal");
-    if (modal) modal.hidden = true;
     document.body.classList.remove("admin-modal-open");
+    closeModal(modal);
   }
 
   function openUserCreateModal() {
@@ -450,9 +450,8 @@ function setupUsers(ui) {
     const err = n.querySelector("#uc_err");
     if (err) err.hidden = true;
     syncNewUserAuthUI();
-    modal.hidden = false;
+    openModal(modal, closeUserCreateModal, { focus: n.querySelector("#nuser") });
     document.body.classList.add("admin-modal-open");
-    n.querySelector("#nuser").focus();
   }
 
   n.querySelector("#uopenCreate")?.addEventListener("click", openUserCreateModal);

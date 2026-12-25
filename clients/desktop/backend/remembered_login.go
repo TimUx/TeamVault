@@ -46,11 +46,7 @@ func SaveRememberedLogin(serverURL, sessionID string) error {
 	if err != nil {
 		return err
 	}
-	raw, err = protectForAccount(raw)
-	if err != nil {
-		return err
-	}
-	return writeFileAtomic(p, raw)
+	return storeLogin(p, raw)
 }
 
 func LoadRememberedLogin(serverURL string) (string, bool) {
@@ -58,24 +54,19 @@ func LoadRememberedLogin(serverURL string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	raw, err := os.ReadFile(p)
+	raw, err := readLogin(p)
 	if err != nil {
-		return "", false
-	}
-	raw, err = unprotectForAccount(raw)
-	if err != nil {
-		_ = os.Remove(p)
 		return "", false
 	}
 	var rec rememberedLogin
 	if err := json.Unmarshal(raw, &rec); err != nil {
-		_ = os.Remove(p)
+		_ = removeLogin(p)
 		return "", false
 	}
 	if rec.SessionID == "" ||
 		normalizeRememberedServerURL(rec.ServerURL) != normalizeRememberedServerURL(serverURL) ||
 		time.Since(rec.SavedAt) > rememberedLoginMaxAge {
-		_ = os.Remove(p)
+		_ = removeLogin(p)
 		return "", false
 	}
 	return rec.SessionID, true
@@ -86,7 +77,7 @@ func ClearRememberedLogin() error {
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+	if err := removeLogin(p); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	return nil

@@ -35,13 +35,13 @@ CI (Tag `v*`): `.github/workflows/tvcli.yml` baut die vier Standalone-Binaries u
 
 ## Einrichten
 
-### Woher kommen URL, Tenant, Username und API-Key?
+### Woher kommen URL, Tenant, Benutzername und API-Key?
 
-Nach der Anmeldung finden Sie unter **Konto & Sicherheit → Clients** eine persönliche CLI-Übersicht. Dort stehen oben die passenden Downloads und darunter die Server-URL, der Tenant-Slug und Ihr Username. Ein fertiger Login-Befehl kann direkt per Kopier-Icon übernommen werden.
+Nach der Anmeldung finden Sie unter **Konto & Sicherheit → Clients** eine persönliche CLI-Übersicht. Dort stehen oben die passenden Downloads und darunter die Server-URL, der Tenant-Slug und Ihr Benutzername. Ein fertiger Login-Befehl kann direkt per Kopier-Icon übernommen werden.
 
 - **URL:** die URL Ihrer geöffneten TeamVault-Instanz
 - **Tenant-Slug:** wird in der Clients-Übersicht für Ihre aktuelle Organisation angezeigt
-- **Username:** Ihr TeamVault-Username, ebenfalls in der Clients-Übersicht
+- **Benutzername:** Ihr TeamVault-Benutzername, ebenfalls in der Clients-Übersicht
 - **API-Key:** optional; ein Plattform-Administrator erstellt ihn unter **Administration → API-Keys**. Der Token wird nur bei der Erstellung angezeigt und muss sofort sicher gespeichert werden. Für Vault-Zugriff den Scope `vault` verwenden.
 
 ```powershell

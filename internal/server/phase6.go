@@ -3,11 +3,8 @@ package server
 import (
 	"encoding/base64"
 	"encoding/json"
-	"net"
 	"net/http"
-	"net/smtp"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +15,7 @@ import (
 	"github.com/teamvault/teamvault/internal/configstore"
 	"github.com/teamvault/teamvault/internal/cryptocore"
 	"github.com/teamvault/teamvault/internal/instcfg"
+	"github.com/teamvault/teamvault/internal/mailer"
 	"github.com/teamvault/teamvault/internal/offlinepolicy"
 	"github.com/teamvault/teamvault/internal/store"
 	"github.com/teamvault/teamvault/internal/tlsutil"
@@ -420,42 +418,33 @@ func (a *API) handlePutMail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, instcfg.RedactMail(cfg))
 }
 
+// handleTestMail sends a mail to the caller, the same way as real ones.
 func (a *API) handleTestMail(w http.ResponseWriter, r *http.Request) {
-	cfg := a.bundle().Mail
-	if cfg.Host == "" {
-		writeErr(w, http.StatusBadRequest, "mail host not configured")
+	sess, _ := a.sessionFrom(r)
+	b := a.bundle()
+	if b.Mail.Host == "" {
+		writeErr(w, http.StatusBadRequest, "Bitte zuerst einen Mailserver eintragen und speichern.")
 		return
 	}
-	port := cfg.Port
-	if port == 0 {
-		port = 587
-	}
-	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(port))
-	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, "smtp dial: "+err.Error())
+		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	_ = conn.Close()
-	// Optional STARTTLS probe when credentials present (no message body with secrets).
-	if cfg.Username != "" && cfg.Password != "" && cfg.Password != "***" {
-		var auth smtp.Auth
-		auth = smtp.PlainAuth("", cfg.Username, cfg.Password, cfg.Host)
-		if cfg.UseTLS {
-			tlsCfg, err := tlsutil.ClientConfig(cfg.Host, a.bundle().CACertPEM, false)
-			if err != nil {
-				writeErr(w, http.StatusBadRequest, err.Error())
-				return
-			}
-			c, err := smtp.Dial(addr)
-			if err == nil {
-				_ = c.StartTLS(tlsCfg)
-				_ = c.Auth(auth)
-				_ = c.Quit()
-			}
-		}
+	if strings.TrimSpace(u.Email) == "" {
+		writeErr(w, http.StatusBadRequest, "In Ihrem Konto fehlt eine E-Mail-Adresse. Die Testmail geht an Ihre eigene Adresse.")
+		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "note": "tcp reachable"})
+	if err := mailer.SendTest(b.Mail, b.CACertPEM, u.Email, "TeamVault: Testmail",
+		"Diese Testmail wurde in der Administration von TeamVault ausgelöst. Der Mailversand funktioniert."); err != nil {
+		writeErr(w, http.StatusBadGateway, "Testmail nicht gesendet: "+err.Error())
+		return
+	}
+	note := "Testmail an " + u.Email + " gesendet."
+	if !b.Mail.Enabled {
+		note += " Der Mailversand ist noch ausgeschaltet."
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "note": note})
 }
 
 func (a *API) handleGetCrypto(w http.ResponseWriter, r *http.Request) {

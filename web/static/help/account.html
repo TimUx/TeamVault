@@ -48,7 +48,7 @@
             <li>Authenticator-App (Microsoft Authenticator, Google Authenticator, Aegis, …) öffnen → Konto hinzufügen → QR scannen <em>oder</em> Secret/otpauth manuell einfügen.</li>
             <li>Den aktuellen 6-stelligen Code unter <strong>Code bestätigen</strong> eintragen → <strong>Aktivieren</strong>.</li>
             <li>Ist TOTP schon aktiv (z. B. neues Smartphone): zuerst mit dem aktuellen Code oder dem Login-Passwort bestätigen. Der bisherige Authenticator gilt weiter, bis der neue Code bestätigt ist.</li>
-            <li>Beim nächsten Login: zuerst Username und Passwort (oder Passkey). Ist TOTP aktiv, folgt ein <strong>zweiter Schritt</strong> mit sechs Einzelfeldern für den Authenticator-Code.</li>
+            <li>Beim nächsten Login: zuerst Benutzername und Passwort (oder Passkey). Ist TOTP aktiv, folgt ein <strong>zweiter Schritt</strong> mit sechs Einzelfeldern für den Authenticator-Code.</li>
           </ol>
         </div>
 
@@ -64,7 +64,7 @@
           <h3>Was bedeutet die otpauth-URL?</h3>
           <table class="help-kv">
             <tr><th>issuer</th><td>TeamVault (Anzeigename in der App)</td></tr>
-            <tr><th>account</th><td>Ihr Username</td></tr>
+            <tr><th>account</th><td>Ihr Benutzername</td></tr>
             <tr><th>secret</th><td>Base32-Schlüssel (nur einmal sichtbar)</td></tr>
             <tr><th>period / digits</th><td>30 Sekunden, 6 Stellen (Standard)</td></tr>
           </table>
@@ -78,6 +78,7 @@
             <li>Namen vergeben (z.&nbsp;B. <code>Notebook Windows Hello</code>).</li>
             <li><strong>Registrieren</strong>, mit 2FA-Code oder Login-Passwort bestätigen — danach Browser/OS-Dialog (PIN, Fingerabdruck, Sicherheitsschlüssel).</li>
             <li>Der Passkey erscheint in der Liste; löschen ist jederzeit möglich.</li>
+            <li>Jede Anmeldung damit verlangt PIN, Fingerabdruck oder Gesicht. Ein Sicherheitsschlüssel braucht dafür eine PIN.</li>
           </ol>
           <p class="help-note"><strong>Kein TeamVault-QR für Passkeys:</strong> Die Einrichtung läuft über WebAuthn im Browser. Wenn Sie ein Smartphone als Authenticator nutzen, kann <em>der Browser</em> einen eigenen QR anzeigen — das steuert nicht TeamVault.</p>
         </div>
@@ -132,7 +133,7 @@
           <p>Danach in der installierten App anmelden und unter <strong>Offline-Vault</strong> synchronisieren. Auf iPhone und iPad gilt eine Offline-Kopie aus Safari dort nicht.</p>
           <p class="help-note">Die App ist die Web-UI in einem eigenen Fenster: offline nur lesen, synchronisieren nur von Hand. Minimieren und Gerätesperre erkennt sie nicht zuverlässig; dafür auf PCs den Desktop-Client verwenden.</p>
           <h2 id="settings">Einstellungen</h2>
-          <p>Unter <strong>Einstellungen</strong> ändern Sie Anzeigename und E-Mail-Adresse. Der Username bleibt unveränderlich. Im Abschnitt <strong>Darstellung</strong> wählen Sie das Theme: <strong>Systemeinstellung</strong> (folgt automatisch der Betriebssystem-Präferenz, auch live bei Umschaltung), <strong>Hell</strong> oder <strong>Dunkel</strong>. Zusätzlich wählen Sie das Farbdesign: <strong>Blau</strong> (Standard), <strong>Indigo</strong>, <strong>Teal</strong>, <strong>Graphit</strong>, <strong>Rose</strong>, <strong>Amber</strong> oder <strong>Emerald</strong>. Das Sonne/Mond-Icon oben rechts bleibt als schneller manueller Umschalter erhalten.</p>
+          <p>Unter <strong>Einstellungen</strong> ändern Sie Anzeigename und E-Mail-Adresse. Der Benutzername bleibt unveränderlich. Im Abschnitt <strong>Darstellung</strong> wählen Sie das Theme: <strong>Systemeinstellung</strong> (folgt automatisch der Betriebssystem-Präferenz, auch live bei Umschaltung), <strong>Hell</strong> oder <strong>Dunkel</strong>. Zusätzlich wählen Sie das Farbdesign: <strong>Blau</strong> (Standard), <strong>Indigo</strong>, <strong>Teal</strong>, <strong>Graphit</strong>, <strong>Rose</strong>, <strong>Amber</strong> oder <strong>Emerald</strong>. Das Sonne/Mond-Icon oben rechts bleibt als schneller manueller Umschalter erhalten.</p>
           <figure class="help-figure">
             <img src="/help/img/account-settings.png" alt="Einstellungen mit Name, E-Mail-Adresse, Theme- und Farbdesign-Auswahl" width="1100" height="720" loading="lazy" />
             <figcaption>Persönliche Einstellungen</figcaption>
@@ -158,7 +159,7 @@
             <figcaption>Panel „Vault entsperren“ mit Recovery-Bereich</figcaption>
           </figure>
           <ol>
-            <li>Login normal <strong>online</strong> durchführen (Username, Login-Passwort; ggf. Organisation und TOTP). Recovery per Recovery-Kit setzt eine aktive Online-Sitzung voraus.</li>
+            <li>Login normal <strong>online</strong> durchführen (Benutzername, Login-Passwort; ggf. Organisation und TOTP). Recovery per Recovery-Kit setzt eine aktive Online-Sitzung voraus.</li>
             <li>Im Panel <strong>Vault entsperren</strong> den Bereich <strong>Recovery</strong> öffnen (<strong>Recovery-Optionen anzeigen</strong>) und <strong>Master-Passwort wiederherstellen</strong> wählen.</li>
             <li>Ihr heruntergeladenes <strong>Recovery-Kit</strong> (Base64) einfügen und ein neues Master-Passwort setzen.</li>
             <li><strong>Mit Recovery-Kit wiederherstellen</strong> ausführen — der private Schlüssel wird clientseitig entschlüsselt und mit dem neuen Master-Passwort neu versiegelt.</li>
@@ -169,7 +170,7 @@
         <h2 id="login">Beim Login nutzen</h2>
         <figure class="help-figure">
           <img src="/help/img/login.png" alt="Login-Formular" width="1100" height="720" loading="lazy" />
-          <figcaption>Login Schritt 1: Username, Passwort oder Passkey</figcaption>
+          <figcaption>Login Schritt 1: Benutzername, Passwort oder Passkey</figcaption>
         </figure>
         <figure class="help-figure">
           <img src="/help/img/login-totp.png" alt="Login TOTP Schritt 2" width="1100" height="720" loading="lazy" />
@@ -177,11 +178,11 @@
         </figure>
         <div class="help-step">
           <ol>
-            <li><strong>Schritt 1:</strong> Username und <strong>Login-Passwort</strong> (lokal: mindestens 16 Zeichen, Groß-/Klein, Ziffer, Sonderzeichen, keine Umlaute) — oder Button <strong>Passkey</strong>. Passen die Daten zu mehreren Organisationen, wählen Sie danach die richtige aus. Gelingt die Anmeldung nicht, obwohl das Passwort stimmt, tragen Sie unter <strong>Organisation angeben</strong> den Slug ein, den Ihnen Ihr Administrator nennt.</li>
+            <li><strong>Schritt 1:</strong> Benutzername und <strong>Login-Passwort</strong> (lokal: mindestens 16 Zeichen, Groß-/Klein, Ziffer, Sonderzeichen, keine Umlaute) — oder Button <strong>Passkey</strong>. Passen die Daten zu mehreren Organisationen, wählen Sie danach die richtige aus. Gelingt die Anmeldung nicht, obwohl das Passwort stimmt, tragen Sie unter <strong>Organisation angeben</strong> den Slug ein, den Ihnen Ihr Administrator nennt.</li>
             <li><strong>Schritt 2 (nur bei aktivem TOTP):</strong> Sechs Einzelfelder für den Authenticator-Code — Auto-Weiter beim Tippen, Einfügen per Paste möglich. <strong>Zurück</strong> kehrt zu Schritt 1.</li>
             <li>Bei der ersten Anmeldung mit einem Passwort vom Administrator legen Sie zuerst ein eigenes fest.</li>
             <li>Danach Vault mit dem <strong>Master-Passwort</strong> entsperren (oder Onboarding beim ersten Mal). Das Master-Passwort muss mindestens 16 Zeichen sowie Groß-/Kleinbuchstaben, eine Ziffer und ein Sonderzeichen enthalten; Umlaute und Leerzeichen sind erlaubt.</li>
-            <li>Für die CLI stehen unter <strong>Konto &amp; Sicherheit → Clients</strong> oben die passenden Downloads und darunter Server-URL, Tenant-Slug, Username plus kopierbarer Login-Befehl bereit. API-Key-Tokens werden nur bei der Erstellung durch einen Plattform-Administrator einmal angezeigt.</li>
+            <li>Für die CLI stehen unter <strong>Konto &amp; Sicherheit → Clients</strong> oben die passenden Downloads und darunter Server-URL, Tenant-Slug, Benutzername plus kopierbarer Login-Befehl bereit. API-Key-Tokens werden nur bei der Erstellung durch einen Plattform-Administrator einmal angezeigt.</li>
           </ol>
           <p class="help-note">Ohne eingerichtetes TOTP entfällt Schritt 2. Passkey ersetzt nur das Login — ohne Master-Passwort kein Vault-Zugriff. Die CLI kann TOTP optional im selben Formular mitschicken.</p>
         </div>

@@ -1,5 +1,7 @@
 # Phase 9–13 Security Self-Check
 
+> **Hinweis:** Die Browser-Erweiterung, die einige Zeilen nennen, ist nicht mehr Teil des Projekts.
+
 ## Phase 9 – Hardening
 
 | # | Check | Status |

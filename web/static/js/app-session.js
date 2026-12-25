@@ -501,6 +501,8 @@ function setupSession(ui) {
     vault.secretAccess = null;
     ui.closeShareEditor();
     ui.closeSecretModal();
+    closeAllModals();
+    document.body.classList.remove("admin-modal-open", "secret-modal-open");
     ui.currentSecret = null;
     ui.currentSecretPayload = null;
     ui.currentSecretTitle = "";
