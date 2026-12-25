@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -87,6 +89,7 @@ func New(app *bootstrap.Result) *API {
 	}
 	api.loadTOTPCounters(filepath.Join(app.DataDir, "totp-counters.json"))
 	api.Sessions.SetIdle(idle)
+	api.fixLDAPTenants()
 	go api.ldapSyncLoop()
 	go api.maintenanceLoop()
 	if os.Getenv("TEAMVAULT_AUDIT_STDOUT") == "1" {
@@ -207,7 +210,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/setup/status", a.handleSetupStatus)
 	mux.HandleFunc("POST /api/setup/commit", a.handleSetupCommit)
 	a.registerPublicAccess(mux)
-	mux.HandleFunc("GET /api/auth/tenants", a.handleAuthTenants)
+	mux.HandleFunc("GET /api/auth/options", a.handleAuthOptions)
 	mux.HandleFunc("POST /api/auth/login", a.handleLogin)
 	mux.HandleFunc("POST /api/auth/logout", a.handleLogout)
 	mux.HandleFunc("GET /api/me", a.handleMe)
@@ -484,7 +487,9 @@ type loginReq struct {
 	RememberLogin bool   `json:"remember_login"`
 }
 
-func (a *API) handleAuthTenants(w http.ResponseWriter, r *http.Request) {
+// handleAuthOptions tells what the login page has to show. Names of tenants stay
+// private; only those that offer SSO appear, since their button needs a target.
+func (a *API) handleAuthOptions(w http.ResponseWriter, r *http.Request) {
 	if !a.App.Config.Initialized {
 		writeErr(w, http.StatusConflict, "setup not completed")
 		return
@@ -495,25 +500,51 @@ func (a *API) handleAuthTenants(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type row struct {
-		Slug string `json:"slug"`
-		Name string `json:"name"`
-		SSO  string `json:"sso,omitempty"` // label of the login button
+		Slug  string `json:"slug"`
+		Label string `json:"label"` // of the login button
 	}
 	b := a.bundle()
-	out := make([]row, 0, len(list))
+	sso, active := []row{}, 0
 	for _, t := range list {
 		if t.Status == "disabled" {
 			continue
 		}
-		out = append(out, row{Slug: t.Slug, Name: t.Name, SSO: ssoLabel(b.OIDCForTenant(string(t.ID)))})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Name == out[j].Name {
-			return out[i].Slug < out[j].Slug
+		active++
+		if label := ssoLabel(b.OIDCForTenant(string(t.ID))); label != "" {
+			sso = append(sso, row{Slug: t.Slug, Label: label})
 		}
-		return out[i].Name < out[j].Name
-	})
-	writeJSON(w, http.StatusOK, out)
+	}
+	slices.SortFunc(sso, func(x, y row) int { return cmp.Or(cmp.Compare(x.Label, y.Label), cmp.Compare(x.Slug, y.Slug)) })
+	writeJSON(w, http.StatusOK, map[string]any{"several_tenants": active > 1, "sso": sso})
+}
+
+// onlyTenant returns the slug of the only active tenant, or "" if there are more.
+func (a *API) onlyTenant(ctx context.Context) (string, error) {
+	list, err := a.App.Vault.ListTenants(ctx)
+	if err != nil {
+		return "", err
+	}
+	list = slices.DeleteFunc(list, func(t store.Tenant) bool { return t.Status == "disabled" })
+	if len(list) != 1 {
+		return "", nil
+	}
+	return list[0].Slug, nil
+}
+
+// candidateUser returns the account of a login that is otherwise complete.
+func (a *API) candidateUser(r *http.Request, c pendingCandidate) (*store.UserRecord, error) {
+	if c.UserID != "" {
+		return a.App.Vault.GetUser(r.Context(), c.TenantID, c.UserID)
+	}
+	b := a.bundle()
+	if b.HasOwnLDAP(string(c.TenantID)) || !b.LDAPShared(string(c.TenantID)) || !b.LDAP.Enabled {
+		return nil, store.ErrNotFound // changed in the meantime
+	}
+	u, created, err := a.ldapFirstLogin(r.Context(), c.TenantID, b.WithTrust(b.LDAP), c.LDAPName, c.LDAPDN)
+	if created {
+		a.auditAccount(r, c.TenantID, u, "auth.ldap_provision", nil)
+	}
+	return u, err
 }
 
 func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -537,7 +568,7 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 			a.handleLoginTOTPStep(w, r, req.LoginToken, req.TOTPCode, ip)
 			return
 		}
-		user, err := a.App.Vault.GetUser(r.Context(), pending.TenantID, pending.UserID)
+		user, err := a.candidateUser(r, pending.Candidates[0])
 		tenant, terr := a.App.Vault.GetTenant(r.Context(), pending.TenantID)
 		if err != nil || terr != nil || user.Status == "disabled" || tenant.Status == "disabled" {
 			writeErr(w, http.StatusUnauthorized, "invalid login")
@@ -552,6 +583,14 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if req.LoginToken != "" {
 		a.handleLoginTOTPStep(w, r, req.LoginToken, req.TOTPCode, ip)
 		return
+	}
+	if strings.TrimSpace(req.TenantSlug) == "" {
+		slug, err := a.onlyTenant(r.Context())
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "tenant lookup failed")
+			return
+		}
+		req.TenantSlug = slug
 	}
 	userKey := strings.ToLower(strings.TrimSpace(req.TenantSlug)) + ":" + strings.ToLower(strings.TrimSpace(req.Username))
 	if userKey != ":" && !a.loginRL.allow("login:user:"+userKey, 10, time.Minute) {
@@ -650,14 +689,26 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 	a.writeLoginSuccess(w, r, user, tenant, req.RememberLogin, "")
 }
 
+// handleTenantlessLogin finds the tenant by name and password, and asks only if
+// several fit. The password must not reach a server that some tenant's admin
+// chose, unless the name has an account in that tenant only. Everybody else
+// with a directory of their own has to name the tenant.
 func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req loginReq) {
 	tenants, err := a.App.Vault.ListTenants(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "tenant lookup failed")
 		return
 	}
+	type account struct {
+		tenant store.Tenant
+		user   *store.UserRecord
+		key    string
+	}
+	b := a.bundle()
 	var matches []pendingCandidate
-	var users, failed []*store.UserRecord
+	var own []account // in a directory of the tenant's own
+	var fresh []store.Tenant
+	var failed []*store.UserRecord
 	var reasons []string
 	ip := a.clientIP(r)
 	// Failures count in every tenant, whether or not the name exists there. The
@@ -665,38 +716,65 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 	var wait time.Duration
 	var unknown []string
 	checked := false
+	check := func(x account) {
+		checked = true
+		if !authenticateUser(a, &x.tenant, x.user, req.Password) {
+			a.loginGuard.failed(x.key, ip, x.user)
+			failed = append(failed, x.user)
+			reasons = append(reasons, "password")
+			return
+		}
+		if x.user.Status == "disabled" {
+			failed = append(failed, x.user)
+			reasons = append(reasons, "disabled")
+			return
+		}
+		matches = append(matches, pendingCandidate{UserID: x.user.ID, TenantID: x.tenant.ID, Slug: x.tenant.Slug, Name: x.tenant.Name})
+	}
 	for _, tenant := range tenants {
 		if tenant.Status == "disabled" {
 			continue
 		}
 		user, uerr := a.App.Vault.GetUserByUsername(r.Context(), tenant.ID, req.Username)
-		key := guardKey(tenant.ID, req.Username)
-		if left := a.loginGuard.wait(key, ip); left > 0 {
+		x := account{tenant, user, guardKey(tenant.ID, req.Username)}
+		ownLDAP := b.HasOwnLDAP(string(tenant.ID))
+		if left := a.loginGuard.wait(x.key, ip); left > 0 {
 			wait = max(wait, left)
 			continue
 		}
 		if uerr != nil {
-			unknown = append(unknown, key)
+			unknown = append(unknown, x.key)
+			if !ownLDAP && b.LDAPShared(string(tenant.ID)) {
+				fresh = append(fresh, tenant)
+			}
 			continue
 		}
-		checked = true
-		if !authenticateUser(a, &tenant, user, req.Password) {
-			a.loginGuard.failed(key, ip, user)
-			failed = append(failed, user)
-			reasons = append(reasons, "password")
+		if user.AuthBackend == "ldap" && ownLDAP {
+			own = append(own, x)
 			continue
 		}
-		if user.Status == "disabled" {
-			failed = append(failed, user)
-			reasons = append(reasons, "disabled")
-			continue
+		check(x)
+	}
+	if !checked && wait == 0 {
+		// First login of somebody from the instance-wide directory.
+		if len(fresh) > 0 && b.LDAP.Enabled {
+			if dn, err := ldapauth.Authenticate(b.WithTrust(b.LDAP), req.Username, req.Password); err == nil {
+				for _, t := range fresh {
+					matches = append(matches, pendingCandidate{LDAPName: req.Username, LDAPDN: dn, TenantID: t.ID, Slug: t.Slug, Name: t.Name})
+				}
+			}
 		}
-		matches = append(matches, pendingCandidate{UserID: user.ID, TenantID: tenant.ID, Slug: tenant.Slug, Name: tenant.Name})
-		users = append(users, user)
+		if len(matches) == 0 && len(own) == 1 {
+			check(own[0])
+			own = nil
+		}
 	}
 	if len(matches) == 0 {
 		for i, u := range failed {
 			a.auditLoginFailed(r, u.TenantID, u, reasons[i])
+		}
+		for _, x := range own {
+			unknown = append(unknown, x.key)
 		}
 		for _, key := range unknown {
 			a.loginGuard.failed(key, ip, nil)
@@ -725,15 +803,16 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 		writeJSON(w, http.StatusOK, map[string]any{"needs_tenant": true, "login_token": token, "tenants": choices})
 		return
 	}
-	tenant, err := a.App.Vault.GetTenant(r.Context(), matches[0].TenantID)
-	if err != nil {
+	tenant, terr := a.App.Vault.GetTenant(r.Context(), matches[0].TenantID)
+	user, uerr := a.candidateUser(r, matches[0])
+	if terr != nil || uerr != nil || user.Status == "disabled" {
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
-	if !a.gateTOTPOrIssueToken(w, r, users[0], tenant, req.TOTPCode, req.RememberLogin, "") {
+	if !a.gateTOTPOrIssueToken(w, r, user, tenant, req.TOTPCode, req.RememberLogin, "") {
 		return
 	}
-	a.writeLoginSuccess(w, r, users[0], tenant, req.RememberLogin, "")
+	a.writeLoginSuccess(w, r, user, tenant, req.RememberLogin, "")
 }
 
 func authenticateUser(a *API, tenant *store.Tenant, user *store.UserRecord, pass string) bool {

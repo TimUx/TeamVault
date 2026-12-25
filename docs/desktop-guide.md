@@ -48,7 +48,7 @@ WebKitGTK (`libwebkit2gtk-4.1`) muss auf dem System vorhanden sein (auf den meis
 
 1. **Server-URL** eingeben → „Weiter“.
 2. **Login** (Benutzername/Passwort).
-3. Bei mehreren Tenant-Zuordnungen den Tenant im Dropdown auswählen; bei genau einem Tenant wird er automatisch verwendet.
+3. Bei mehreren Tenant-Zuordnungen den Tenant im Dropdown auswählen; bei genau einem Tenant wird er automatisch verwendet. Gelingt die Anmeldung trotz richtigem Passwort nicht, unter **Organisation angeben** den Tenant-Slug eintragen (etwa bei eigenem LDAP-Verzeichnis des Tenants).
 4. Falls aktiviert, den TOTP-Code in einem eigenen zweiten Schritt eingeben.
 5. **Master-Passwort** zum Entsperren des Vaults (verlässt nie das Gerät).
 6. Vault-Liste: Suche, Tag-Filter als Chips, Favoriten, Filter „Eigene“/„Geteilt“, Secret öffnen zum Ansehen/Kopieren/TOTP/Freigabe-Verwaltung; Detailaktionen nutzen dieselben flachen Inline-Icons wie die Web-UI.

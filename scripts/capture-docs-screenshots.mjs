@@ -283,9 +283,6 @@ async function captureLoginTotpStep(page) {
   await page.context().clearCookies();
   await page.goto(`${BASE}/login`);
   await page.waitForSelector("#user", { timeout: 15000 });
-  if (await page.locator("#slug").isVisible().catch(() => false)) {
-    await page.selectOption("#slug", TENANT_SLUG);
-  }
   await page.fill("#user", LOGIN_USER);
   await page.fill("#pw", LOGIN_PW);
   await page.click("#doLogin");
@@ -498,10 +495,7 @@ async function main() {
 
   console.log("Login…");
   await page.goto(`${BASE}/login`);
-  await page.waitForSelector('#slug option[value="demo"]', { state: "attached", timeout: 60000 });
-  if (await page.locator("#slug").isVisible().catch(() => false)) {
-    await page.selectOption("#slug", TENANT_SLUG);
-  }
+  await page.waitForSelector("#user", { timeout: 60000 });
   await shot(page, "login.png");
 
   await loginCookie(context);

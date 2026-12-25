@@ -1037,8 +1037,13 @@ function appShellHTML() {
                     ${hintBox("Tenants anlegen und verwalten (Plattform-Administrator).")}
                     <div id="tlist" class="list"></div>
                     <label for="tname">Name</label><input id="tname" />
-                    <label for="tslug">Slug</label><input id="tslug" />
+                    <label for="tslug">Slug</label><input id="tslug" autocapitalize="none" spellcheck="false" placeholder="z. B. zweigstelle-nord" />
+                    <label for="trecovery">Recovery</label>
+                    <select id="trecovery"><option value="user_kit">Recovery-Kit je Benutzer</option><option value="admin_escrow">Zusätzlich durch Administratoren (Escrow)</option></select>
+                    <label for="tadmin">Benutzername des ersten Administrators</label><input id="tadmin" autocomplete="off" />
+                    <label for="tadminmail">E-Mail des Administrators (optional)</label><input id="tadminmail" type="email" autocomplete="off" />
                     <div class="row"><button class="btn-accent" type="button" id="tcreate">Tenant anlegen</button></div>
+                    <div class="ok" id="tadmin_out" role="status" hidden></div>
                   </div>
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="migrate" hidden>
                     ${hintBox("Überträgt nur verschlüsselte Daten. Bestätigung: MIGRATE")}

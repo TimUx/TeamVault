@@ -53,9 +53,9 @@ func TestSetupCommitAndLoginHTTP(t *testing.T) {
 		t.Fatal(status)
 	}
 
-	tenants := getJSONSlice(t, ts.URL+"/api/auth/tenants")
-	if len(tenants) != 1 || tenants[0]["slug"] != "t1" || tenants[0]["name"] != "T" {
-		t.Fatalf("auth tenants: %#v", tenants)
+	options := getJSON(t, ts.URL+"/api/auth/options")
+	if options["several_tenants"] != false || len(options["sso"].([]any)) != 0 {
+		t.Fatalf("login options: %#v", options)
 	}
 
 	jar := &cookieJar{m: map[string]string{}}
@@ -92,21 +92,6 @@ func getJSON(t *testing.T, url string) map[string]any {
 	var m map[string]any
 	_ = json.NewDecoder(res.Body).Decode(&m)
 	return m
-}
-
-func getJSONSlice(t *testing.T, url string) []map[string]any {
-	t.Helper()
-	res, err := http.Get(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	var out []map[string]any
-	_ = json.NewDecoder(res.Body).Decode(&out)
-	if res.StatusCode >= 300 {
-		t.Fatalf("%d %v", res.StatusCode, out)
-	}
-	return out
 }
 
 func getJSONCookie(t *testing.T, url string, jar *cookieJar) map[string]any {

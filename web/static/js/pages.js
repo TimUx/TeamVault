@@ -264,27 +264,37 @@ function renderLogin(app) {
       ${insecureConnectionHtml()}
       ${hintBox("Login-Passwort oder Passkey. Zum Entschlüsseln des Vaults brauchen Sie weiterhin Ihr Master-Passwort.")}
       ${hintBox("Für die Wiederherstellung per Recovery-Kit ist eine Online-Anmeldung erforderlich. Danach öffnet sich im Entsperrbildschirm direkt der Recovery-Bereich.", { id: "loginRecoverHint", hidden: true })}
-      <div id="tenantChoice">
-        <label for="slug">Organisation</label>
-        <select id="slug" autocomplete="organization" disabled>
-          <option value="">Lade Organisationen…</option>
-        </select>
-        ${hintBox("Bestehende Mandanten — Auswahl für diesen Login.")}
-      </div>
       <label for="user">Username</label><input id="user" autocomplete="username" />
       <label for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password" />
       <label class="inline"><input id="rememberLogin" type="checkbox" /> Login merken (max. 90 Tage, Master-Passwort bleibt erforderlich)</label>
-      <div class="error login-err" hidden></div>
+      <details id="orgBox" hidden>
+        <summary>Organisation angeben</summary>
+        <label for="org">Organisation (Slug)</label>
+        <input id="org" autocomplete="organization" autocapitalize="none" spellcheck="false" aria-describedby="orgHint" />
+        <p class="hint" id="orgHint">Nur nötig, wenn die Anmeldung ohne diese Angabe nicht gelingt, zum Beispiel weil Ihre Organisation ein eigenes Verzeichnis (LDAP) nutzt. Den Slug nennt Ihnen Ihr Administrator.</p>
+      </details>
+      <div class="error login-err" role="alert" hidden></div>
       <div class="row">
         <button class="btn-accent" type="submit" id="doLogin">Anmelden</button>
         <button class="btn-ghost" type="button" id="doPasskey">Passkey</button>
-        <button class="btn-ghost" type="button" id="doSSO" hidden></button>
       </div>
+      <div class="row" id="ssoRow" hidden></div>
       <div id="offlineLogin" class="offline-login" hidden>
         <hr />
         ${hintBox("Ohne Netzwerk: gespeicherte Offline-Kopie mit Master-Passwort und dem eingerichteten Software- und/oder FIDO2-Key entsperren (kein Login, kein TOTP).")}
         <p class="error" id="offlineExpired" hidden role="alert"></p>
         <button class="btn-ghost btn-with-ico" type="button" id="doOffline">${btnLabel("unlock", "Offline entsperren")}</button>
+      </div>
+    </form>
+    <form id="loginStepTenant" hidden>
+      <p class="login-step-title">Organisation wählen</p>
+      ${hintBox("Ihre Zugangsdaten passen zu mehreren Organisationen.")}
+      <label for="slug">Organisation</label>
+      <select id="slug"></select>
+      <div class="error login-err" role="alert" hidden></div>
+      <div class="row">
+        <button class="btn-accent" type="submit">Weiter</button>
+        <button class="btn-ghost" type="button" id="tenantBack">Zurück</button>
       </div>
     </form>
     <div id="loginStep2" hidden>
@@ -299,7 +309,9 @@ function renderLogin(app) {
     </div>
   </div>`);
   const slugSel = n.querySelector("#slug");
-  const tenantChoice = n.querySelector("#tenantChoice");
+  const stepTenant = n.querySelector("#loginStepTenant");
+  const orgBox = n.querySelector("#orgBox");
+  const orgInput = n.querySelector("#org");
   const step1 = n.querySelector("#loginStep1");
   const step2 = n.querySelector("#loginStep2");
   const recoveryIntent = new URLSearchParams(location.search).get("recover") === "1";
@@ -339,6 +351,7 @@ function renderLogin(app) {
   function showTotpStep(token) {
     pendingLoginToken = token;
     step1.hidden = true;
+    stepTenant.hidden = true;
     step2.hidden = false;
     setLoginErr("");
     totpCtrl.clear();
@@ -347,6 +360,7 @@ function renderLogin(app) {
   function showStep1() {
     pendingLoginToken = "";
     step2.hidden = true;
+    stepTenant.hidden = true;
     step1.hidden = false;
     setLoginErr("");
     totpCtrl.clear();
@@ -355,85 +369,107 @@ function renderLogin(app) {
   if (ssoReturn.get("sso")) showTotpStep(ssoReturn.get("sso"));
   else if (ssoError) setLoginErr(ssoErrorText(ssoError));
 
-  async function finishAuth(res, tenantSlug) {
+  function showTenantStep(res) {
+    pendingLoginToken = res.login_token;
+    slugSel.replaceChildren(...res.tenants.map((t) => new Option(t.name === t.slug ? t.name : `${t.name} (${t.slug})`, t.slug)));
+    let last = "";
+    try { last = localStorage.getItem("tv-tenant-slug") || ""; } catch (_) {}
+    if (res.tenants.some((t) => t.slug === last)) slugSel.value = last;
+    step1.hidden = true;
+    stepTenant.hidden = false;
+    setLoginErr("");
+    slugSel.focus();
+  }
+
+  async function finishAuth(res) {
+    if (res.needs_tenant) {
+      showTenantStep(res);
+      return;
+    }
     if (res.needs_totp && res.login_token) {
       showTotpStep(res.login_token);
       return;
     }
-    if (tenantSlug) {
-      try { localStorage.setItem("tv-tenant-slug", tenantSlug); } catch (_) {}
-    }
+    n.querySelector("#pw").value = "";
     tvGo(pendingSetupPage(res) || (recoveryIntent ? "/app?recover=1" : "/app"));
   }
+  const orgSlug = () => (orgBox.hidden ? "" : orgInput.value.trim().toLowerCase());
   (async () => {
     try {
-      const tenants = await api("/api/auth/tenants");
-      slugSel.innerHTML = "";
-      if (!tenants.length) {
-        slugSel.innerHTML = '<option value="">Keine Organisation vorhanden</option>';
-        return;
-      }
-      let saved = "";
-      try { saved = localStorage.getItem("tv-tenant-slug") || ""; } catch (_) {}
-      tenants.sort((a, b) => a.name.localeCompare(b.name, "de"));
-      for (const t of tenants) {
-        const o = document.createElement("option");
-        o.value = t.slug;
-        o.textContent = t.name === t.slug ? t.name : `${t.name} (${t.slug})`;
-        o.dataset.sso = t.sso || "";
-        slugSel.appendChild(o);
-      }
-      slugSel.disabled = false;
-      if (tenants.length === 1) tenantChoice.hidden = true;
-      if (saved && tenants.some((t) => t.slug === saved)) slugSel.value = saved;
-      else if (tenants.length === 1) slugSel.value = tenants[0].slug;
-      if (ssoReturn.get("tenant")) slugSel.value = ssoReturn.get("tenant");
-      paintSSO();
+      const options = await api("/api/auth/options");
+      orgBox.hidden = !options.several_tenants;
+      try { orgInput.value = localStorage.getItem("tv-login-org") || ""; } catch (_) {}
+      orgBox.open = !!orgInput.value;
+      paintSSO(options.sso);
     } catch (e) {
-      slugSel.innerHTML = '<option value="">Organisationen konnten nicht geladen werden</option>';
       const problem = await offlineCopyProblem();
       setLoginErr(e.message + " " + (problem || "Sie können die Offline-Kopie auf diesem Gerät entsperren."));
     }
   })();
-  function paintSSO() {
-    const label = slugSel.selectedOptions[0]?.dataset.sso || "";
-    n.querySelector("#doSSO").hidden = !label;
-    n.querySelector("#doSSO").textContent = label;
+  function paintSSO(list) {
+    const row = n.querySelector("#ssoRow");
+    row.hidden = !list.length;
+    row.replaceChildren(...list.map((t) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-ghost";
+      const unique = list.filter((x) => x.label === t.label).length === 1;
+      btn.textContent = unique ? t.label : `${t.label} (${t.slug})`;
+      btn.onclick = () => {
+        const q = new URLSearchParams({ tenant: t.slug });
+        if (n.querySelector("#rememberLogin").checked) q.set("remember", "1");
+        if (recoveryIntent) q.set("recover", "1");
+        location.href = tvPath("/api/auth/oidc/start") + "?" + q;
+      };
+      return btn;
+    }));
   }
-  slugSel.addEventListener("change", paintSSO);
-  n.querySelector("#doSSO").onclick = () => {
-    const q = new URLSearchParams({ tenant: slugSel.value });
-    if (n.querySelector("#rememberLogin").checked) q.set("remember", "1");
-    if (recoveryIntent) q.set("recover", "1");
-    try { localStorage.setItem("tv-tenant-slug", slugSel.value); } catch (_) {}
-    location.href = tvPath("/api/auth/oidc/start") + "?" + q;
-  };
   step1.onsubmit = async (ev) => {
     ev.preventDefault();
     setLoginErr("");
     try {
-      const tenantSlug = tenantChoice.hidden ? "" : slugSel.value.trim();
-      if (!tenantChoice.hidden && !tenantSlug) throw new Error("Bitte Organisation wählen");
+      const org = orgSlug();
       const res = await api("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({
-          tenant_slug: tenantSlug,
+          tenant_slug: org,
           username: n.querySelector("#user").value.trim(),
           password: n.querySelector("#pw").value,
           remember_login: n.querySelector("#rememberLogin").checked,
         }),
       });
-      await finishAuth(res, tenantSlug);
+      // Remembered only once it has worked, and forgotten when left empty.
+      try {
+        if (org) localStorage.setItem("tv-login-org", org);
+        else localStorage.removeItem("tv-login-org");
+      } catch (_) {}
+      await finishAuth(res);
     } catch (e) {
       setLoginErr(e.message);
     }
   };
+  stepTenant.onsubmit = async (ev) => {
+    ev.preventDefault();
+    setLoginErr("");
+    const slug = slugSel.value;
+    try {
+      const res = await api("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ login_token: pendingLoginToken, tenant_slug: slug }),
+      });
+      try { localStorage.setItem("tv-tenant-slug", slug); } catch (_) {}
+      await finishAuth(res);
+    } catch (e) {
+      showStep1();
+      setLoginErr(`${e.message}. Bitte noch einmal anmelden.`);
+    }
+  };
+  n.querySelector("#tenantBack").onclick = showStep1;
   n.querySelector("#doPasskey").onclick = async () => {
     setLoginErr("");
     try {
       if (!window.PublicKeyCredential) throw new Error("Passkeys werden von diesem Browser nicht unterstützt");
-      const tenant = slugSel.value.trim();
-      if (!tenant) throw new Error("Bitte Organisation wählen");
+      const tenant = orgSlug();
       const username = n.querySelector("#user").value.trim();
       const begin = await api("/api/webauthn/login/begin", {
         method: "POST",
@@ -452,7 +488,7 @@ function renderLogin(app) {
           remember_login: n.querySelector("#rememberLogin").checked,
         }),
       });
-      await finishAuth(res, tenant);
+      await finishAuth(res);
     } catch (e) {
       // The server does not tell whether the account has a passkey.
       setLoginErr(e.name === "NotAllowedError" || e.message === "passkey verification failed"
@@ -470,7 +506,7 @@ function renderLogin(app) {
         method: "POST",
         body: JSON.stringify({ login_token: pendingLoginToken, totp_code: code, remember_login: n.querySelector("#rememberLogin").checked }),
       });
-      await finishAuth(res, slugSel.value.trim());
+      await finishAuth(res);
     } catch (e) {
       setLoginErr(e.message);
       totpCtrl.clear();

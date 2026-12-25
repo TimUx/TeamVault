@@ -215,6 +215,15 @@ func seeded(seed []byte, label string, data []byte) [sha512.Size]byte {
 	return sha512.Sum512(slices.Concat(seed, []byte(label+"/"), data))
 }
 
+// CredentialID returns the credential an unverified login response names.
+func CredentialID(body []byte) []byte {
+	parsed, err := protocol.ParseCredentialRequestResponseBytes(body)
+	if err != nil {
+		return nil
+	}
+	return parsed.RawID
+}
+
 func (m *Manager) FinishLogin(rpID string, origins []string, user *User, challengeKey string, body []byte) (*webauthn.Credential, error) {
 	wa, err := m.webauthn(rpID, origins)
 	if err != nil {
@@ -235,6 +244,18 @@ func (m *Manager) FinishLogin(rpID string, origins []string, user *User, challen
 		if bytes.Equal(user.Credentials[i].ID, parsed.RawID) {
 			user.Credentials[i].Flags.BackupEligible = parsed.Response.AuthenticatorData.Flags.HasBackupEligible()
 		}
+	}
+	// A login without a tenant may have offered the passkeys of several accounts.
+	// Only those of this one count, and only if they were offered.
+	offered := sess.AllowedCredentialIDs
+	sess.UserID, sess.AllowedCredentialIDs = user.WebAuthnID(), nil
+	for _, c := range user.Credentials {
+		if slices.ContainsFunc(offered, func(id []byte) bool { return bytes.Equal(id, c.ID) }) {
+			sess.AllowedCredentialIDs = append(sess.AllowedCredentialIDs, c.ID)
+		}
+	}
+	if len(sess.AllowedCredentialIDs) == 0 {
+		return nil, fmt.Errorf("passkey was not offered")
 	}
 	return wa.ValidateLogin(user, sess, parsed)
 }

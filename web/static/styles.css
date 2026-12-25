@@ -269,13 +269,15 @@ input[readonly], input:disabled, select:disabled, textarea[readonly], textarea:d
 .unlock-recovery-section {
   margin-top: 0.8rem;
 }
-.unlock-recovery-section details {
+.unlock-recovery-section details,
+#orgBox {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: 0.4rem 0.65rem 0.65rem;
   background: color-mix(in srgb, var(--color-surface) 88%, var(--color-muted));
 }
-.unlock-recovery-section summary {
+.unlock-recovery-section summary,
+#orgBox summary {
   cursor: pointer;
   font-size: 0.85rem;
   font-weight: 600;
@@ -284,6 +286,9 @@ input[readonly], input:disabled, select:disabled, textarea[readonly], textarea:d
 }
 .unlock-recovery-section details[open] summary {
   margin-bottom: 0.4rem;
+}
+#orgBox {
+  margin-top: 0.8rem;
 }
 .unlock-recovery-hint {
   margin: 0 0 0.4rem;

@@ -147,14 +147,14 @@ paths:
           description: "Password login not allowed for this account (`code: passkey_required`)"
         '429':
           description: "Too many attempts; after repeated failures `code: login_wait` with retry_after in seconds"
-  /api/auth/tenants:
+  /api/auth/options:
     get:
       tags: [auth]
       security: []
-      summary: List active tenants (for WebApp tenant selection)
+      summary: What the login page has to show; does not reveal the names of tenants
       responses:
         '200':
-          description: Tenant slug/name pairs
+          description: "several_tenants, and sso: slug and button label of tenants that offer SSO"
   /api/auth/logout:
     post:
       tags: [auth]
@@ -795,6 +795,43 @@ paths:
           description: id + token
         '400':
           description: missing/invalid scopes
+  /api/admin/tenants:
+    get:
+      tags: [admin]
+      summary: "All tenants (platform_admin), with has_admin, own_ldap and shared_ldap"
+      responses:
+        '200':
+          description: List of tenants
+    post:
+      tags: [admin]
+      summary: "Create a tenant (platform_admin); name, slug, optional recovery_mode and admin (username, display_name, email)"
+      responses:
+        '200':
+          description: "id and slug; with admin also its one-time password, which is shown only here"
+        '409':
+          description: Slug already in use
+  /api/admin/tenants/{id}/admin:
+    post:
+      tags: [admin]
+      summary: "Create the first administrator of a tenant (platform_admin); username, display_name, email, reauth_code or reauth_password"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "id, username and one-time password; replaces the password of an administrator who never signed in"
+        '409':
+          description: The tenant already has an administrator, or the username is taken
+  /api/admin/tenants/{id}/ldap:
+    put:
+      tags: [admin]
+      summary: "Allow or forbid the instance-wide LDAP connection for a tenant (platform_admin); allowed: boolean"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Saved; forbidding ends the sessions of the tenant's LDAP users
+        '409':
+          description: The caller would lock themselves out
   /api/admin/tenants/{id}/disable:
     post:
       tags: [admin]

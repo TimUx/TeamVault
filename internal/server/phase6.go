@@ -43,6 +43,8 @@ func (a *API) registerPhase6(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/tenants", a.requireAuth(a.requirePlatformAdmin(a.handleCreateTenant)))
 	mux.HandleFunc("POST /api/admin/tenants/{id}/disable", a.requireAuth(a.requirePlatformAdmin(a.handleDisableTenant)))
 	mux.HandleFunc("POST /api/admin/tenants/{id}/enable", a.requireAuth(a.requirePlatformAdmin(a.handleEnableTenant)))
+	mux.HandleFunc("POST /api/admin/tenants/{id}/admin", a.requireAuth(a.requirePlatformAdmin(a.handleCreateTenantAdmin)))
+	mux.HandleFunc("PUT /api/admin/tenants/{id}/ldap", a.requireAuth(a.requirePlatformAdmin(a.handleShareLDAP)))
 	mux.HandleFunc("GET /api/admin/audit", a.requireAuth(a.requireAdminOrAuditor(a.handleListAudit)))
 	mux.HandleFunc("GET /api/admin/audit/verify", a.requireAuth(a.requireAdminOrAuditor(a.handleVerifyAudit)))
 	mux.HandleFunc("GET /api/admin/api-keys", a.requireAuth(a.requirePlatformAdmin(a.handleListAPIKeys)))
@@ -293,6 +295,10 @@ func (a *API) handlePutTrust(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleTestLDAP(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	stored := a.ldapConfigFor(sess.TenantID)
+	if hasRole(sess.Roles, "platform_admin") { // whose form shows the instance-wide connection
+		b := a.bundle()
+		stored = b.WithTrust(b.LDAP)
+	}
 	cfg := stored
 	var override ldapauth.Config
 	if err := readJSON(r, &override); err == nil && strings.TrimSpace(override.Host) != "" {
@@ -548,59 +554,6 @@ func (a *API) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, p.WithDefaults())
-}
-
-func (a *API) handleListTenants(w http.ResponseWriter, r *http.Request) {
-	sess, _ := a.sessionFrom(r)
-	list, err := a.App.Vault.ListTenants(r.Context())
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	type row struct {
-		ID           string `json:"id"`
-		Name         string `json:"name"`
-		Slug         string `json:"slug"`
-		Status       string `json:"status"`
-		RecoveryMode string `json:"recovery_mode"`
-		Current      bool   `json:"current"` // the caller's own tenant, cannot be disabled
-	}
-	out := make([]row, 0, len(list))
-	for _, t := range list {
-		out = append(out, row{ID: string(t.ID), Name: t.Name, Slug: t.Slug, Status: t.Status, RecoveryMode: t.RecoveryMode, Current: t.ID == sess.TenantID})
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (a *API) handleCreateTenant(w http.ResponseWriter, r *http.Request) {
-	sess, _ := a.sessionFrom(r)
-	var body struct {
-		Name         string `json:"name"`
-		Slug         string `json:"slug"`
-		RecoveryMode string `json:"recovery_mode"`
-	}
-	if err := readJSON(r, &body); err != nil || strings.TrimSpace(body.Name) == "" || strings.TrimSpace(body.Slug) == "" {
-		writeErr(w, http.StatusBadRequest, "name and slug required")
-		return
-	}
-	if body.RecoveryMode == "" {
-		body.RecoveryMode = "user_kit"
-	}
-	t := store.Tenant{
-		ID: store.TenantID(newID("ten")), Name: body.Name, Slug: strings.ToLower(body.Slug),
-		RecoveryMode: body.RecoveryMode, EscrowAllowed: body.RecoveryMode == "admin_escrow", Status: "active",
-	}
-	if err := a.App.Vault.PutTenant(r.Context(), t); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if !a.appendAuditStrict(w, r, store.AuditEvent{
-		TenantID: sess.TenantID, ActorID: string(sess.UserID),
-		Action: "admin.tenant.create", ResourceType: "tenant", ResourceID: string(t.ID),
-	}) {
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"id": string(t.ID), "slug": t.Slug})
 }
 
 func (a *API) handleDisableTenant(w http.ResponseWriter, r *http.Request) {

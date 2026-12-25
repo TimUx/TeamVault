@@ -22,6 +22,9 @@ import (
 
 var slugRe = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
+// ValidSlug reports whether s can name a tenant in login and links.
+func ValidSlug(s string) bool { return slugRe.MatchString(s) }
+
 // CommitRequest is the atomic wizard payload (OQ-05).
 type CommitRequest struct {
 	Storage struct {
@@ -140,6 +143,7 @@ func Commit(ctx context.Context, app *bootstrap.Result, req CommitRequest) (*Com
 	extra, err := json.Marshal(map[string]any{
 		"argon2":              argon,
 		"ldap":                req.LDAP,
+		"ldap_tenants":        []string{string(tid)},
 		"mail":                req.Mail,
 		"primary_tenant_id":   string(tid),
 		"primary_tenant_slug": slug,

@@ -162,6 +162,36 @@ func TestRegisterAndLogin(t *testing.T) {
 	}
 }
 
+// Without a tenant, the passkeys of all accounts with the name are offered.
+func TestLoginAcrossAccounts(t *testing.T) {
+	m, a, b, late := NewManager(), newAuthenticator(t, flagUV), newAuthenticator(t, flagUV), newAuthenticator(t, flagUV)
+	first, second := register(t, m, a), register(t, m, b)
+	second.Record.ID, second.Record.TenantID = "usr_anna2", "ten2"
+	other := register(t, m, late) // not part of the offer
+	both := *first
+	both.Credentials = append(slices.Clone(first.Credentials), second.Credentials...)
+	try := func(u *User, with *authenticator) error {
+		opts, key, err := m.BeginLogin(rpID, origins, &both, []byte("seed"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = m.FinishLogin(rpID, origins, u, key, with.get(t, opts.Response.Challenge))
+		return err
+	}
+	if err := try(first, a); err != nil {
+		t.Error(detail(err))
+	}
+	if err := try(second, b); err != nil {
+		t.Error(detail(err))
+	}
+	if try(first, b) == nil || try(second, a) == nil {
+		t.Error("passkey of another account accepted")
+	}
+	if try(other, late) == nil {
+		t.Error("passkey accepted that was not offered")
+	}
+}
+
 func TestLoginRejects(t *testing.T) {
 	m := NewManager()
 	a := newAuthenticator(t, flagUV)
