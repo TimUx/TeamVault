@@ -596,7 +596,11 @@ function appShellHTML() {
               <div class="panel-tab-pane account-page" role="tabpanel" data-panel-pane="keys">
                 <p>Ihr Fingerabdruck:</p>
                 <p><code id="keyFingerprint" class="fingerprint">wird nach dem Entsperren angezeigt</code></p>
-                <p class="hint">Andere vergleichen ihn mit Ihnen, wenn sich Ihr Schlüssel geändert hat. Geben Sie ihn persönlich oder am Telefon weiter.</p>
+                <p class="hint">Andere vergleichen ihn mit Ihnen, bevor sie zum ersten Mal etwas mit Ihnen teilen oder wenn sich Ihr Schlüssel geändert hat. Geben Sie ihn persönlich oder am Telefon weiter.</p>
+                <div id="accDirectory" hidden>
+                  <p>Fingerabdruck des Schlüsselverzeichnisses Ihrer Organisation: <span id="accDirState" class="hint"></span></p>
+                  <p><code id="accDirFingerprint" class="fingerprint"></code></p>
+                </div>
                 <h3>Schlüssel erneuern</h3>
                 ${hintBox("Nötig, wenn jemand Ihr Master-Passwort oder Recovery-Kit und eine Kopie Ihrer Vault-Daten haben könnte. Nur das Master-Passwort zu ändern reicht dann nicht. Sie erhalten ein neues Schlüsselpaar, eigene und von Ihnen verwaltete Secrets werden neu verschlüsselt, andere Sitzungen beendet. Ändern Sie danach auch die gespeicherten Passwörter selbst.")}
                 <label for="rk_pw">Master-Passwort</label><input id="rk_pw" type="password" autocomplete="current-password" />
@@ -945,10 +949,11 @@ function appShellHTML() {
                   </div>
                 </div>
                 <div class="admin-section" data-admin-section="recovery" data-panel-group="recovery">
-                  <div class="panel-tabs" role="tablist" aria-label="Recovery und Escrow">
+                  <div class="panel-tabs" role="tablist" aria-label="Recovery, Escrow und Schlüsselverzeichnis">
                     <button type="button" class="panel-tab active" role="tab" data-panel-tab="mode" aria-selected="true">Recovery-Modus</button>
                     <button type="button" class="panel-tab" role="tab" data-panel-tab="escrow" aria-selected="false">Escrow-Schlüssel</button>
                     <button type="button" class="panel-tab" role="tab" data-panel-tab="requests" aria-selected="false">Anträge</button>
+                    <button type="button" class="panel-tab" role="tab" data-panel-tab="directory" aria-selected="false">Schlüsselverzeichnis</button>
                   </div>
                   <div class="panel-tab-pane active" role="tabpanel" data-panel-pane="mode">
                     ${hintBox("2FA-Pflicht für diesen Tenant. Sie gilt sofort, auch für bereits angemeldete Benutzer: Wer noch kein 2FA hat, muss es beim nächsten Zugriff einrichten. Ist sie auf Plattform-Ebene aktiviert, ist diese Option hier gesperrt.", { id: "tenant_totp_hint" })}
@@ -1003,6 +1008,22 @@ function appShellHTML() {
                         <button class="btn-danger" type="button" id="escrow_replace">Escrow-Schlüssel ersetzen</button>
                       </div>
                     </div>
+                  </div>
+                  <div class="panel-tab-pane" role="tabpanel" data-panel-pane="directory" hidden>
+                    ${hintBox("Vor dem Teilen muss feststehen, dass ein Schlüssel wirklich der richtigen Person gehört. Sie vergleichen hier jeden Schlüssel einmal und signieren ihn. Alle anderen vergleichen dann nur noch den Fingerabdruck dieses Verzeichnisses. Der Signaturschlüssel entsteht im Browser und liegt nur in den Vaults der berechtigten Administratoren.")}
+                    <p id="dirState"></p>
+                    <div class="error" id="dirWarn" role="alert" hidden></div>
+                    <div class="ok" id="dirOk" role="status" hidden></div>
+                    <div id="dirKey" hidden>
+                      <p class="hint">Fingerabdruck des Verzeichnisses, persönlich oder am Telefon weitergeben:</p>
+                      <code id="dirFingerprint" class="fingerprint"></code>
+                      <button class="btn-ghost" type="button" id="dirConfirm" hidden>Fingerabdruck vergleichen</button>
+                    </div>
+                    <div class="row">
+                      <button class="btn-accent" type="button" id="dirCreate" hidden>Schlüsselverzeichnis anlegen</button>
+                      <button class="btn-danger" type="button" id="dirReplace" hidden>Verzeichnis ersetzen</button>
+                    </div>
+                    <div id="dirList" class="list"></div>
                   </div>
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="requests" hidden>
                     ${hintBox("Anträge von Benutzern, die im Modus Admin-Escrow ihr Master-Passwort vergessen haben. Ein Admin gibt frei, dann geben die Verwahrer ihre Shares für diesen Admin frei. Alle vergleichen vorher den Prüfcode mit der Person. Der Schlüssel wird nur im Browser geöffnet.")}

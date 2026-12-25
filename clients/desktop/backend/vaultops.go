@@ -29,7 +29,6 @@ type Session struct {
 	mu     sync.RWMutex // guards sk: a lock may come while requests are running
 	sk     []byte       // Ed25519/X25519 private key (unlocked identity)
 	params cryptocore.Argon2Params
-	pubKey string
 
 	keysMu      sync.Mutex
 	pendingKeys []keydir.Key // changed keys the user was asked about
@@ -176,7 +175,6 @@ func Unlock(c *Client, masterPassword []byte, cached *OfflineSnapshot) (*Session
 	}
 	sess.sk = sk
 	sess.params = params
-	sess.pubKey = str(keys["public_key_b64"])
 
 	if !sess.Offline {
 		me, err := c.GetJSON("/api/me")
@@ -229,6 +227,32 @@ func (s *Session) locked() bool {
 }
 
 // openDataKey unwraps the data key of an envelope. Callers must zero it.
+// ownPublicKey is derived from the unlocked key, not taken from the server.
+func (s *Session) ownPublicKey() ([]byte, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.sk == nil {
+		return nil, ErrLocked
+	}
+	return cryptocore.PublicKey(s.sk)
+}
+
+// sealFor seals a data key for a recipient whose key checkRecipients accepted.
+func (s *Session) sealFor(userID, publicKeyB64 string, dk []byte, kv uint32) (map[string]any, error) {
+	pub := mustB64(publicKeyB64)
+	if userID == str(s.Me["user_id"]) {
+		var err error
+		if pub, err = s.ownPublicKey(); err != nil {
+			return nil, err
+		}
+	}
+	env, err := cryptocore.SealDataKeyForRecipient(dk, pub, kv)
+	if err != nil {
+		return nil, err
+	}
+	return sealedEnvelopeBody(userID, env, kv), nil
+}
+
 func (s *Session) openDataKey(env map[string]any) ([]byte, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -311,6 +335,15 @@ func (c *Client) FetchAllSecrets() ([]map[string]any, error) {
 	}
 }
 
+// entryRef names the place of a secret its ciphertext is bound to.
+func (s *Session) entryRef(id string, keyVersion any) cryptocore.EntryRef {
+	return cryptocore.EntryRef{TenantID: str(s.Me["tenant_id"]), SecretID: id, KeyVersion: uint32(numberOr(keyVersion, 1))}
+}
+
+func titleOf(m map[string]any) cryptocore.Ciphertext {
+	return cryptocore.Ciphertext{Nonce: mustB64(str(m["title_nonce_b64"])), Ciphertext: mustB64(str(m["title_ciphertext_b64"]))}
+}
+
 func (s *Session) decryptTitle(item map[string]any) (string, error) {
 	env, _ := item["envelope"].(map[string]any)
 	if env == nil {
@@ -321,10 +354,7 @@ func (s *Session) decryptTitle(item map[string]any) (string, error) {
 		return "", err
 	}
 	defer zero(dk)
-	kv := uint32(numberOr(item["key_version"], 1))
-	titlePT, err := cryptocore.DecryptPayload(cryptocore.Ciphertext{
-		Nonce: mustB64(str(item["title_nonce_b64"])), Ciphertext: mustB64(str(item["title_ciphertext_b64"])), KeyVersion: kv,
-	}, dk, nil)
+	titlePT, err := cryptocore.OpenEntryTitle(titleOf(item), dk, s.entryRef(str(item["id"]), item["key_version"]))
 	if err != nil {
 		return "", err
 	}
@@ -451,10 +481,11 @@ func (s *Session) GetSecret(id string) (*SecretDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.decryptDetail(det)
+	return s.decryptDetail(id, det)
 }
 
-func (s *Session) decryptDetail(det map[string]any) (*SecretDetail, error) {
+// decryptDetail decrypts the secret that was requested as id.
+func (s *Session) decryptDetail(id string, det map[string]any) (*SecretDetail, error) {
 	env, _ := det["envelope"].(map[string]any)
 	if env == nil {
 		return nil, errors.New("kein Envelope (kein Zugriff)")
@@ -464,16 +495,10 @@ func (s *Session) decryptDetail(det map[string]any) (*SecretDetail, error) {
 		return nil, err
 	}
 	defer zero(dk)
-	kv := uint32(numberOr(det["key_version"], 1))
-	titlePT, err := cryptocore.DecryptPayload(cryptocore.Ciphertext{
-		Nonce: mustB64(str(det["title_nonce_b64"])), Ciphertext: mustB64(str(det["title_ciphertext_b64"])), KeyVersion: kv,
-	}, dk, nil)
-	if err != nil {
-		return nil, err
-	}
-	bodyPT, err := cryptocore.DecryptPayload(cryptocore.Ciphertext{
-		Nonce: mustB64(str(det["nonce_b64"])), Ciphertext: mustB64(str(det["ciphertext_b64"])), KeyVersion: kv,
-	}, dk, nil)
+	ref := s.entryRef(id, det["key_version"])
+	titlePT, bodyPT, err := cryptocore.OpenEntry(titleOf(det), cryptocore.Ciphertext{
+		Nonce: mustB64(str(det["nonce_b64"])), Ciphertext: mustB64(str(det["ciphertext_b64"])),
+	}, dk, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -482,9 +507,9 @@ func (s *Session) decryptDetail(det map[string]any) (*SecretDetail, error) {
 		body = map[string]any{"raw": string(bodyPT)}
 	}
 	out := &SecretDetail{
-		ID:           str(det["id"]),
+		ID:           id,
 		Title:        string(titlePT),
-		KeyVersion:   kv,
+		KeyVersion:   ref.KeyVersion,
 		Revision:     str(det["revision"]),
 		Body:         body,
 		Visibility:   str(det["visibility"]),
@@ -551,13 +576,20 @@ func (s *Session) CreateSecret(in SecretInput) (string, error) {
 	if s.locked() {
 		return "", ErrLocked
 	}
+	me, err := s.Client.GetJSON("/api/me")
+	if err != nil {
+		return "", err
+	}
+	if numberOr(me["entry_format"], 0) < 2 {
+		return "", errors.New("Der Server ist zu alt für diese App. Bitte zuerst den Server aktualisieren.") //nolint:staticcheck // shown to the user
+	}
 	dk, err := cryptocore.GenerateDataKey()
 	if err != nil {
 		return "", err
 	}
 	defer zero(dk)
 	const kv uint32 = 1
-	titleCT, err := cryptocore.EncryptPayload([]byte(in.Title), dk, kv)
+	id, err := cryptocore.NewSecretID()
 	if err != nil {
 		return "", err
 	}
@@ -565,23 +597,13 @@ func (s *Session) CreateSecret(in SecretInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	bodyCT, err := cryptocore.EncryptPayload(payload, dk, kv)
+	titleCT, bodyCT, err := cryptocore.SealEntry([]byte(in.Title), payload, dk, s.entryRef(id, float64(kv)))
 	if err != nil {
 		return "", err
 	}
-	pub := mustB64(s.pubKey)
-	if pub == nil {
-		me, err := s.Client.GetJSON("/api/me")
-		if err != nil {
-			return "", err
-		}
-		keys, err := s.Client.GetJSON("/api/vault/keys")
-		if err != nil {
-			return "", err
-		}
-		s.pubKey = str(keys["public_key_b64"])
-		pub = mustB64(s.pubKey)
-		s.Me = me
+	pub, err := s.ownPublicKey()
+	if err != nil {
+		return "", err
 	}
 	env, err := cryptocore.SealDataKeyForRecipient(dk, pub, kv)
 	if err != nil {
@@ -589,6 +611,7 @@ func (s *Session) CreateSecret(in SecretInput) (string, error) {
 	}
 	meID := str(s.Me["user_id"])
 	body := map[string]any{
+		"id":                   id,
 		"title_ciphertext_b64": b64(titleCT.Ciphertext),
 		"title_nonce_b64":      b64(titleCT.Nonce),
 		"ciphertext_b64":       b64(bodyCT.Ciphertext),
@@ -632,12 +655,7 @@ func (s *Session) UpdateSecret(id string, in SecretInput) error {
 		return err
 	}
 	defer zero(dk)
-	kv := uint32(numberOr(det["key_version"], 1))
-	titleCT, err := cryptocore.EncryptPayload([]byte(in.Title), dk, kv)
-	if err != nil {
-		return err
-	}
-	current, err := s.decryptDetail(det)
+	current, err := s.decryptDetail(id, det)
 	if err != nil {
 		return err
 	}
@@ -645,7 +663,8 @@ func (s *Session) UpdateSecret(id string, in SecretInput) error {
 	if err != nil {
 		return err
 	}
-	bodyCT, err := cryptocore.EncryptPayload(payload, dk, kv)
+	ref := s.entryRef(id, det["key_version"])
+	titleCT, bodyCT, err := cryptocore.SealEntry([]byte(in.Title), payload, dk, ref)
 	if err != nil {
 		return err
 	}
@@ -658,7 +677,7 @@ func (s *Session) UpdateSecret(id string, in SecretInput) error {
 		"title_nonce_b64":      b64(titleCT.Nonce),
 		"ciphertext_b64":       b64(bodyCT.Ciphertext),
 		"nonce_b64":            b64(bodyCT.Nonce),
-		"key_version":          kv,
+		"key_version":          ref.KeyVersion,
 		"base_revision":        base,
 	})
 	return err
@@ -816,6 +835,7 @@ func (s *Session) ListSecretsOffline(snap OfflineSnapshot) ([]SecretListItem, er
 			continue
 		}
 		item := map[string]any{
+			"id":                   it.ID,
 			"envelope":             it.Envelope,
 			"key_version":          float64(it.KeyVersion),
 			"title_nonce_b64":      it.TitleNonceB64,
@@ -834,7 +854,7 @@ func (s *Session) ListSecretsOffline(snap OfflineSnapshot) ([]SecretListItem, er
 		} else {
 			li.Title = li.ID
 		}
-		if det, err := s.decryptDetail(offlineSecretToDetailMap(it)); err == nil {
+		if det, err := s.decryptDetail(it.ID, offlineSecretToDetailMap(it)); err == nil {
 			li.Tags = det.Tags
 			li.Favorite = det.Favorite
 		}
@@ -880,7 +900,7 @@ func (s *Session) GetSecretOffline(snap OfflineSnapshot, id string) (*SecretDeta
 		if it.ID != id {
 			continue
 		}
-		return s.decryptDetail(offlineSecretToDetailMap(it))
+		return s.decryptDetail(it.ID, offlineSecretToDetailMap(it))
 	}
 	return nil, errors.New("Secret nicht im Offline-Cache")
 }

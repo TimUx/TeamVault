@@ -90,6 +90,7 @@ func New(app *bootstrap.Result) *API {
 	api.loadTOTPCounters(filepath.Join(app.DataDir, "totp-counters.json"))
 	api.Sessions.SetIdle(idle)
 	api.fixLDAPTenants()
+	api.bindTOTPSecrets(false)
 	go api.ldapSyncLoop()
 	go api.maintenanceLoop()
 	if os.Getenv("TEAMVAULT_AUDIT_STDOUT") == "1" {
@@ -869,7 +870,7 @@ func (a *API) gateTOTPOrIssueToken(w http.ResponseWriter, r *http.Request, user 
 		writeLoginWait(w, wait)
 		return false
 	}
-	sec, oerr := a.openTOTP(user.TotpSecretEnc)
+	sec, oerr := a.openTOTP(user)
 	if oerr != nil || !a.validateTOTP(user.ID, code, sec) {
 		a.loginGuard.failed(guardKey(user.TenantID, user.Username), ip, user)
 		a.auditLoginFailed(r, user.TenantID, user, "totp")
@@ -918,7 +919,7 @@ func (a *API) handleLoginTOTPStep(w http.ResponseWriter, r *http.Request, loginT
 		writeLoginWait(w, wait)
 		return
 	}
-	sec, oerr := a.openTOTP(user.TotpSecretEnc)
+	sec, oerr := a.openTOTP(user)
 	if oerr != nil || !a.validateTOTP(user.ID, code, sec) {
 		a.loginGuard.failed(guardKey(user.TenantID, user.Username), ip, user)
 		a.auditLoginFailed(r, user.TenantID, user, "totp")
@@ -1024,6 +1025,7 @@ func (a *API) handleMe(w http.ResponseWriter, r *http.Request) {
 		"username": sess.Username, "display_name": u.DisplayName, "email": u.Email, "roles": sess.Roles,
 		"needs_vault_onboard": u.OnboardedAt == nil, "totp_enabled": u.TotpEnabled,
 		"auth_backend": u.AuthBackend,
+		"entry_format": 2, // clients choose the ID of new secrets
 		"sso_linked":   u.SSOSubject != "",
 		"sso_label":    ssoLabel(a.bundle().OIDCForTenant(string(sess.TenantID))),
 		"preferences":  userPreferences(u),
@@ -1520,7 +1522,7 @@ func (a *API) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid totp code")
 		return
 	}
-	sealed, err := a.sealTOTP(sec)
+	sealed, err := a.sealTOTP(u, sec)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -1588,10 +1590,10 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 		ten.EscrowAllowed = true
 	}
 	if modeChanged {
-		// The custodians lose their vault keys, and with them the shares.
+		// The custodians lose their vault keys, and with them the shares and the key directory.
 		a.recoveryMu.Lock()
 		defer a.recoveryMu.Unlock()
-		ten.EscrowPublicKey = nil
+		ten.EscrowPublicKey, ten.DirectoryJSON = nil, ""
 		delete(a.escrowReplace, ten.ID)
 	}
 	if !a.storeOK(w, a.App.Vault.UpdateTenant(r.Context(), before, *ten)) {

@@ -156,7 +156,7 @@ func main() {
 			shareGroups := stringSlice{}
 			fs.Var(&shareUsers, "share-user", "user id to share with (repeatable; create)")
 			fs.Var(&shareGroups, "share-group", "group id to share with (repeatable; create)")
-			acceptKeys := fs.Bool("accept-changed-keys", false, "accept changed recipient keys after comparing the fingerprints (create)")
+			acceptKeys := fs.Bool("accept-changed-keys", false, "accept new or changed recipient keys after comparing the fingerprints (create)")
 			sshPriv := fs.String("ssh-private", "", "deprecated: use -ssh-private-file")
 			sshPrivFile := fs.String("ssh-private-file", "", "SSH private key file (- = standard input)")
 			sshPub := fs.String("ssh-public", "", "SSH public key")
@@ -285,6 +285,8 @@ type client struct {
 	apiKey string
 	http   *http.Client
 	state  string
+
+	tenantID string // see entryRef
 }
 
 type downloadArtifact struct {
@@ -506,29 +508,11 @@ func (c *client) secretsGet(id string) error {
 	if err != nil {
 		return err
 	}
-	env := det["envelope"].(map[string]any)
-	dk, err := cryptocore.OpenDataKeyEnvelope(cryptocore.Envelope{
-		EphemeralPub: mustB64(str(env["ephemeral_pub_b64"])),
-		Nonce:        mustB64(str(env["nonce_b64"])),
-		Ciphertext:   mustB64(str(env["wrapped_dk_b64"])),
-	}, sk)
+	titlePT, bodyPT, dk, err := c.openEntry(id, det, sk)
 	if err != nil {
 		return err
 	}
-	defer zero(dk)
-	kv := uint32(det["key_version"].(float64))
-	titlePT, err := cryptocore.DecryptPayload(cryptocore.Ciphertext{
-		Nonce: mustB64(str(det["title_nonce_b64"])), Ciphertext: mustB64(str(det["title_ciphertext_b64"])), KeyVersion: kv,
-	}, dk, nil)
-	if err != nil {
-		return err
-	}
-	bodyPT, err := cryptocore.DecryptPayload(cryptocore.Ciphertext{
-		Nonce: mustB64(str(det["nonce_b64"])), Ciphertext: mustB64(str(det["ciphertext_b64"])), KeyVersion: kv,
-	}, dk, nil)
-	if err != nil {
-		return err
-	}
+	zero(dk)
 	fmt.Printf("title: %s\n", string(titlePT))
 	var pretty any
 	if err := json.Unmarshal(bodyPT, &pretty); err == nil {
@@ -550,7 +534,7 @@ type secretCreateOpts struct {
 	Folder                    string
 	Visibility                string
 	ShareUsers, ShareGroups   []string
-	AcceptChangedKeys         bool
+	AcceptKeys                bool
 	SSHPrivate, SSHPublic     string
 	S3Access, S3Secret        string
 	Cert                      string
@@ -590,7 +574,7 @@ func secretOptsFromFlags(in secretFlagInput, promptPassword bool) (secretCreateO
 		Notes: in.notes, TOTP: in.totp, Tags: splitComma(in.tags),
 		Favorite: in.favorite, Folder: in.folder,
 		Visibility: strings.TrimSpace(in.visibility),
-		ShareUsers: []string(in.shareUsers), ShareGroups: []string(in.shareGroups), AcceptChangedKeys: in.acceptKeys,
+		ShareUsers: []string(in.shareUsers), ShareGroups: []string(in.shareGroups), AcceptKeys: in.acceptKeys,
 		S3Access: in.s3Access, S3Secret: in.s3Secret,
 	}
 	var err error
@@ -742,7 +726,10 @@ func (c *client) secretsCreate(opts secretCreateOpts) error {
 		return err
 	}
 	meID := str(me["user_id"])
-	keys, err := c.getJSON("/api/vault/keys")
+	if v, _ := me["entry_format"].(float64); v < 2 {
+		return fmt.Errorf("der Server ist zu alt für diese tvcli-Version, bitte zuerst den Server aktualisieren")
+	}
+	mePub, err := cryptocore.PublicKey(sk)
 	if err != nil {
 		return err
 	}
@@ -752,7 +739,7 @@ func (c *client) secretsCreate(opts secretCreateOpts) error {
 	}
 	defer zero(dk)
 	const kv uint32 = 1
-	titleCT, err := cryptocore.EncryptPayload([]byte(opts.Title), dk, kv)
+	id, err := cryptocore.NewSecretID()
 	if err != nil {
 		return err
 	}
@@ -764,15 +751,16 @@ func (c *client) secretsCreate(opts secretCreateOpts) error {
 	if err != nil {
 		return err
 	}
-	bodyCT, err := cryptocore.EncryptPayload(payload, dk, kv)
+	titleCT, bodyCT, err := cryptocore.SealEntry([]byte(opts.Title), payload, dk, cryptocore.EntryRef{TenantID: str(me["tenant_id"]), SecretID: id, KeyVersion: kv})
 	if err != nil {
 		return err
 	}
-	envelopes, shareUserIDs, shareGroupIDs, err := c.buildShareEnvelopes(dk, kv, meID, str(keys["public_key_b64"]), opts)
+	envelopes, shareUserIDs, shareGroupIDs, err := c.buildShareEnvelopes(dk, kv, meID, b64(mePub), opts)
 	if err != nil {
 		return err
 	}
 	body := map[string]any{
+		"id":                   id,
 		"title_ciphertext_b64": b64(titleCT.Ciphertext),
 		"title_nonce_b64":      b64(titleCT.Nonce),
 		"ciphertext_b64":       b64(bodyCT.Ciphertext),
@@ -818,29 +806,17 @@ func (c *client) secretsUpdate(id string, in secretFlagInput) error {
 	if err != nil {
 		return err
 	}
-	dk, kv, err := openDKFromDetail(det, sk)
+	titlePT, bodyPT, dk, err := c.openEntry(id, det, sk)
 	if err != nil {
 		return err
 	}
 	defer zero(dk)
-	titlePT, err := cryptocore.DecryptPayload(cryptocore.Ciphertext{
-		Nonce: mustB64(str(det["title_nonce_b64"])), Ciphertext: mustB64(str(det["title_ciphertext_b64"])), KeyVersion: kv,
-	}, dk, nil)
-	if err != nil {
-		return err
-	}
 	title := string(titlePT)
 	if in.provided["title"] {
 		title = in.title
 		if title == "" {
 			return fmt.Errorf("title cannot be empty")
 		}
-	}
-	bodyPT, err := cryptocore.DecryptPayload(cryptocore.Ciphertext{
-		Nonce: mustB64(str(det["nonce_b64"])), Ciphertext: mustB64(str(det["ciphertext_b64"])), KeyVersion: kv,
-	}, dk, nil)
-	if err != nil {
-		return err
 	}
 	var existing map[string]any
 	if err := json.Unmarshal(bodyPT, &existing); err != nil {
@@ -886,11 +862,11 @@ func (c *client) secretsUpdate(id string, in secretFlagInput) error {
 	if err != nil {
 		return err
 	}
-	titleCT, err := cryptocore.EncryptPayload([]byte(title), dk, kv)
+	ref, err := c.entryRef(id, det["key_version"])
 	if err != nil {
 		return err
 	}
-	bodyCT, err := cryptocore.EncryptPayload(payload, dk, kv)
+	titleCT, bodyCT, err := cryptocore.SealEntry([]byte(title), payload, dk, ref)
 	if err != nil {
 		return err
 	}
@@ -899,7 +875,7 @@ func (c *client) secretsUpdate(id string, in secretFlagInput) error {
 		"title_nonce_b64":      b64(titleCT.Nonce),
 		"ciphertext_b64":       b64(bodyCT.Ciphertext),
 		"nonce_b64":            b64(bodyCT.Nonce),
-		"key_version":          kv,
+		"key_version":          ref.KeyVersion,
 		"base_revision":        str(det["revision"]),
 	})
 	return err
@@ -954,21 +930,55 @@ func decodeExtra(v any) []map[string]string {
 	return out
 }
 
-func openDKFromDetail(det map[string]any, sk []byte) ([]byte, uint32, error) {
+// entryRef names the place of a secret its ciphertext is bound to.
+func (c *client) entryRef(id string, keyVersion any) (cryptocore.EntryRef, error) {
+	if c.tenantID == "" {
+		me, err := c.getJSON("/api/me")
+		if err != nil {
+			return cryptocore.EntryRef{}, err
+		}
+		c.tenantID = str(me["tenant_id"])
+	}
+	kv, ok := keyVersion.(float64)
+	if !ok {
+		kv = 1
+	}
+	return cryptocore.EntryRef{TenantID: c.tenantID, SecretID: id, KeyVersion: uint32(kv)}, nil
+}
+
+func openDK(det map[string]any, sk []byte) ([]byte, error) {
 	env, ok := det["envelope"].(map[string]any)
 	if !ok {
-		return nil, 0, fmt.Errorf("no envelope")
+		return nil, fmt.Errorf("no envelope")
 	}
-	dk, err := cryptocore.OpenDataKeyEnvelope(cryptocore.Envelope{
+	return cryptocore.OpenDataKeyEnvelope(cryptocore.Envelope{
 		EphemeralPub: mustB64(str(env["ephemeral_pub_b64"])),
 		Nonce:        mustB64(str(env["nonce_b64"])),
 		Ciphertext:   mustB64(str(env["wrapped_dk_b64"])),
 	}, sk)
+}
+
+func titleOf(m map[string]any) cryptocore.Ciphertext {
+	return cryptocore.Ciphertext{Nonce: mustB64(str(m["title_nonce_b64"])), Ciphertext: mustB64(str(m["title_ciphertext_b64"]))}
+}
+
+// openEntry decrypts the secret that was requested as id. The caller wipes dk.
+func (c *client) openEntry(id string, det map[string]any, sk []byte) (title, body, dk []byte, err error) {
+	ref, err := c.entryRef(id, det["key_version"])
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, nil, err
 	}
-	kv := uint32(det["key_version"].(float64))
-	return dk, kv, nil
+	if dk, err = openDK(det, sk); err != nil {
+		return nil, nil, nil, err
+	}
+	title, body, err = cryptocore.OpenEntry(titleOf(det), cryptocore.Ciphertext{
+		Nonce: mustB64(str(det["nonce_b64"])), Ciphertext: mustB64(str(det["ciphertext_b64"])),
+	}, dk, ref)
+	if err != nil {
+		zero(dk)
+		return nil, nil, nil, err
+	}
+	return title, body, dk, nil
 }
 
 func appendShareEnvelope(envelopes []map[string]any, seen map[string]bool, uid, pub string, dk []byte, kv uint32) ([]map[string]any, error) {
@@ -987,31 +997,48 @@ func appendShareEnvelope(envelopes []map[string]any, seen map[string]bool, uid, 
 	return envelopes, nil
 }
 
-// checkRecipient stops before data is encrypted for an unexpectedly changed key.
-func (c *client) checkRecipient(key keydir.Key, accept bool) error {
+// checkRecipients stops before data is encrypted for keys nobody has vouched for.
+func (c *client) checkRecipients(keys []keydir.Key, accept bool) error {
+	if len(keys) == 0 {
+		return nil
+	}
 	if c.state == "" {
-		return nil // no config folder: nothing can be remembered
+		return fmt.Errorf("ohne Konfigurationsordner können bestätigte Schlüssel nicht gespeichert werden, Teilen ist nicht möglich")
+	}
+	det, err := c.getJSON("/api/vault/directory")
+	if err != nil {
+		return err
+	}
+	me, err := c.getJSON("/api/me")
+	if err != nil {
+		return err
+	}
+	signed := keydir.Directory{TenantID: str(me["tenant_id"]), PublicKeyB64: str(det["public_key_b64"]), Signatures: map[string]string{}}
+	if m, ok := det["signatures"].(map[string]any); ok {
+		for id, sig := range m {
+			signed.Signatures[id] = str(sig)
+		}
 	}
 	known := keydir.Open(filepath.Join(filepath.Dir(c.state), "known-keys.json"))
+	scope := c.base + "|" + signed.TenantID
+	err = known.Check(scope, signed, keys)
+	var open *keydir.UnconfirmedError
+	if !errors.As(err, &open) {
+		return err
+	}
 	if accept {
-		return known.Accept(c.base, []keydir.Key{key})
+		return known.Accept(scope, open.Keys)
 	}
-	err := known.Check(c.base, []keydir.Key{key})
-	var changed *keydir.ChangedError
-	if errors.As(err, &changed) {
-		return fmt.Errorf("%w\n\nStimmt er, den Befehl mit -accept-changed-keys wiederholen", err)
-	}
-	return err
+	return fmt.Errorf("%w\n\nStimmt alles, den Befehl mit -accept-changed-keys wiederholen", err)
 }
 
 func (c *client) buildShareEnvelopes(dk []byte, kv uint32, meID, mePub string, opts secretCreateOpts) ([]map[string]any, []string, []string, error) {
 	seen := map[string]bool{}
 	var envelopes []map[string]any
+	var recipients []keydir.Key
 	add := func(uid, username, pub string) error {
-		if uid != meID {
-			if err := c.checkRecipient(keydir.Key{UserID: uid, Username: username, PublicKeyB64: pub}, opts.AcceptChangedKeys); err != nil {
-				return err
-			}
+		if uid != meID && !seen[uid] {
+			recipients = append(recipients, keydir.Key{UserID: uid, Username: username, PublicKeyB64: pub})
 		}
 		var err error
 		envelopes, err = appendShareEnvelope(envelopes, seen, uid, pub, dk, kv)
@@ -1075,6 +1102,10 @@ func (c *client) buildShareEnvelopes(dk []byte, kv uint32, meID, mePub string, o
 		}
 		shareGroupIDs = append(shareGroupIDs, gid)
 	}
+	// Nothing has been sent yet.
+	if err := c.checkRecipients(recipients, opts.AcceptKeys); err != nil {
+		return nil, nil, nil, err
+	}
 	return envelopes, shareUserIDs, shareGroupIDs, nil
 }
 
@@ -1083,23 +1114,16 @@ func (c *client) decryptTitle(sk []byte, it map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	env := det["envelope"].(map[string]any)
-	dk, err := cryptocore.OpenDataKeyEnvelope(cryptocore.Envelope{
-		EphemeralPub: mustB64(str(env["ephemeral_pub_b64"])),
-		Nonce:        mustB64(str(env["nonce_b64"])),
-		Ciphertext:   mustB64(str(env["wrapped_dk_b64"])),
-	}, sk)
+	dk, err := openDK(det, sk)
 	if err != nil {
 		return "", err
 	}
 	defer zero(dk)
-	kv := uint32(1)
-	if v, ok := it["key_version"].(float64); ok {
-		kv = uint32(v)
+	ref, err := c.entryRef(str(it["id"]), it["key_version"])
+	if err != nil {
+		return "", err
 	}
-	pt, err := cryptocore.DecryptPayload(cryptocore.Ciphertext{
-		Nonce: mustB64(str(it["title_nonce_b64"])), Ciphertext: mustB64(str(it["title_ciphertext_b64"])), KeyVersion: kv,
-	}, dk, nil)
+	pt, err := cryptocore.OpenEntryTitle(titleOf(it), dk, ref)
 	if err != nil {
 		return "", err
 	}

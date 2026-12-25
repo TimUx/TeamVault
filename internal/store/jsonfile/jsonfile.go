@@ -868,6 +868,9 @@ func (s *Store) CreateSecret(_ context.Context, meta store.SecretMeta, blob stor
 	}
 	meta.UpdatedAt = now
 	meta.Visibility = store.NormalizeVisibility(meta.Visibility)
+	if _, exists := s.data.Secrets[secretKey(meta.TenantID, meta.ID)]; exists {
+		return store.ErrConflict
+	}
 	s.data.Secrets[secretKey(meta.TenantID, meta.ID)] = meta
 	s.data.Blobs[secretKey(meta.TenantID, meta.ID)] = blob
 

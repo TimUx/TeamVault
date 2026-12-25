@@ -1,0 +1,14 @@
+{
+ "tenant": "ten_test",
+ "secret": "sec_00112233445566778899aabbccddeeff",
+ "keyVersion": 7,
+ "title": "Prüfeintrag",
+ "body": "{\"password\":\"TEST_ONLY_ü\"}",
+ "dataKey": "81ab16a733c86fcb0bab1508327e01f0b4d1c9c32ee1fe085ec17b5b3dc2048e",
+ "titleNonce": "7bc8dadf65ea491560b99d07",
+ "titleCT": "5456454e545259328145d70a4958d129da7dba3234b332518d8de8dc420e5dbf82df75fcdfa4ce9fe02f977afa7df51708539008",
+ "bodyNonce": "6686d0f1b81a904d201e0c14",
+ "bodyCT": "5456454e545259328145d70a4958d129da7dba3234b332519248aa44768cc2baf1b22e3a3498edcc702c482a7c74387f25e548d21ca4f2e38171f9335482ea23ee00ce",
+ "privateKey": "88a1d4b94a441a0b24ffa7f52eb584f87a88175b06876e8c5544cb47bdd011df",
+ "publicKey": "5c2dcd7b5db6f85e96cdf105bceff4251dcd81cba206c1bbbc81557293875914"
+}

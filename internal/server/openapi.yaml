@@ -61,6 +61,10 @@ components:
       type: object
       required: [title_ciphertext_b64, title_nonce_b64, ciphertext_b64, nonce_b64, key_version, envelopes]
       properties:
+        id:
+          type: string
+          pattern: '^sec_[0-9a-f]{32}$'
+          description: Chosen by the client on create, required for ciphertext in entry format 2, which is bound to it
         title_ciphertext_b64: { type: string }
         title_nonce_b64: { type: string }
         ciphertext_b64: { type: string }
@@ -164,7 +168,7 @@ paths:
       summary: Current session user
       responses:
         '200':
-          description: user_id, roles, needs_vault_onboard, …
+          description: user_id, roles, needs_vault_onboard, entry_format (newest entry format the server stores), …
   /api/vault/status:
     get:
       tags: [vault]
@@ -328,6 +332,67 @@ paths:
       responses:
         '200':
           description: public_key_b64
+  /api/vault/directory:
+    get:
+      tags: [vault]
+      summary: Signed key directory of the tenant
+      responses:
+        '200':
+          description: "public_key_b64 (Ed25519, empty without a directory), signatures by user ID, holders (users who may sign), own_sealed_b64 (signing key sealed for the caller)"
+  /api/admin/directory:
+    put:
+      tags: [admin]
+      summary: Create or replace the key directory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key_b64, sealed_b64]
+              properties:
+                public_key_b64: { type: string }
+                sealed_b64: { type: string, description: Signing key sealed for the caller }
+                replace: { type: boolean, description: Drops the present directory with all signatures }
+                reauth_code: { type: string }
+                reauth_password: { type: string }
+      responses:
+        '200': { description: Stored }
+        '403': { description: "Identity not confirmed (`code: reauth_required`)" }
+        '409': { description: There is a directory already and replace is not set }
+  /api/admin/directory/signatures:
+    post:
+      tags: [admin]
+      summary: Add signatures for current public keys
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signatures]
+              properties:
+                signatures: { type: object, additionalProperties: { type: string } }
+      responses:
+        '200': { description: Stored }
+        '409': { description: No directory, or a signature does not fit the present key }
+  /api/admin/directory/holders:
+    post:
+      tags: [admin]
+      summary: Let another admin sign (caller must be allowed to sign)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, sealed_b64]
+              properties:
+                user_id: { type: string }
+                sealed_b64: { type: string, description: Signing key sealed for that admin }
+      responses:
+        '200': { description: Stored }
+        '403': { description: Caller may not sign }
   /api/secrets:
     get:
       tags: [secrets]

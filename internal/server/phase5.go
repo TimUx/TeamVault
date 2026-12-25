@@ -723,6 +723,7 @@ type envelopeIn struct {
 }
 
 type createSecretReq struct {
+	ID                 string       `json:"id,omitempty"` // create only: chosen by the client, format 2 is bound to it
 	TitleCiphertextB64 string       `json:"title_ciphertext_b64"`
 	TitleNonceB64      string       `json:"title_nonce_b64"`
 	CiphertextB64      string       `json:"ciphertext_b64"`
@@ -806,7 +807,10 @@ func (a *API) handleCreateSecret(w http.ResponseWriter, r *http.Request) {
 	if vis == store.VisibilityPrivate && shareUserN+shareGroupN > 0 {
 		vis = store.VisibilityShared
 	}
-	id := store.SecretID(newID("sec"))
+	id, ok := a.newSecretID(w, r, sess.TenantID, req.ID, titleCT, ct)
+	if !ok {
+		return
+	}
 	meta := store.SecretMeta{
 		ID: id, TenantID: sess.TenantID, CollectionID: req.CollectionID,
 		TitleCiphertext: titleCT, TitleNonce: titleN, CreatedBy: sess.UserID,
@@ -1415,6 +1419,9 @@ func (a *API) handleUpdateSecret(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid nonce")
 		return
 	}
+	if !checkEntryFormat(w, oldBlob, titleCT, ct) {
+		return
+	}
 	meta.TitleCiphertext, meta.TitleNonce = titleCT, titleN
 	keep := a.bundle().Policy.SecretVersionsKeptValue()
 	if req.SkipHistory {
@@ -1488,6 +1495,9 @@ func (a *API) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
 	nonce, err := base64.StdEncoding.DecodeString(req.NonceB64)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid nonce")
+		return
+	}
+	if !checkEntryFormat(w, oldBlob, titleCT, ct) {
 		return
 	}
 	meta.TitleCiphertext, meta.TitleNonce = titleCT, titleN

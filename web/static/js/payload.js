@@ -10,6 +10,48 @@ function openDKFromEnvelope(env) {
   );
 }
 
+const entryRef = (id, keyVersion) => ({ tenantId: vault.me?.tenant_id, secretId: id, keyVersion: keyVersion || 1 });
+const encField = (ct, nonce) => ({ ciphertext: TVCrypto.b64dec(ct), nonce: TVCrypto.b64dec(nonce) });
+
+/** Encrypts title and content for the secret id, as fields of an API request. */
+async function encryptSecret(id, title, payload, dk, keyVersion) {
+  const utf8 = new TextEncoder();
+  const enc = await TVCrypto.sealEntry(utf8.encode(title), utf8.encode(JSON.stringify(payload)), dk, entryRef(id, keyVersion));
+  return {
+    title_ciphertext_b64: TVCrypto.b64enc(enc.title.ciphertext),
+    title_nonce_b64: TVCrypto.b64enc(enc.title.nonce),
+    ciphertext_b64: TVCrypto.b64enc(enc.body.ciphertext),
+    nonce_b64: TVCrypto.b64enc(enc.body.nonce),
+    key_version: keyVersion,
+  };
+}
+
+/** Decrypts the secret that was requested as id. */
+async function decryptSecret(id, det) {
+  const dk = openDKFromEnvelope(det.envelope);
+  try {
+    const { title, body } = await TVCrypto.openEntry(
+      encField(det.title_ciphertext_b64, det.title_nonce_b64),
+      encField(det.ciphertext_b64, det.nonce_b64),
+      dk, entryRef(id, det.key_version || det.envelope.key_version));
+    const text = new TextDecoder();
+    return { title: text.decode(title), payload: JSON.parse(text.decode(body)) };
+  } finally {
+    dk.fill(0);
+  }
+}
+
+async function decryptSecretTitle(it) {
+  const dk = openDKFromEnvelope(it.envelope);
+  try {
+    const title = await TVCrypto.openEntryTitle(
+      encField(it.title_ciphertext_b64, it.title_nonce_b64), dk, entryRef(it.id, it.envelope.key_version || it.key_version));
+    return new TextDecoder().decode(title);
+  } finally {
+    dk.fill(0);
+  }
+}
+
 function escapeHtml(s) {
   return String(s == null ? "" : s)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

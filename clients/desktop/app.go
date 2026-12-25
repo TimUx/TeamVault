@@ -506,13 +506,13 @@ func (a *App) ShareSecretWithUser(id, userID, capability string) error {
 	return sess.ShareSecretWithUser(id, userID, capability)
 }
 
-// AcceptChangedKeys confirms the recipient keys the last call refused.
-func (a *App) AcceptChangedKeys() error {
+// AcceptKeys confirms the recipient keys the last call refused.
+func (a *App) AcceptKeys() error {
 	sess, err := a.online(sharingAction)
 	if err != nil {
 		return err
 	}
-	return sess.AcceptChangedKeys()
+	return sess.AcceptKeys()
 }
 
 func (a *App) ShareSecretWithGroup(id, groupID, capability string) error {

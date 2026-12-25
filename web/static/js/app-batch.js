@@ -321,32 +321,14 @@ function setupBatch(ui) {
       const members = await api("/api/secrets/" + secretId + "/group-member-keys?group_id=" + encodeURIComponent(g.id));
       members.forEach((m) => keepUsers.add(m.user_id));
     }
-    const oldDk = openDKFromEnvelope(det.envelope);
     const kv = det.key_version || det.envelope?.key_version || 1;
-    let title;
-    let pt;
-    try {
-      title = await TVCrypto.decryptTitle(
-        TVCrypto.b64dec(det.title_ciphertext_b64),
-        TVCrypto.b64dec(det.title_nonce_b64),
-        oldDk, kv
-      );
-      pt = await TVCrypto.decryptPayload(
-        TVCrypto.b64dec(det.ciphertext_b64),
-        TVCrypto.b64dec(det.nonce_b64),
-        oldDk, kv
-      );
-    } finally {
-      oldDk.fill(0);
-    }
+    const { title, payload } = await decryptSecret(secretId, det);
     const newKv = kv + 1;
     const newDk = TVCrypto.generateDataKey();
-    let titleEnc;
-    let bodyEnc;
+    let sealed;
     const envelopes = [];
     try {
-      titleEnc = await TVCrypto.encryptTitle(title, newDk, newKv);
-      bodyEnc = await TVCrypto.encryptPayload(pt, newDk, newKv);
+      sealed = await encryptSecret(secretId, title, payload, newDk, newKv);
       for (const uid of keepUsers) {
         const pk = byId[uid];
         if (!pk?.public_key_b64) continue; // inactive: cannot receive a key, must not block the others
@@ -361,11 +343,7 @@ function setupBatch(ui) {
     await api("/api/secrets/" + secretId + "/rotate", {
       method: "POST",
       body: JSON.stringify({
-        title_ciphertext_b64: TVCrypto.b64enc(titleEnc.ciphertext),
-        title_nonce_b64: TVCrypto.b64enc(titleEnc.nonce),
-        ciphertext_b64: TVCrypto.b64enc(bodyEnc.ciphertext),
-        nonce_b64: TVCrypto.b64enc(bodyEnc.nonce),
-        key_version: newKv,
+        ...sealed,
         base_revision: det.revision,
         envelopes,
         drop_user_ids: userIds,

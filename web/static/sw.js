@@ -23,6 +23,7 @@ const APP_PARTS = [
   "/js/app-transfer.js",
   "/js/app-sharing.js",
   "/js/app-batch.js",
+  "/js/app-directory.js",
   "/js/app-users.js",
   "/js/app-admin.js",
   "/js/app-recovery.js",

@@ -97,6 +97,7 @@ func (a *API) restoreSnapshot(w http.ResponseWriter, r *http.Request, sess sessi
 		writeErr(w, http.StatusInternalServerError, "nothing changed, import failed: "+err.Error())
 		return
 	}
+	a.bindTOTPSecrets(true)
 	// Accounts and roles are those of the snapshot now: everybody signs in again.
 	a.Sessions.DeleteAll()
 	a.pendingLogins.clear()

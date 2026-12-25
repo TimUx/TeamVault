@@ -15,7 +15,7 @@ function harness(items, { choose = [], keyOk = () => true } = {}) {
   const ctx = {
     vault: { sk: new Uint8Array(1) },
     n: { querySelector: () => null },
-    ui: { addNotice: (id, text, opts) => notices.push({ text, ...opts }) },
+    ui: { addNotice: (id, text, opts) => notices.push({ text, ...opts }), confirmRecipientKey: async (uid) => keyOk(uid) },
     api: async (path, opts) => {
       if (opts?.method !== "POST") return { items };
       posts.push({ path, body: JSON.parse(opts.body) });
@@ -24,7 +24,6 @@ function harness(items, { choose = [], keyOk = () => true } = {}) {
     TVCrypto: { envelopeToAPI: (user_id) => ({ user_id }), sealDataKeyForRecipient: () => ({}) },
     openDKFromEnvelope: () => new Uint8Array(32),
     recipientPubForUser: () => null,
-    confirmRecipientKey: async (uid) => keyOk(uid),
     announceA11y() {}, alert() {}, URLSearchParams, console: { warn() {} },
   };
   vm.createContext(ctx);

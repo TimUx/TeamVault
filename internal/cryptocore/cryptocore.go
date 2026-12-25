@@ -18,6 +18,7 @@ import (
 	"io"
 
 	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/curve25519"
 	"golang.org/x/crypto/nacl/box"
 	"golang.org/x/crypto/nacl/secretbox"
 )
@@ -368,4 +369,13 @@ func zero(b []byte) {
 	for i := range b {
 		b[i] = 0
 	}
+}
+
+// PublicKey returns the public key of a private key. Clients use it for
+// themselves instead of asking the server.
+func PublicKey(privateKey []byte) ([]byte, error) {
+	if len(privateKey) != PrivateKeySize {
+		return nil, ErrInvalidKeySize
+	}
+	return curve25519.X25519(privateKey, curve25519.Basepoint)
 }

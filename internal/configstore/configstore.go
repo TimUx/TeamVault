@@ -20,6 +20,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/teamvault/teamvault/internal/cryptocore"
 )
 
 const (
@@ -228,34 +230,47 @@ func (s *Store) recoverTmp() error {
 
 var ErrNotExist = errors.New("config store does not exist")
 
-const blobAAD = "teamvault-blob-v1"
+const (
+	blobAAD   = "teamvault-blob-v1"
+	blobAADv2 = "teamvault-blob-v2"
+)
 
-// SealBlob encrypts arbitrary small secrets (e.g. TOTP) with the same unlock-derived AEAD.
-// Output: version byte (1) || nonce || ciphertext.
-func (s *Store) SealBlob(plain []byte) ([]byte, error) {
-	nonce := make([]byte, nonceSize)
+func blobContext(context []string) []byte {
+	return cryptocore.AppendFields(nil, append([]string{blobAADv2}, context...)...)
+}
+
+// SealBlob encrypts a small secret (e.g. TOTP) with the unlock-derived AEAD.
+// It opens only with the same context, which names what the blob belongs to.
+// Output: version byte (2) || nonce || ciphertext.
+func (s *Store) SealBlob(plain []byte, context ...string) ([]byte, error) {
+	out := make([]byte, 1+nonceSize, 1+nonceSize+len(plain)+16)
+	out[0] = 2
+	nonce := out[1:]
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
-	ct := s.aead.Seal(nil, nonce, plain, []byte(blobAAD))
-	out := make([]byte, 1+nonceSize+len(ct))
-	out[0] = 1
-	copy(out[1:], nonce)
-	copy(out[1+nonceSize:], ct)
-	return out, nil
+	return s.aead.Seal(out, nonce, plain, blobContext(context)), nil
 }
 
-// OpenBlob decrypts a SealBlob payload. Returns error if corrupt or wrong key.
-func (s *Store) OpenBlob(blob []byte) ([]byte, error) {
+// OpenBlob decrypts a SealBlob payload. Returns error if corrupt, sealed for
+// another context or with another key.
+func (s *Store) OpenBlob(blob []byte, context ...string) ([]byte, error) {
+	return s.openBlob(blob, 2, blobContext(context))
+}
+
+// OpenLegacyBlob decrypts a blob of version 1, which is not bound to a context.
+func (s *Store) OpenLegacyBlob(blob []byte) ([]byte, error) {
+	return s.openBlob(blob, 1, []byte(blobAAD))
+}
+
+func (s *Store) openBlob(blob []byte, version byte, aad []byte) ([]byte, error) {
 	if len(blob) < 1+nonceSize+16 {
 		return nil, errors.New("blob truncated")
 	}
-	if blob[0] != 1 {
+	if blob[0] != version {
 		return nil, errors.New("unsupported blob version")
 	}
-	nonce := blob[1 : 1+nonceSize]
-	ct := blob[1+nonceSize:]
-	return s.aead.Open(nil, nonce, ct, []byte(blobAAD))
+	return s.aead.Open(nil, blob[1:1+nonceSize], blob[1+nonceSize:], aad)
 }
 
 // SealBackup encrypts an instance backup; header is authenticated as well.

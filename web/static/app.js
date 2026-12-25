@@ -23,6 +23,7 @@ function renderApp(app) {
   setupSecrets(ui);
   setupDetail(ui);
   setupTransfer(ui);
+  setupDirectory(ui);
   setupSharing(ui);
   setupBatch(ui);
   setupUsers(ui);

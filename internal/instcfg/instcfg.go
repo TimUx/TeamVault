@@ -326,7 +326,10 @@ type Bundle struct {
 	LDAPConnections []LDAPConnection        `json:"ldap_connections"`
 	// LDAPTenants may use the instance-wide connection LDAP. nil: written by a
 	// version without this list, every tenant may.
-	LDAPTenants       []string         `json:"ldap_tenants"`
+	LDAPTenants []string `json:"ldap_tenants"`
+	// TOTPBound: all TOTP secrets are bound to their account, older formats no
+	// longer count.
+	TOTPBound         bool             `json:"totp_bound"`
 	OIDCConnections   []OIDCConnection `json:"oidc_connections,omitempty"` // one per tenant
 	Mail              MailConfig       `json:"mail"`
 	MailTemplates     MailTemplates    `json:"mail_templates"`

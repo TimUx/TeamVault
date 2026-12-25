@@ -90,7 +90,7 @@ tvcli secrets update -id sec_… -password-file -
 
 Die alten Argumente funktionieren weiter, `tvcli` warnt aber davor.
 
-Hat ein Empfänger (`-share-user`, `-share-group`) einen anderen Vault-Schlüssel als bisher, bricht der Befehl ab und zeigt beide Fingerabdrücke. Nach dem Vergleich mit der Person den Befehl mit `-accept-changed-keys` wiederholen.
+Ist der Vault-Schlüssel eines Empfängers (`-share-user`, `-share-group`) auf diesem Gerät noch nicht bestätigt oder hat er sich geändert, bricht der Befehl ab und zeigt den Fingerabdruck. Führt die Organisation ein Schlüsselverzeichnis, ist es einmalig dessen Fingerabdruck. Nach dem Vergleich den Befehl mit `-accept-changed-keys` wiederholen. In Skripten die Option nicht dauerhaft setzen, sonst entfällt die Prüfung.
 
 Master-Passwort wird bei Bedarf **nur lokal** abgefragt.
 

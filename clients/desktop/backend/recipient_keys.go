@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"encoding/json"
 	"errors"
 	"path/filepath"
 
@@ -17,8 +18,24 @@ func knownKeys() (*keydir.Dir, error) {
 
 func (s *Session) keyScope() string { return s.Client.BaseURL() + "|" + str(s.Me["tenant_id"]) }
 
-// checkRecipients refuses to encrypt for a key that differs from the one used
-// before. The user can accept exactly these keys with AcceptChangedKeys.
+// directory loads the tenant's signed vault keys.
+func (s *Session) directory() (keydir.Directory, error) {
+	raw, err := s.Client.GetRaw("/api/vault/directory")
+	if err != nil {
+		return keydir.Directory{}, err
+	}
+	var in struct {
+		PublicKey  string            `json:"public_key_b64"`
+		Signatures map[string]string `json:"signatures"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return keydir.Directory{}, errNotTeamVault
+	}
+	return keydir.Directory{TenantID: str(s.Me["tenant_id"]), PublicKeyB64: in.PublicKey, Signatures: in.Signatures}, nil
+}
+
+// checkRecipients refuses to encrypt for a key that neither the user nor the
+// key directory has confirmed. AcceptKeys confirms exactly the refused keys.
 func (s *Session) checkRecipients(recipients ...PublicKeyInfo) error {
 	known, err := knownKeys()
 	if err != nil {
@@ -30,18 +47,25 @@ func (s *Session) checkRecipients(recipients ...PublicKeyInfo) error {
 			keys = append(keys, keydir.Key{UserID: r.UserID, Username: r.Username, PublicKeyB64: r.PublicKeyB64})
 		}
 	}
-	err = known.Check(s.keyScope(), keys)
-	var changed *keydir.ChangedError
-	if errors.As(err, &changed) {
+	if len(keys) == 0 {
+		return nil
+	}
+	signed, err := s.directory()
+	if err != nil {
+		return err
+	}
+	err = known.Check(s.keyScope(), signed, keys)
+	var open *keydir.UnconfirmedError
+	if errors.As(err, &open) {
 		s.keysMu.Lock()
-		s.pendingKeys = changed.Keys
+		s.pendingKeys = open.Keys
 		s.keysMu.Unlock()
 	}
 	return err
 }
 
-// AcceptChangedKeys remembers the keys named in the last refusal.
-func (s *Session) AcceptChangedKeys() error {
+// AcceptKeys remembers the keys named in the last refusal.
+func (s *Session) AcceptKeys() error {
 	known, err := knownKeys()
 	if err != nil {
 		return err

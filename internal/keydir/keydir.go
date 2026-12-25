@@ -1,5 +1,6 @@
-// Package keydir remembers the public keys of recipients on this device, so
-// that a replaced key is noticed before data is encrypted for it.
+// Package keydir decides whether data may be encrypted for a recipient's public
+// key. The server delivers these keys and could exchange them, so a key counts
+// only if the user compared it on this device or the key directory signed it.
 package keydir
 
 import (
@@ -19,26 +20,37 @@ type Key struct {
 	UserID, Username, PublicKeyB64 string
 }
 
-// ChangedError names recipients whose key differs from the remembered one.
-type ChangedError struct {
+// directoryID stands for the key directory itself in the list of known keys.
+const directoryID = "@directory"
+
+// UnconfirmedError names keys the user has to compare before data is encrypted
+// for them: unknown ones and ones that differ from the confirmed key.
+type UnconfirmedError struct {
 	Keys   []Key
-	Before map[string]string // user ID → remembered fingerprint
+	Before map[string]string // user ID → fingerprint used so far
 }
 
-// Marker starts every ChangedError text; user interfaces recognise it.
-const Marker = "Schlüssel geändert"
+// Marker starts every UnconfirmedError text; user interfaces recognise it.
+const Marker = "Schlüssel bestätigen"
 
-func (e *ChangedError) Error() string {
+func (e *UnconfirmedError) Error() string {
 	var b strings.Builder
-	b.WriteString(Marker + ". Bitte den neuen Fingerabdruck persönlich oder am Telefon vergleichen:")
+	b.WriteString(Marker + ". Bitte den Fingerabdruck persönlich oder am Telefon vergleichen:")
 	for _, k := range e.Keys {
-		fmt.Fprintf(&b, "\n\n%s\nbisher: %s\nneu: %s", k.name(), e.Before[k.UserID], Fingerprint(k.PublicKeyB64))
+		fmt.Fprintf(&b, "\n\n%s\n", k.name())
+		if before := e.Before[k.UserID]; before != "" {
+			fmt.Fprintf(&b, "ACHTUNG, geändert. Bisher: %s\nneu: ", before)
+		}
+		b.WriteString(Fingerprint(k.PublicKeyB64))
 	}
 	return b.String()
 }
 
 func (k Key) name() string {
-	if k.Username != "" {
+	switch {
+	case k.UserID == directoryID:
+		return "Schlüsselverzeichnis (bei der Administration nachfragen)"
+	case k.Username != "":
 		return k.Username
 	}
 	return k.UserID
@@ -83,52 +95,69 @@ func (d *Dir) load() (map[string]string, error) {
 	return known, nil
 }
 
-// Check remembers new recipients and returns a ChangedError if a key is not
-// the remembered one. scope separates servers and tenants.
-func (d *Dir) Check(scope string, keys []Key) error { return d.update(scope, keys, false) }
-
-// Accept remembers keys the user has compared.
-func (d *Dir) Accept(scope string, keys []Key) error { return d.update(scope, keys, true) }
-
-func (d *Dir) update(scope string, keys []Key, accept bool) error {
+// Check returns an UnconfirmedError unless every key was confirmed by the user
+// or is signed by the confirmed key directory. scope separates servers and
+// tenants.
+func (d *Dir) Check(scope string, signed Directory, keys []Key) error {
 	updateMu.Lock()
 	defer updateMu.Unlock()
 	known, err := d.load()
 	if err != nil {
 		return err
 	}
-	changed := &ChangedError{Before: map[string]string{}}
-	dirty := false
+	open := &UnconfirmedError{Before: map[string]string{}}
+	ask := func(k Key) {
+		open.Keys = append(open.Keys, k)
+		open.Before[k.UserID] = known[scope+"|"+k.UserID] // also keys remembered unchecked by older versions
+	}
+	confirmed := func(k Key) bool {
+		fp := Fingerprint(k.PublicKeyB64)
+		return fp != "" && known[confirmedPrefix+scope+"|"+k.UserID] == fp
+	}
+	directory := Key{UserID: directoryID, PublicKeyB64: signed.PublicKeyB64}
+	trusted, asked := confirmed(directory), false
 	for _, k := range keys {
-		id, fp := scope+"|"+k.UserID, Fingerprint(k.PublicKeyB64)
-		if fp == "" || known[id] == fp {
+		if confirmed(k) {
 			continue
 		}
-		if known[id] != "" && !accept {
-			changed.Keys = append(changed.Keys, k)
-			changed.Before[k.UserID] = known[id]
-			continue
-		}
-		known[id], dirty = fp, true
-	}
-	if dirty {
-		raw, err := json.MarshalIndent(known, "", " ")
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(d.path), 0o700); err != nil {
-			return err
-		}
-		tmp := d.path + ".tmp"
-		if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-			return err
-		}
-		if err := os.Rename(tmp, d.path); err != nil {
-			return err
+		if !signed.Valid(k) {
+			ask(k)
+		} else if !trusted && !asked {
+			ask(directory)
+			asked = true
 		}
 	}
-	if len(changed.Keys) > 0 {
-		return changed
+	if len(open.Keys) > 0 {
+		return open
 	}
 	return nil
+}
+
+const confirmedPrefix = "confirmed|"
+
+// Accept remembers keys the user has compared.
+func (d *Dir) Accept(scope string, keys []Key) error {
+	updateMu.Lock()
+	defer updateMu.Unlock()
+	known, err := d.load()
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if fp := Fingerprint(k.PublicKeyB64); fp != "" {
+			known[scope+"|"+k.UserID], known[confirmedPrefix+scope+"|"+k.UserID] = fp, fp
+		}
+	}
+	raw, err := json.MarshalIndent(known, "", " ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(d.path), 0o700); err != nil {
+		return err
+	}
+	tmp := d.path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, d.path)
 }
