@@ -6,11 +6,9 @@ on:
     types: [published]
   workflow_dispatch:
 
+# The build jobs only read. Jobs that publish ask for what they need.
 permissions:
-  contents: write
-  packages: write
-  attestations: write
-  id-token: write
+  contents: read
 
 env:
   CGO_ENABLED: "0"
@@ -186,6 +184,10 @@ jobs:
     if: github.event_name == 'release' && startsWith(github.ref, 'refs/tags/')
     needs: [server, tvcli, desktop-linux, desktop-windows]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # release downloads
+      id-token: write # signatures
+      attestations: write
     steps:
       - name: Download artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -274,6 +276,10 @@ jobs:
     if: github.event_name == 'release' && startsWith(github.ref, 'refs/tags/')
     needs: [server, tvcli, desktop-linux, desktop-windows]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # image and its signature
+      id-token: write # signature
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

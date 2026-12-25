@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -137,8 +138,7 @@ func TestRegisterAndLogin(t *testing.T) {
 	for name, flags := range map[string]byte{
 		"synchronised passkey": flagUV | flagBE | flagBS,
 		// Regression: these could be registered but never used to sign in.
-		"security key":             flagUV,
-		"security key without PIN": 0,
+		"security key": flagUV,
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, a := NewManager(), newAuthenticator(t, flags)
@@ -223,6 +223,57 @@ func TestLoginRejects(t *testing.T) {
 		if _, err := m.FinishLogin(rpID, origins, u, key, forge(opts.Response.Challenge)); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// Whoever finds a security key must not be able to sign in with it alone.
+func TestUserVerificationIsRequired(t *testing.T) {
+	m, a := NewManager(), newAuthenticator(t, flagUV)
+	opts, key, err := m.BeginRegistration(rpID, origins, newUser())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := opts.Response.AuthenticatorSelection.UserVerification; got != protocol.VerificationRequired {
+		t.Errorf("registration asks for %q", got)
+	}
+	bare := newAuthenticator(t, 0)
+	if _, err := m.FinishRegistration(rpID, origins, newUser(), key, bare.create(t, opts.Response.Challenge)); err == nil {
+		t.Error("registered without user verification")
+	}
+	u := register(t, m, a)
+	login, key, err := m.BeginLogin(rpID, origins, u, []byte("seed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := login.Response.UserVerification; got != protocol.VerificationRequired {
+		t.Errorf("login asks for %q", got)
+	}
+	a.flags &^= flagUV
+	if _, err := m.FinishLogin(rpID, origins, u, key, a.get(t, login.Response.Challenge)); !errors.Is(err, ErrNotVerified) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestCopiedPasskeyIsRefused(t *testing.T) {
+	m, a := NewManager(), newAuthenticator(t, flagUV)
+	u := register(t, m, a)
+	login := func() error {
+		opts, key, err := m.BeginLogin(rpID, origins, u, []byte("seed"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = m.FinishLogin(rpID, origins, u, key, a.get(t, opts.Response.Challenge))
+		return err
+	}
+	u.Credentials[0].Authenticator.SignCount = 10 // the original was used meanwhile
+	if err := login(); !errors.Is(err, ErrCloned) {
+		t.Errorf("err = %v", err)
+	}
+	// Synchronised passkeys always report zero.
+	u.Credentials[0].Authenticator.SignCount = 0
+	a.count = ^uint32(0)
+	if err := login(); err != nil {
+		t.Errorf("counter zero: %v", err)
 	}
 }
 

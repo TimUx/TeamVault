@@ -1,5 +1,7 @@
 # Phase 8 – Clients / OpenAPI Security Self-Check
 
+> **Hinweis:** Die Browser-Erweiterung, die einige Zeilen nennen, ist nicht mehr Teil des Projekts.
+
 | # | Check | Status |
 |---|--------|--------|
 | 1 ZK | CLI nutzt nur `internal/cryptocore`; Extension nur `cryptocore.js` | OK |

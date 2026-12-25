@@ -1,5 +1,7 @@
 # Phase 4 – Auth / Onboarding Security Self-Check
 
+> **Hinweis:** Die Browser-Erweiterung, die einige Zeilen nennen, ist nicht mehr Teil des Projekts.
+
 | # | Check | Status |
 |---|--------|--------|
 | 1 ZK | Master-Passwort nur clientseitig (`cryptocore.js` / Go-Tests); API nimmt nur Ciphertext-Blobs | OK |

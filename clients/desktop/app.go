@@ -242,7 +242,9 @@ func saveRememberedLoginIfComplete(c *backend.Client, remember bool, res map[str
 		_ = backend.ClearRememberedLogin()
 		return
 	}
-	_ = backend.SaveRememberedLogin(c.BaseURL(), c.SessionCookieValue())
+	if err := backend.SaveRememberedLogin(c.BaseURL(), c.SessionCookieValue()); err != nil {
+		res["remember_failed"] = err.Error()
+	}
 }
 
 // UnlockResult tells the frontend whether the vault was unlocked online

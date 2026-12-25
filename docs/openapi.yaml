@@ -775,6 +775,17 @@ paths:
       responses:
         '200':
           description: Saved
+  /api/admin/mail/test:
+    post:
+      tags: [admin]
+      summary: Send a test mail to the caller's own address (platform_admin)
+      responses:
+        '200':
+          description: "status and note"
+        '400':
+          description: No mail server configured, or the account has no e-mail address
+        '502':
+          description: "Not sent; error holds the answer of the mail server"
   /api/admin/policy:
     get:
       tags: [admin]

@@ -21,7 +21,15 @@ const sendTimeout = 30 * time.Second
 // Never include vault secrets in templates (Prinzip 1).
 // caPEM is the instance company-root bundle (may be empty → system CAs).
 func Send(cfg instcfg.MailConfig, caPEM, to, subject, body string) error {
-	if !cfg.Enabled || cfg.Host == "" || to == "" {
+	if !cfg.Enabled {
+		return fmt.Errorf("mail not configured")
+	}
+	return SendTest(cfg, caPEM, to, subject, body)
+}
+
+// SendTest is Send for settings that are not switched on yet.
+func SendTest(cfg instcfg.MailConfig, caPEM, to, subject, body string) error {
+	if cfg.Host == "" || to == "" {
 		return fmt.Errorf("mail not configured")
 	}
 	port := cfg.Port

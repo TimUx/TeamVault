@@ -273,7 +273,8 @@ function setupSharing(ui) {
 
   /** Marks the picked recipients and says on the button what a click will do. */
   function paintPicked(panel) {
-    const { availEl, shareBtn, clearBtn } = accessPanelTargets(panel);
+    const { availEl, shareBtn, clearBtn, searchEl } = accessPanelTargets(panel);
+    const onButton = [shareBtn, clearBtn].includes(document.activeElement);
     availEl.querySelectorAll(".access-chip[data-kind]").forEach((chip) => {
       chip.setAttribute("aria-pressed", String(picked[panel].has(`${chip.dataset.kind}:${chip.dataset.id}`)));
     });
@@ -283,6 +284,7 @@ function setupSharing(ui) {
     shareBtn.textContent = list.length
       ? `Mit ${recipientsText(list)} teilen (${capLabel(selectedShareCapability(panel))})`
       : "Erst Empfänger auswählen";
+    if (onButton && !list.length) searchEl.focus(); // both buttons are out of use now
   }
 
   async function shareWithPicked(panel) {
@@ -325,6 +327,7 @@ function setupSharing(ui) {
         errEl: n.querySelector("#smAccessErr"),
         shareBtn: n.querySelector("#smShareGo"),
         clearBtn: n.querySelector("#smShareClear"),
+        searchEl: n.querySelector("#smAccessSearch"),
         getFilter: () => accessFilterModal,
       };
     }
@@ -335,6 +338,7 @@ function setupSharing(ui) {
       errEl: n.querySelector("#derr"),
       shareBtn: n.querySelector("#dShareGo"),
       clearBtn: n.querySelector("#dShareClear"),
+      searchEl: n.querySelector("#accessAvailSearch"),
       getFilter: () => accessFilterDetail,
     };
   }
@@ -409,6 +413,7 @@ function setupSharing(ui) {
     for (const t of targets) {
       const { availEl, curEl, errEl, getFilter } = t;
       if (!availEl || !curEl) continue;
+      const hadFocus = availEl.contains(document.activeElement) || curEl.contains(document.activeElement);
       if (errEl) { errEl.hidden = true; errEl.textContent = ""; }
       const q = (getFilter() || "").trim().toLowerCase();
       const match = (s) => !q || String(s || "").toLowerCase().includes(q);
@@ -554,6 +559,7 @@ function setupSharing(ui) {
       t.shareBtn.onclick = () => shareWithPicked(t.kind).catch((e) => { errEl.hidden = false; errEl.textContent = e.message; });
       t.clearBtn.onclick = () => { picked[t.kind].clear(); paintPicked(t.kind); };
       paintPicked(t.kind);
+      if (hadFocus) t.searchEl.focus(); // the old entries are gone
       if (t.kind === "detail") {
         const editBtn = n.querySelector("#dedit");
         const delBtn = n.querySelector("#sdel");
@@ -611,14 +617,12 @@ function setupSharing(ui) {
     n.querySelector("#shareAccessTitle").textContent = "Zugriff: " + title;
     ui.shareEditorOpen = true;
     const modal = n.querySelector("#shareAccessModal");
-    modal.hidden = false;
+    openModal(modal, closeShareEditor, { back: () => ui.secretRowButton(id, "[data-share-edit]") });
     document.body.classList.add("secret-modal-open");
     await renderAccessPanel("modal");
   }
 
   function closeShareEditor() {
-    const modal = n.querySelector("#shareAccessModal");
-    if (modal) modal.hidden = true;
     ui.shareEditorOpen = false;
     picked.modal.clear();
     const detailOpen = n.querySelector("#sdetail") && !n.querySelector("#sdetail").hidden;
@@ -632,6 +636,7 @@ function setupSharing(ui) {
     }
     shareEditorPreserveDetail = false;
     ui.paintSecretList();
+    closeModal(n.querySelector("#shareAccessModal"));
   }
 
   async function shareSecretWithUser(userId, capability) {

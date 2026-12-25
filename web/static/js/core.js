@@ -834,25 +834,24 @@ function downloadText(filename, text) {
   URL.revokeObjectURL(url);
 }
 
+/** Evenly distributed random number from 0 to n-1 (n up to 256). */
+function randomBelow(n) {
+  const limit = 256 - (256 % n);
+  const b = new Uint8Array(1);
+  do crypto.getRandomValues(b); while (b[0] >= limit);
+  return b[0] % n;
+}
+
 function generatePassword(len = 20, opts = {}) {
-  const lower = "abcdefghijkmnopqrstuvwxyz";
-  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const digits = "23456789";
-  const symbols = "!@#$%^&*-_=+?";
-  let alphabet = lower + upper + digits;
-  if (opts.symbols !== false) alphabet += symbols;
-  const bytes = crypto.getRandomValues(new Uint8Array(len));
-  let out = "";
-  for (let i = 0; i < len; i++) out += alphabet[bytes[i] % alphabet.length];
-  // Ensure character classes
-  const req = [lower, upper, digits];
-  if (opts.symbols !== false) req.push(symbols);
-  const arr = out.split("");
-  for (let i = 0; i < req.length && i < arr.length; i++) {
-    const set = req[i];
-    arr[i] = set[bytes[i] % set.length];
+  const sets = ["abcdefghijkmnopqrstuvwxyz", "ABCDEFGHJKLMNPQRSTUVWXYZ", "23456789"];
+  if (opts.symbols !== false) sets.push("!@#$%^&*-_=+?");
+  const alphabet = sets.join("");
+  // Draw again until every kind occurs. Placing them would create a pattern.
+  for (;;) {
+    let out = "";
+    for (let i = 0; i < len; i++) out += alphabet[randomBelow(alphabet.length)];
+    if (len < sets.length || sets.every((set) => [...out].some((c) => set.includes(c)))) return out;
   }
-  return arr.join("");
 }
 
 /** RFC6238 TOTP (SHA-1, 6 digits). Accepts base32 or otpauth:// URL. */
@@ -948,3 +947,55 @@ function announceA11y(msg) {
   live.textContent = "";
   live.textContent = msg;
 }
+
+// Dialogs of the app page. Not <dialog>: the lock screen must be able to cover them.
+const openModals = []; // the last one is on top
+
+/**
+ * Shows a dialog: the rest of the page is out of reach for keyboard and screen
+ * reader, Escape calls close(), and closing leads back to where the user was.
+ * back() finds that place again if the page was painted anew meanwhile.
+ */
+function openModal(modal, close, { focus = modal, back } = {}) {
+  modal.hidden = false;
+  modal.inert = false; // covered so far, if another one is open
+  modal.tabIndex = -1;
+  if (openModals.some((m) => m.modal === modal)) {
+    if (!modal.contains(document.activeElement)) focus.focus();
+    return;
+  }
+  const covered = [];
+  for (let e = modal; e.parentElement && e !== document.body; e = e.parentElement) {
+    if (e.parentElement === document.body) break;
+    for (const other of e.parentElement.children) {
+      if (other !== e && !other.inert) { other.inert = true; covered.push(other); }
+    }
+  }
+  openModals.push({ modal, close, back, covered, opener: document.activeElement });
+  focus.focus();
+}
+
+function closeModal(modal) {
+  if (modal) modal.hidden = true;
+  const i = openModals.findIndex((m) => m.modal === modal);
+  if (i < 0) return;
+  const [m] = openModals.splice(i, 1);
+  m.covered.forEach((e) => { e.inert = false; });
+  const usable = (e) => e?.isConnected && e !== document.body && !e.closest("[hidden], [inert]");
+  const target = [m.opener, m.back?.()].find(usable);
+  target?.focus();
+}
+
+/** Closes all dialogs, the top one first, without asking. */
+function closeAllModals() {
+  while (openModals.length) closeModal(openModals.at(-1).modal);
+}
+
+document.addEventListener("keydown", (ev) => {
+  while (openModals.length && !openModals.at(-1).modal.isConnected) openModals.pop(); // the page was replaced
+  const top = openModals.at(-1);
+  if (ev.key !== "Escape" || !top || ev.defaultPrevented || document.querySelector("dialog[open]")) return;
+  if (ev.target.type === "search" && ev.target.value) return; // clears the field first
+  ev.preventDefault();
+  top.close();
+});

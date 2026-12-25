@@ -14,8 +14,6 @@ function setupDetail(ui) {
   });
 
   function closeSecretModal() {
-    const panel = n.querySelector("#sdetail");
-    if (panel) panel.hidden = true;
     if (!ui.shareEditorOpen) document.body.classList.remove("secret-modal-open");
     const editForm = n.querySelector("#deditForm");
     const dview = n.querySelector("#dview");
@@ -28,6 +26,13 @@ function setupDetail(ui) {
       ui.currentSecretPayload = null;
       ui.currentSecretTitle = "";
     }
+    closeModal(n.querySelector("#sdetail"));
+  }
+
+  /** Escape: out of the form first, and never without asking. */
+  function escapeSecretModal() {
+    if (n.querySelector("#deditForm").hidden) closeSecretModal();
+    else if (confirm("Bearbeiten abbrechen? Nicht gespeicherte Änderungen gehen verloren.")) n.querySelector("#dcancel").click();
   }
 
   n.querySelector("#sdetailClose").onclick = closeSecretModal;
@@ -35,6 +40,7 @@ function setupDetail(ui) {
   n.querySelector("#dcancel").onclick = () => {
     n.querySelector("#deditForm").hidden = true;
     n.querySelector("#dview").hidden = false;
+    n.querySelector("#dedit").focus();
   };
   n.querySelector("#edpwGen").onclick = () => {
     const len = Math.min(64, Math.max(12, parseInt(n.querySelector("#edpwLen").value, 10) || 20));
@@ -75,6 +81,7 @@ function setupDetail(ui) {
     hydrateExtraSlots(n.querySelector("#eextraSlots"), ui.currentSecretPayload);
     n.querySelector("#dview").hidden = true;
     n.querySelector("#deditForm").hidden = false;
+    n.querySelector("#edtitle").focus();
   };
   /** Encrypts a new state with the current key of the secret and stores it. */
   async function putSecret(base, title, payload) {
@@ -385,9 +392,9 @@ function setupDetail(ui) {
     const locks = vault.lockCount;
     const err = n.querySelector("#derr"); err.hidden = true;
     const panel = n.querySelector("#sdetail");
-    panel.hidden = false;
     n.querySelector("#deditForm").hidden = true;
     n.querySelector("#dview").hidden = false;
+    openModal(panel, escapeSecretModal, { back: () => ui.secretRowButton(id, ".secret-open-btn") });
     document.body.classList.add("secret-modal-open");
     if (vault.totpTimer) {
       clearInterval(vault.totpTimer);
@@ -417,6 +424,7 @@ function setupDetail(ui) {
       ui.currentSecretPayload = payload;
       ui.currentSecretTitle = title;
       n.querySelector("#dtitle").textContent = (payload.favorite ? "★ " : "") + title;
+      announceA11y("Secret geöffnet: " + title);
       const tags = payload.tags;
       const fields = n.querySelector("#dfields");
       const totpSeed = payload.totp_seed || "";

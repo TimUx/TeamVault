@@ -109,7 +109,7 @@ function setupAccount(ui) {
       <dl class="client-cli-values">
         <dt>Server-URL</dt><dd><code>${ui.escHtml(base)}</code></dd>
         <dt>Organisation (Kürzel)</dt><dd><code>${ui.escHtml(tenant || "—")}</code></dd>
-        <dt>Username</dt><dd><code>${ui.escHtml(username || "—")}</code></dd>
+        <dt>Benutzername</dt><dd><code>${ui.escHtml(username || "—")}</code></dd>
       </dl>
       <p class="hint">Login mit Ihrem normalen Login-Passwort:</p>
       <code class="client-cli-command" id="cliLoginCommand">${ui.escHtml(loginCmd)}</code>

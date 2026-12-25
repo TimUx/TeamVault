@@ -10,8 +10,9 @@ const naming = sharing.slice(sharing.indexOf("function recipientsText("));
 function harness(fail = []) {
   const sent = [];
   const button = () => ({ disabled: false, hidden: false, textContent: "" });
-  const els = { availEl: { querySelectorAll: () => [] }, errEl: { hidden: true, textContent: "" }, shareBtn: button(), clearBtn: button() };
+  const els = { availEl: { querySelectorAll: () => [] }, errEl: { hidden: true, textContent: "" }, shareBtn: button(), clearBtn: button(), searchEl: { focus() { ctx.document.activeElement = this; } } };
   const ctx = {
+    document: { activeElement: null },
     ui: { currentSecret: { id: "s1" }, accessDnDBusy: false }, els, sent, refreshed: 0,
     accessPanelTargets: () => els,
     capLabel: () => "Nur lesen",
@@ -34,6 +35,7 @@ test("picking recipients shares nothing until it is confirmed", async () => {
   h.pickRecipient("detail", ops);
   assert.equal(h.els.shareBtn.textContent, "Mit 1 Person und 1 Gruppe teilen (Nur lesen)");
   assert.equal(h.sent.length, 0);
+  h.document.activeElement = h.els.shareBtn;
   await h.shareWithPicked("detail");
   assert.deepEqual(JSON.parse(JSON.stringify(h.sent)), [["user", "u1", "read"], ["group", "g1", "read"]]);
   assert.equal(h.refreshed, 1);
@@ -42,7 +44,9 @@ test("picking recipients shares nothing until it is confirmed", async () => {
 test("a second click takes the recipient back", () => {
   const h = harness();
   h.pickRecipient("detail", berta);
+  h.document.activeElement = h.els.clearBtn;
   h.pickRecipient("detail", berta);
+  assert.equal(h.document.activeElement, h.els.searchEl); // not lost with the button
   assert.equal(h.els.shareBtn.disabled, true);
   assert.equal(h.picked.detail.size, 0);
 });

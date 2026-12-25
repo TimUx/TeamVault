@@ -654,7 +654,7 @@ function appShellHTML() {
               </div>
               <div class="panel-tab-pane account-page" role="tabpanel" data-panel-pane="profile" hidden>
                 ${hintBox("Persönliche Angaben für Ihr Konto. Änderungen betreffen nur Ihren TeamVault-Benutzer.")}
-                <label for="profile_username">Username (nicht änderbar)</label>
+                <label for="profile_username">Benutzername (nicht änderbar)</label>
                 <input id="profile_username" readonly tabindex="-1" />
                 <label for="profile_display">Name</label>
                 <input id="profile_display" autocomplete="name" />
@@ -750,7 +750,7 @@ function appShellHTML() {
                       <option value="local">Lokal (Passwort)</option>
                       <option value="ldap">LDAP / AD</option>
                     </select>
-                    <label for="nuser">Username</label><input id="nuser" autocomplete="off" />
+                    <label for="nuser">Benutzername</label><input id="nuser" autocomplete="off" />
                     <label for="ndisplay">Anzeigename</label><input id="ndisplay" />
                     <label for="nemail">E-Mail</label><input id="nemail" type="email" autocomplete="off" />
                     <div id="npw_block">
@@ -855,7 +855,7 @@ function appShellHTML() {
                   <label for="mail_host">Host</label><input id="mail_host" />
                   <label for="mail_port">Port</label><input id="mail_port" type="number" />
                   <label for="mail_from">From</label><input id="mail_from" />
-                  <label for="mail_user">Username</label><input id="mail_user" />
+                  <label for="mail_user">Benutzername</label><input id="mail_user" />
                   <label for="mail_pw">Passwort</label><input id="mail_pw" type="password" placeholder="unverändert lassen = behalten" />
                   <div class="row">
                     <button class="btn-accent" type="button" id="mail_save">Mail speichern</button>

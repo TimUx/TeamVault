@@ -638,6 +638,12 @@ func (a *API) handleAddMember(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if !a.checkGroups(w, r, sess.TenantID, http.StatusNotFound, r.PathValue("id")) {
+		return
+	}
+	if !a.checkUser(w, r, sess.TenantID, body.UserID) {
+		return
+	}
 	err := a.App.Vault.AddGroupMember(r.Context(), store.GroupMember{
 		TenantID: sess.TenantID, GroupID: store.GroupID(r.PathValue("id")), UserID: store.UserID(body.UserID),
 	})
@@ -649,6 +655,39 @@ func (a *API) handleAddMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// checkUser refuses a user ID that does not exist in the tenant.
+func (a *API) checkUser(w http.ResponseWriter, r *http.Request, tenant store.TenantID, id string) bool {
+	_, err := a.App.Vault.GetUser(r.Context(), tenant, store.UserID(id))
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusBadRequest, "unknown user")
+		return false
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return false
+	}
+	return true
+}
+
+// checkGroups answers with status if one of the groups does not exist in the tenant.
+func (a *API) checkGroups(w http.ResponseWriter, r *http.Request, tenant store.TenantID, status int, ids ...string) bool {
+	if len(ids) == 0 {
+		return true
+	}
+	groups, err := a.App.Vault.ListGroups(r.Context(), tenant)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return false
+	}
+	for _, id := range ids {
+		if !slices.ContainsFunc(groups, func(g store.Group) bool { return string(g.ID) == id }) {
+			writeErr(w, status, "group not found")
+			return false
+		}
+	}
+	return true
 }
 
 func (a *API) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
@@ -781,17 +820,33 @@ func (a *API) handleCreateSecret(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "envelopes required")
 		return
 	}
-	shareUserN, shareGroupN := 0, 0
+	// Check every recipient before anything is stored.
+	var shareUsers, shareGroups []string
 	for _, uid := range req.ShareUserIDs {
-		if strings.TrimSpace(uid) != "" && strings.TrimSpace(uid) != string(sess.UserID) {
-			shareUserN++
+		if uid = strings.TrimSpace(uid); uid == "" || uid == string(sess.UserID) {
+			continue
 		}
+		if !a.recipientShareable(r, sess.TenantID, store.UserID(uid)) {
+			writeErr(w, http.StatusBadRequest, "share_user_ids: recipient must be onboarded")
+			return
+		}
+		shareUsers = append(shareUsers, uid)
 	}
 	for _, gid := range req.ShareGroupIDs {
-		if strings.TrimSpace(gid) != "" {
-			shareGroupN++
+		if gid = strings.TrimSpace(gid); gid != "" {
+			shareGroups = append(shareGroups, gid)
 		}
 	}
+	if !a.checkGroups(w, r, sess.TenantID, http.StatusBadRequest, shareGroups...) {
+		return
+	}
+	for _, e := range req.Envelopes {
+		if !a.recipientShareable(r, sess.TenantID, store.UserID(e.UserID)) {
+			writeErr(w, http.StatusBadRequest, "envelopes: recipient must be onboarded user in tenant")
+			return
+		}
+	}
+	shareUserN, shareGroupN := len(shareUsers), len(shareGroups)
 	vis := store.NormalizeVisibility(store.SecretVisibility(strings.TrimSpace(req.Visibility)))
 	if req.Visibility == "" {
 		if shareUserN+shareGroupN > 0 {
@@ -842,15 +897,7 @@ func (a *API) handleCreateSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	shareCap := store.RequestedCapability(req.ShareCapability, a.bundle().Policy.ReadOnlySharesEnabled())
-	for _, uid := range req.ShareUserIDs {
-		uid = strings.TrimSpace(uid)
-		if uid == "" || uid == string(sess.UserID) {
-			continue
-		}
-		if !a.recipientShareable(r, sess.TenantID, store.UserID(uid)) {
-			writeErr(w, http.StatusBadRequest, "share_user_ids: recipient must be onboarded")
-			return
-		}
+	for _, uid := range shareUsers {
 		if err := a.App.Vault.PutSecretDirectShare(r.Context(), store.SecretDirectShare{
 			TenantID: sess.TenantID, SecretID: id, UserID: store.UserID(uid),
 			Capability: shareCap,
@@ -859,11 +906,7 @@ func (a *API) handleCreateSecret(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	for _, gid := range req.ShareGroupIDs {
-		gid = strings.TrimSpace(gid)
-		if gid == "" {
-			continue
-		}
+	for _, gid := range shareGroups {
 		if err := a.App.Vault.PutSecretGroupShare(r.Context(), store.SecretGroupShare{
 			TenantID: sess.TenantID, SecretID: id, GroupID: store.GroupID(gid),
 			Capability: shareCap,
@@ -1505,6 +1548,9 @@ func (a *API) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
 	envs := make([]store.KeyEnvelope, 0, len(req.Envelopes))
 	ownerIncluded := false
 	for _, e := range req.Envelopes {
+		if !a.checkUser(w, r, sess.TenantID, e.UserID) {
+			return
+		}
 		packed, err := packEnvelope(e)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, "invalid envelope")

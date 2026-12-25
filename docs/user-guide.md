@@ -32,7 +32,7 @@ Der Server sieht niemals Ihr Master-Passwort und niemals Klartext-Secrets (Zero-
 ## 2. Erste Anmeldung
 
 1. URL Ihrer Instanz öffnen → **Login**
-2. **Schritt 1:** Username und Login-Passwort; optional **Passkey** statt Passwort oder, falls eingerichtet, der Knopf für die Anmeldung mit dem Firmenkonto (SSO)
+2. **Schritt 1:** Benutzername und Login-Passwort; optional **Passkey** statt Passwort oder, falls eingerichtet, der Knopf für die Anmeldung mit dem Firmenkonto (SSO)
 3. **Schritt 2 (nur bei aktivem TOTP):** Nach erfolgreicher Prüfung von Passwort oder Passkey erscheint ein zweiter Schritt mit **sechs Einzelfeldern** für den Authenticator-Code. Ohne eingerichtetes TOTP entfällt dieser Schritt.
 4. **Login-Passwort (lokal):** mindestens 16 Zeichen, Groß- und Kleinbuchstaben, Ziffer, Sonderzeichen, **keine Umlaute** (LDAP-User nutzen ihr AD-Passwort). Leicht zu erratende Passwörter wie „Willkommen-2026!“ werden abgelehnt; die Anzeige unter dem Feld zeigt die Stärke.
 5. **Erste Anmeldung mit einem Passwort vom Administrator:** Es gilt nur einmal. TeamVault führt Sie zuerst zu einem eigenen Passwort, danach je nach Vorgabe zu 2FA und Passkey.
@@ -249,7 +249,7 @@ Sidebar **Konto & Sicherheit**:
 
 **Passwörter & 2FA** öffnet eine eigene Tab-Leiste mit **2FA**, **Passkeys**, **SSO** (nur wenn eingerichtet), **Login-Passwort** (nur lokale Benutzer), **Master-Passwort** und **Schlüssel**. Die übrigen Themen **Offline-Vault**, **Clients** und **Einstellungen** sind separate Menüpunkte.
 
-Die persönlichen Angaben ändern Sie unter **Einstellungen**. Dort können Name und E-Mail-Adresse angepasst werden; der Username bleibt unveränderlich — insbesondere auch bei LDAP-Benutzern.
+Die persönlichen Angaben ändern Sie unter **Einstellungen**. Dort können Name und E-Mail-Adresse angepasst werden; der Benutzername bleibt unveränderlich — insbesondere auch bei LDAP-Benutzern.
 
 ### Einstellungen
 
@@ -257,7 +257,7 @@ Unter **Einstellungen** bearbeiten Sie Ihre persönlichen Kontodaten und die Dar
 
 - Anzeigename
 - E-Mail-Adresse
-- unveränderlicher Username (nur Anzeige)
+- unveränderlicher Benutzername (nur Anzeige)
 - Theme: Systemeinstellung, Hell oder Dunkel
 - Farbdesign: Blau (Standard), Indigo, Teal, Graphit, Rose, Amber oder Emerald
 
@@ -270,14 +270,16 @@ Der Menüpunkt **Clients** erscheint nur, wenn mindestens eine Client-Integratio
 1. **TOTP einrichten** → QR scannen (lokal im Browser erzeugt, kein CDN) oder otpauth-URL/**Secret** in die Authenticator-App übernehmen  
 2. Code bestätigen → **Aktivieren**  
    Ist 2FA schon aktiv (z. B. neues Smartphone), verlangt **TOTP einrichten** zuerst den aktuellen Code oder das Login-Passwort. Der bisherige Authenticator gilt weiter, bis der neue Code bestätigt ist.  
-3. Beim nächsten Login: zuerst Username und Passwort (oder Passkey), danach — **nur wenn TOTP aktiv ist** — der zweite Schritt mit sechs Ziffernfeldern (Auto-Weiter, Einfügen per Paste möglich)
+3. Beim nächsten Login: zuerst Benutzername und Passwort (oder Passkey), danach — **nur wenn TOTP aktiv ist** — der zweite Schritt mit sechs Ziffernfeldern (Auto-Weiter, Einfügen per Paste möglich)
 
 Online-Hilfe mit Beispiel-QR: `/help/account`. TOTP schützt das Login, **nicht** die Vault-Entschlüsselung.
 
 ### Passkeys
 
 1. **Passkeys** → Namen vergeben → **Registrieren** → mit 2FA-Code oder Login-Passwort bestätigen → Browser/OS-Dialog  
-2. Beim Login: Tenant + Username → **Passkey**  
+2. Beim Login: Tenant + Benutzername → **Passkey**  
+
+Jede Anmeldung mit Passkey verlangt PIN, Fingerabdruck oder Gesicht. Ein Sicherheitsschlüssel braucht dafür eine PIN.
 
 Passkeys ersetzen nur das Login — das Master-Passwort bleibt für den Vault nötig. Schreibt der Administrator Passkeys vor, ist die Anmeldung mit Passwort gesperrt und der letzte Passkey nicht löschbar; registrieren Sie am besten zwei. TeamVault erzeugt **keinen** eigenen Passkey-QR; ggf. zeigt der Browser bei geräteübergreifender Anmeldung selbst einen QR.
 
@@ -314,7 +316,7 @@ Ihr Master-Passwort bleibt gleich; ändern Sie es bei Verdacht zuerst. Andere Si
 
 Wenn das aktuelle Master-Passwort nicht mehr bekannt ist (Modus `user_kit`):
 
-1. Normal **online** anmelden (Username, Login-Passwort; ggf. Organisation und TOTP). Eine Recovery mit Recovery-Kit setzt eine aktive Online-Sitzung voraus.  
+1. Normal **online** anmelden (Benutzername, Login-Passwort; ggf. Organisation und TOTP). Eine Recovery mit Recovery-Kit setzt eine aktive Online-Sitzung voraus.  
 2. Im Panel **Vault entsperren** den Bereich **Recovery** öffnen (**Recovery-Optionen anzeigen**) und **Master-Passwort wiederherstellen** wählen.  
 3. Recovery-Kit (Base64) einfügen und neues Master-Passwort setzen.  
 4. **Mit Recovery-Kit wiederherstellen** ausführen und mit 2FA-Code oder Login-Passwort bestätigen.
@@ -377,7 +379,7 @@ Kurzanleitung: **Hilfe → CLI** bzw. `/help/cli`. Markdown: [`docs/cli-guide.md
 
 ![Konto → Clients](images/account-clients.png)
 
-In der App: **Konto → Clients** — plattformgerechter Download, PowerShell/Bash-Einzeiler und persönliche Verbindungsdaten (Server-URL, Tenant-Slug, Username) mit kopierbarem Login-Befehl, sofern die CLI-Integration aktiviert ist (Standard: ausgeblendet).
+In der App: **Konto → Clients** — plattformgerechter Download, PowerShell/Bash-Einzeiler und persönliche Verbindungsdaten (Server-URL, Tenant-Slug, Benutzername) mit kopierbarem Login-Befehl, sofern die CLI-Integration aktiviert ist (Standard: ausgeblendet).
 
 Einzeiler und Alltagsbefehle stehen dort. API-Keys werden nicht angezeigt; ein Plattform-Administrator erstellt sie unter **Administration → API-Keys** und muss den Token bei der Erstellung sicher übergeben. API-Keys brauchen mindestens einen Scope:
 

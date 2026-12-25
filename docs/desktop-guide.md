@@ -63,6 +63,8 @@ Ist der Server nicht erreichbar und keine Offline-Kopie vorhanden, meldet die Ap
 
 Offline-Snapshots werden nur nach explizitem Klick auf **Offline-Sync** aktualisiert. Beim ersten Mal fragt die App nach dem Software-Key: vorhandene Key-Datei laden oder einen neuen Key erzeugen und herunterladen. Zum Online-Entsperren wird kein Software-Key benötigt.
 
+**Login merken:** Unter Windows ist die gemerkte Anmeldung an das Windows-Konto gebunden. Unter Linux liegt sie im Schlüsselbund (GNOME Keyring, KWallet). Dafür braucht die App das Programm `secret-tool`; unter Debian und Ubuntu steckt es im Paket `libsecret-tools`. Fehlt es, weist die App darauf hin, und Sie melden sich bei jedem Start neu an. Das Master-Passwort ist immer nötig.
+
 ## Offline nutzen
 
 - Ohne Netzwerkverbindung: „Offline öffnen“ auf dem Verbinden-Bildschirm und Master-Passwort eingeben. Nach dem Software-Key fragt die App nur, wenn auf diesem Gerät keiner gemerkt ist oder der gemerkte nicht passt.

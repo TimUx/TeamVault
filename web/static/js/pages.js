@@ -54,7 +54,7 @@ function stepView(repaint) {
       <h1>Tenant & lokaler Admin</h1>
       <label for="tname">Tenant-Name</label><input id="tname" />
       <label for="tslug">Slug</label><input id="tslug" placeholder="mein-team" />
-      <label for="user">Admin-Username</label><input id="user" />
+      <label for="user">Benutzername des Administrators</label><input id="user" />
       <label for="disp">Anzeigename</label><input id="disp" />
       <label for="email">E-Mail</label><input id="email" type="email" />
       <label for="pw">Login-Passwort (${PASSWORD_POLICY})</label><input id="pw" type="password" autocomplete="new-password" minlength="16" data-strength data-strength-names="user,disp,email,tname,tslug" />
@@ -264,7 +264,7 @@ function renderLogin(app) {
       ${insecureConnectionHtml()}
       ${hintBox("Login-Passwort oder Passkey. Zum Entschlüsseln des Vaults brauchen Sie weiterhin Ihr Master-Passwort.")}
       ${hintBox("Für die Wiederherstellung per Recovery-Kit ist eine Online-Anmeldung erforderlich. Danach öffnet sich im Entsperrbildschirm direkt der Recovery-Bereich.", { id: "loginRecoverHint", hidden: true })}
-      <label for="user">Username</label><input id="user" autocomplete="username" />
+      <label for="user">Benutzername</label><input id="user" autocomplete="username" />
       <label for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password" />
       <label class="inline"><input id="rememberLogin" type="checkbox" /> Login merken (max. 90 Tage, Master-Passwort bleibt erforderlich)</label>
       <details id="orgBox" hidden>

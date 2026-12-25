@@ -16,7 +16,14 @@ function setupSecrets(ui) {
     refreshSecrets,
     autoRefreshSecrets,
     bindSecretAutoRefresh,
+    secretRowButton,
   });
+
+  /** A button in the list row of a secret, however often the list was painted. */
+  function secretRowButton(id, sel) {
+    return [...n.querySelectorAll("#slist " + sel)].find((b) => (b.dataset.openId || b.dataset.shareEdit) === id)
+      || n.querySelector("#ssearch");
+  }
 
   function updateSelectionBar() {
     const visible = filterVisibleSecrets();
@@ -615,6 +622,13 @@ function setupSecrets(ui) {
     return `<button type="button" class="${cls}" data-share-edit="${escHtml(it.id)}" title="${escHtml(title)}" aria-label="${escHtml(label)}">${icon("share")}</button>`;
   }
 
+  function bindOpenButton(row, id) {
+    const btn = row.querySelector(".secret-open-btn");
+    if (!btn) return;
+    btn.dataset.openId = id;
+    btn.onclick = () => ui.openSecret(id);
+  }
+
   function bindShareBadge(root) {
     root.querySelectorAll("[data-share-edit]").forEach((btn) => {
       btn.onclick = (ev) => {
@@ -714,7 +728,7 @@ function setupSecrets(ui) {
         } else {
           tagsCell.textContent = "—";
         }
-        tr.querySelector(".st-act button").onclick = () => ui.openSecret(it.id);
+        bindOpenButton(tr, it.id);
         tbody.appendChild(tr);
         }
       }
@@ -754,8 +768,7 @@ function setupSecrets(ui) {
         if (it._tags && it._tags.length) {
           tagsEl.innerHTML = `<span class="tags">${it._tags.map((t) => `<span class="tag">${escHtml(t)}</span>`).join("")}</span>`;
         }
-        const openBtn = tile.querySelector(".secret-open-btn");
-        if (openBtn) openBtn.onclick = () => ui.openSecret(it.id);
+        bindOpenButton(tile, it.id);
         grid.appendChild(tile);
         }
         wrap.appendChild(grid);
@@ -788,7 +801,7 @@ function setupSecrets(ui) {
           (it.shared_groups && it.shared_groups.length ? ` · ${it.shared_groups.join(", ")}` : "") +
           (it._tags && it._tags.length ? ` · #${it._tags.join(", #")}` : "")
         ));
-        row.querySelector(".secret-open-btn").onclick = () => ui.openSecret(it.id);
+        bindOpenButton(row, it.id);
         list.appendChild(row);
         }
       }

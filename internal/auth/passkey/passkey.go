@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"crypto/sha512"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -16,6 +17,13 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/teamvault/teamvault/internal/store"
+)
+
+var (
+	// ErrNotVerified: the device asked for neither PIN nor biometrics.
+	ErrNotVerified = errors.New("passkey was used without PIN or biometrics")
+	// ErrCloned: the signature counter did not increase, so a copy may exist.
+	ErrCloned = errors.New("passkey counter did not increase, it may have been copied")
 )
 
 type User struct {
@@ -126,6 +134,8 @@ func (m *Manager) webauthn(rpID string, origins []string) (*webauthn.WebAuthn, e
 		RPDisplayName: "TeamVault",
 		RPID:          rpID,
 		RPOrigins:     origins,
+		// A passkey replaces the password, so holding it must not be enough.
+		AuthenticatorSelection: protocol.AuthenticatorSelection{UserVerification: protocol.VerificationRequired},
 	})
 }
 
@@ -182,7 +192,7 @@ func (m *Manager) BeginLogin(rpID string, origins []string, user *User, seed []b
 		}
 	}
 	// The session keeps the real credentials only; go-webauthn checks them.
-	assertion, sess, err := wa.BeginLogin(user)
+	assertion, sess, err := wa.BeginLogin(user, webauthn.WithUserVerification(protocol.VerificationRequired))
 	if err != nil {
 		return nil, "", err
 	}
@@ -257,5 +267,15 @@ func (m *Manager) FinishLogin(rpID string, origins []string, user *User, challen
 	if len(sess.AllowedCredentialIDs) == 0 {
 		return nil, fmt.Errorf("passkey was not offered")
 	}
-	return wa.ValidateLogin(user, sess, parsed)
+	cred, err := wa.ValidateLogin(user, sess, parsed)
+	if err != nil {
+		if !parsed.Response.AuthenticatorData.Flags.HasUserVerified() {
+			return nil, ErrNotVerified
+		}
+		return nil, err
+	}
+	if cred.Authenticator.CloneWarning {
+		return nil, ErrCloned
+	}
+	return cred, nil
 }

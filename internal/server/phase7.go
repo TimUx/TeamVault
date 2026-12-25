@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -266,6 +267,10 @@ func (a *API) handleWALoginFinish(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "setup not completed")
 		return
 	}
+	if !a.loginRL.allow("wafinish:"+a.clientIP(r), 20, time.Minute) {
+		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
+		return
+	}
 	var body struct {
 		TenantSlug    string          `json:"tenant_slug"`
 		Username      string          `json:"username"`
@@ -306,16 +311,20 @@ func (a *API) handleWALoginFinish(w http.ResponseWriter, r *http.Request) {
 	rpID, origins := a.rpFromRequest(r)
 	cred, err := a.Passkeys.FinishLogin(rpID, origins, user, body.ChallengeKey, body.Credential)
 	if err != nil {
-		a.auditLoginFailed(r, tenant.ID, u, "passkey")
-		writeErr(w, http.StatusUnauthorized, "passkey verification failed")
+		// Both are known only after the signature or the device answered; the
+		// text helps the owner and says nothing about other accounts.
+		reason, msg := "passkey", "passkey verification failed"
+		switch {
+		case errors.Is(err, passkey.ErrCloned):
+			reason, msg = "passkey_cloned", "Dieser Passkey wurde abgelehnt, weil es eine Kopie davon geben könnte. Bitte mit dem Passwort anmelden, den Passkey löschen und neu einrichten."
+		case errors.Is(err, passkey.ErrNotVerified):
+			reason, msg = "passkey_not_verified", "Der Passkey muss mit PIN, Fingerabdruck oder Gesicht bestätigt werden. Richten Sie dafür am Sicherheitsschlüssel eine PIN ein."
+		}
+		a.auditLoginFailed(r, tenant.ID, u, reason)
+		writeErr(w, http.StatusUnauthorized, msg)
 		return
 	}
-	// Update sign count if we can map credential.
-	for _, stored := range user.Credentials {
-		if string(stored.ID) == string(cred.ID) {
-			break
-		}
-	}
+	// Remember the counter, the next login must exceed it.
 	creds, _ := a.App.Vault.ListWebAuthnCredentials(r.Context(), tenant.ID, u.ID)
 	for _, c := range creds {
 		if string(c.CredentialID) == string(cred.ID) {

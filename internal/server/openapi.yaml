@@ -10,7 +10,7 @@ info:
     API-Key-Scopes (mind. einer): `read` (GET-Allowlist), `vault` (Secret-/Vault-Mutationen),
     `admin` (`/api/admin/*`, plus User-Rollen). Cookie-Sessions ohne Scope-Limit.
 
-    Instanz-Backup: `GET /api/admin/backup`, `POST /api/admin/backup/restore` (platform_admin, Ciphertext only).
+    Instanz-Backup: `GET /api/admin/backup`, `POST /api/admin/backup/restore` (platform_admin, encrypted with the unlock key).
 servers:
   - url: http://127.0.0.1:8080
     description: Local default
@@ -144,9 +144,13 @@ paths:
                 login_token: { type: string, description: Token from a previous tenant or TOTP step }
       responses:
         '200':
-          description: Sets tv_session cookie, or returns needs_tenant with login_token and the user's tenant choices, or needs_totp with login_token
+          description: Sets tv_session cookie, or returns needs_tenant with login_token and the user's tenant choices, or needs_totp with login_token. needs_password_change, needs_totp_setup and needs_passkey_setup name setup steps that block all other calls (403) until done, in this order
         '401':
           description: Invalid credentials
+        '403':
+          description: "Password login not allowed for this account (`code: passkey_required`)"
+        '429':
+          description: "Too many attempts; after repeated failures `code: login_wait` with retry_after in seconds"
   /api/auth/options:
     get:
       tags: [auth]
@@ -214,6 +218,44 @@ paths:
       responses:
         '200':
           description: ok
+  /api/vault/key-envelopes:
+    get:
+      tags: [vault]
+      summary: All data keys sealed for the caller, including earlier versions and the trash
+      responses:
+        '200':
+          description: "items: secret_id, key_version, envelope"
+  /api/vault/renew-keys:
+    post:
+      tags: [vault]
+      summary: Replace the caller's key pair and all envelopes in one step
+      description: |
+        Same key material as onboarding, plus `envelopes` (secret_id, key_version and the
+        newly sealed key) and `unreadable` (secret_id, key_version of envelopes to keep).
+        Both lists together must name exactly the stored envelopes. Ends all other sessions.
+      responses:
+        '200':
+          description: status and new fingerprint
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`)"
+        '409':
+          description: "Envelopes changed meanwhile, nothing stored (`code: envelopes_changed`)"
+  /api/breach/range/{prefix}:
+    get:
+      tags: [vault]
+      summary: Leaked SHA-1 hashes starting with five characters
+      parameters:
+        - name: prefix
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[0-9A-F]{5}$' }
+      responses:
+        '200':
+          description: "suffixes: remaining 35 characters of each hash"
+        '404':
+          description: No leak check configured
+        '502':
+          description: List or online service unavailable
   /api/vault/recovery:
     get:
       tags: [vault]
@@ -591,6 +633,7 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/SecretCreate' }
+      # skip_history: true adds no earlier version (same content, new data key)
       responses:
         '200':
           description: new key_version
@@ -614,7 +657,7 @@ paths:
       summary: Onboarded users' public keys for sharing
       responses:
         '200':
-          description: Array of user_id + public_key_b64
+          description: Array of user_id, username, public_key_b64, fingerprint, key_changed_at
   /api/admin/overview:
     get:
       tags: [admin]
@@ -732,6 +775,17 @@ paths:
       responses:
         '200':
           description: Saved
+  /api/admin/mail/test:
+    post:
+      tags: [admin]
+      summary: Send a test mail to the caller's own address (platform_admin)
+      responses:
+        '200':
+          description: "status and note"
+        '400':
+          description: No mail server configured, or the account has no e-mail address
+        '502':
+          description: "Not sent; error holds the answer of the mail server"
   /api/admin/policy:
     get:
       tags: [admin]
@@ -758,6 +812,8 @@ paths:
                 block_printing: { type: boolean, default: true }
                 ssh_agent_minutes: { type: integer, minimum: 0, maximum: 480, default: 0, description: How long the desktop client keeps released SSH keys usable after an idle or minimize lock; 0 = SSH agent off }
                 read_only_shares_allowed: { type: boolean, default: false }
+                passkey_required: { type: string, enum: ["", admins, all], default: "" }
+                breach_check_online: { type: boolean, default: false, description: Ask Have I Been Pwned if the server has no own leak list }
                 trash_retention_days: { type: integer, minimum: 1, maximum: 365, default: 30 }
                 secret_versions_kept: { type: integer, minimum: 0, maximum: 50, default: 10 }
                 auto_backup_hours: { type: integer, minimum: 0, maximum: 720, default: 0, description: 0 = off }
@@ -815,6 +871,43 @@ paths:
           description: id + token
         '400':
           description: missing/invalid scopes
+  /api/admin/tenants:
+    get:
+      tags: [admin]
+      summary: "All tenants (platform_admin), with has_admin, own_ldap and shared_ldap"
+      responses:
+        '200':
+          description: List of tenants
+    post:
+      tags: [admin]
+      summary: "Create a tenant (platform_admin); name, slug, optional recovery_mode and admin (username, display_name, email)"
+      responses:
+        '200':
+          description: "id and slug; with admin also its one-time password, which is shown only here"
+        '409':
+          description: Slug already in use
+  /api/admin/tenants/{id}/admin:
+    post:
+      tags: [admin]
+      summary: "Create the first administrator of a tenant (platform_admin); username, display_name, email, reauth_code or reauth_password"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: "id, username and one-time password; replaces the password of an administrator who never signed in"
+        '409':
+          description: The tenant already has an administrator, or the username is taken
+  /api/admin/tenants/{id}/ldap:
+    put:
+      tags: [admin]
+      summary: "Allow or forbid the instance-wide LDAP connection for a tenant (platform_admin); allowed: boolean"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Saved; forbidding ends the sessions of the tenant's LDAP users
+        '409':
+          description: The caller would lock themselves out
   /api/admin/tenants/{id}/disable:
     post:
       tags: [admin]
@@ -842,29 +935,58 @@ paths:
       responses:
         '200':
           description: New storage config
+  /api/admin/audit:
+    get:
+      tags: [admin]
+      summary: Audit log of the tenant, newest first (tenant_admin, platform_admin, auditor)
+      parameters:
+        - { name: action, in: query, schema: { type: string }, description: part of the action name }
+        - { name: actor, in: query, schema: { type: string }, description: user ID }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 500 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        '200':
+          description: "`items`, `has_more`, `limit`, `offset`"
+  /api/admin/audit/verify:
+    get:
+      tags: [admin]
+      summary: Check the linked audit log of the whole instance (tenant_admin, platform_admin, auditor)
+      responses:
+        '200':
+          description: "`ok`, `since`, `problem` (entry, truncated, head_missing, head_changed, unchained), `problem_at`"
   /api/admin/backup:
     get:
       tags: [admin]
-      summary: Download ciphertext vault snapshot (platform_admin)
+      summary: Download an encrypted instance backup (platform_admin)
       responses:
         '200':
-          description: StoreSnapshot JSON (no plaintext secrets)
+          description: Binary `.tvsnap` file, encrypted with a key derived from the unlock key
   /api/admin/backup/restore:
     post:
       tags: [admin]
-      summary: Replace vault store from snapshot; confirm=RESTORE
+      summary: Replace vault store from an encrypted backup
+      parameters:
+        - name: confirm
+          in: query
+          required: true
+          schema: { type: string, enum: [RESTORE] }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
       responses:
         '200':
           description: Restore applied and every session ended; `previous_state` names the server backup of the replaced data
         '400':
-          description: confirm missing or snapshot invalid
+          description: confirm missing, or `code` is `backup_invalid`, `backup_wrong_key` or `backup_not_encrypted`
   /api/admin/backups:
     get:
       tags: [admin]
       summary: Snapshots stored on the server (platform_admin)
       responses:
         '200':
-          description: "`items` (name, size, created_at), `directory`, `last_error`"
+          description: "`items` (name, size, encrypted, created_at), `directory`, `last_error`"
     post:
       tags: [admin]
       summary: Write a snapshot on the server now (platform_admin)
@@ -882,7 +1004,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: StoreSnapshot JSON
+          description: Binary `.tvsnap` file, or the plain JSON of a version up to 1.6.11
         '404':
           description: Unknown backup
   /api/admin/backups/{name}/restore:
@@ -899,6 +1021,20 @@ paths:
           description: Restore applied and every session ended; `previous_state` names the server backup of the replaced data
         '400':
           description: confirm missing or snapshot invalid
+  /api/admin/users/{id}/passkeys/reset:
+    post:
+      tags: [admin]
+      summary: Remove all passkeys of another user and end their sessions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Passkeys removed
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`) or target not allowed"
   /api/admin/users/{id}/totp/reset:
     post:
       tags: [admin]

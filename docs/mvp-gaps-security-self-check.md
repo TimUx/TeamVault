@@ -1,5 +1,7 @@
 # MVP-Lücken – Security Self-Check
 
+> **Hinweis:** Die Browser-Erweiterung, die einige Zeilen nennen, ist nicht mehr Teil des Projekts.
+
 | Gap | Umsetzung | Status |
 |-----|-----------|--------|
 | LDAP pro Tenant (OQ-09) | `ldap_connections[]` + CRUD APIs | OK |

@@ -671,6 +671,10 @@
     await showUnlock();
   }
 
+  function noteRememberFailed(res) {
+    if (res && res.remember_failed) toast("Login nicht gemerkt: " + res.remember_failed);
+  }
+
   $("lBack").addEventListener("click", () => showScreen("screenConnect"));
 
   $("lLogin").addEventListener("click", async () => {
@@ -702,6 +706,7 @@
         showScreen("screenTotp");
         return;
       }
+      noteRememberFailed(res);
       await finishLogin("lError");
     } catch (err) {
       setError("lError", errMsg(err));
@@ -718,6 +723,7 @@
         showScreen("screenTotp");
         return;
       }
+      noteRememberFailed(res);
       await finishLogin("ltError");
     } catch (err) {
       setError("ltError", errMsg(err));
@@ -727,7 +733,8 @@
   $("lTotpSubmit").addEventListener("click", async () => {
     setError("lpError", "");
     try {
-      await App().LoginStep(state.loginToken, "", state.username, $("lTotp").value.trim(), state.rememberLogin);
+      const res = await App().LoginStep(state.loginToken, "", state.username, $("lTotp").value.trim(), state.rememberLogin);
+      noteRememberFailed(res);
       await finishLogin("lpError");
     } catch (err) {
       setError("lpError", errMsg(err));

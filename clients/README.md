@@ -14,7 +14,7 @@ Auf der laufenden Instanz: **`/help`**, **`/help/cli`**, **`/help/desktop`**.
 
 Keine eigene Kryptologik in CLI/Desktop — nur die Phase-2-Primitive.
 
-Bei Änderungen an der JS-Crypto: `web/static/cryptocore.js` ist die Quelle; nach `clients/js/` kopieren. CI prüft die SHA-256-Gleichheit beider Dateien.
+Bei Änderungen an der JS-Crypto: `web/static/cryptocore.js` ist die Quelle; nach `clients/js/` kopieren. CI prüft die SHA-256-Gleichheit beider Dateien. Ebenso ist `docs/openapi.yaml` die Quelle für `internal/server/openapi.yaml`.
 
 ## CLI (`tvcli`)
 
