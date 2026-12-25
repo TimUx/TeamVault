@@ -110,6 +110,7 @@ func (a *API) registerPhase5(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/users", a.requireAuth(a.requireAdmin(a.handleCreateUser)))
 	mux.HandleFunc("PUT /api/admin/users/{id}", a.requireAuth(a.requireAdmin(a.handleUpdateUser)))
 	mux.HandleFunc("POST /api/admin/users/{id}/disable", a.requireAuth(a.requireAdmin(a.handleDisableUser)))
+	mux.HandleFunc("POST /api/admin/users/{id}/enable", a.requireAuth(a.requireAdmin(a.handleEnableUser)))
 	mux.HandleFunc("GET /api/admin/users/{id}/accessible-secrets", a.requireAuth(a.requireAdmin(a.handleUserAccessibleSecrets)))
 	mux.HandleFunc("GET /api/admin/groups", a.requireAuth(a.requireAdmin(a.handleListGroups)))
 	mux.HandleFunc("POST /api/admin/groups", a.requireAuth(a.requireAdmin(a.handleCreateGroup)))
@@ -216,6 +217,14 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "username required")
 		return
 	}
+	if u, err := a.App.Vault.GetUserByUsername(r.Context(), sess.TenantID, strings.TrimSpace(body.Username)); err == nil {
+		msg := "Diesen Benutzernamen gibt es schon."
+		if u.Status == "disabled" {
+			msg += " Das Konto ist gesperrt und lässt sich in der Benutzerliste wieder aktivieren."
+		}
+		writeErr(w, http.StatusConflict, msg)
+		return
+	}
 	backend := body.AuthBackend
 	if backend == "" {
 		backend = "local"
@@ -281,6 +290,56 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	a.maybeMailInvite(u, sess.TenantID)
 	writeJSON(w, http.StatusOK, map[string]string{"id": string(u.ID)})
+}
+
+// handleEnableUser lifts the lock of an account. The user signs in again with
+// the same login and master password.
+func (a *API) handleEnableUser(w http.ResponseWriter, r *http.Request) {
+	sess, _ := a.sessionFrom(r)
+	var body struct{ reauthProof }
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	id := store.UserID(r.PathValue("id"))
+	target, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if !actorMayModifyUser(sess.Roles, *target) {
+		writeErr(w, http.StatusForbidden, "cannot modify platform_admin")
+		return
+	}
+	if target.Status != "disabled" {
+		writeErr(w, http.StatusConflict, "Der Benutzer ist nicht deaktiviert.")
+		return
+	}
+	if !a.confirmAdmin(w, r, sess, body.reauthProof, "Ein gesperrter Benutzer wird wieder aktiviert.") {
+		return
+	}
+	errForbidden := errors.New("cannot modify platform_admin")
+	u, err := a.changeUser(r.Context(), sess.TenantID, id, func(u *store.UserRecord) error {
+		if !actorMayModifyUser(sess.Roles, *u) {
+			return errForbidden
+		}
+		u.Status = "active"
+		if u.OnboardedAt == nil {
+			u.Status = "pending_onboarding"
+		}
+		return nil
+	})
+	if errors.Is(err, errForbidden) {
+		writeErr(w, http.StatusForbidden, err.Error())
+		return
+	}
+	if !a.storeOK(w, err) {
+		return
+	}
+	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "admin.user.enable", *u, nil)) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": u.Status})
 }
 
 func (a *API) handleDisableUser(w http.ResponseWriter, r *http.Request) {

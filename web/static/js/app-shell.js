@@ -736,7 +736,7 @@ function appShellHTML() {
                       <div id="glist" class="groups-grid"></div>
                     </div>
                   </div>
-                  <div class="row"><button class="btn-ghost" type="button" id="ldap_sync">LDAP-Sync (Disable fehlende)</button></div>
+                  <div class="row"><button class="btn-ghost" type="button" id="ldap_sync">Mit LDAP abgleichen</button></div>
                 </div>
                 <div id="userCreateModal" class="admin-modal" hidden role="dialog" aria-modal="true" aria-labelledby="userCreateTitle">
                   <div class="admin-modal-backdrop" id="userCreateBackdrop"></div>
