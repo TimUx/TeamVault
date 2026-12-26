@@ -462,7 +462,7 @@ function setupUsers(ui) {
       const grid = el(`<div class="users-tiles"></div>`);
       for (const u of vault.adminUsers) {
         const tile = el(`<article class="user-tile">
-          <h3 class="user-tile-title">${ui.escHtml(u.username)}</h3>
+          <h2 class="user-tile-title">${ui.escHtml(u.username)}</h2>
           <p class="hint user-tile-meta"></p>
           <div class="user-tile-actions"></div>
         </article>`);
@@ -548,7 +548,15 @@ function setupUsers(ui) {
           if (pwErr) throw new Error(pwErr);
           body.password = pw;
         }
-        await postConfirmed("/api/admin/users/" + encodeURIComponent(editingUser.id), body, "PUT");
+        const save = () => postConfirmed("/api/admin/users/" + encodeURIComponent(editingUser.id), body, "PUT");
+        try {
+          await save();
+        } catch (e) {
+          if (e.code !== "ldap_platform_admin" || !e.ldapServer) throw e;
+          if (!confirm(`${e.message}\n\nTrotzdem zum Plattform-Administrator machen?`)) return;
+          body.ldap_server = e.ldapServer;
+          await save();
+        }
         closeUserEditor();
         await ui.refreshAdmin();
       } catch (e) {

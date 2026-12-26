@@ -138,3 +138,26 @@ test("a dialog keeps the focus, closes with Escape and gives the focus back", ()
   p.closeModal(detail);
   assert.equal(p.doc.activeElement, again);
 });
+
+// ---- accessibility ----
+test("missing titles are announced and lead to the field", () => {
+  const from = core.indexOf("/** Leads to a field");
+  const invalidField = vm.runInNewContext(core.slice(from, core.indexOf("function announceA11y")) + "; invalidField");
+  const attrs = {}, on = {};
+  let focused = false;
+  const err = invalidField({
+    setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; },
+    addEventListener: (k, f) => { on[k] = f; }, focus: () => { focused = true; },
+  }, "Titel erforderlich");
+  assert.equal(err.message, "Titel erforderlich");
+  assert.ok(focused);
+  assert.equal(attrs["aria-invalid"], "true");
+  on.input();
+  assert.deepEqual(attrs, {});
+  const shell = read("js/app-shell.js");
+  for (const id of ["serr", "derr"]) assert.match(shell, new RegExp(`id="${id}" role="alert"`));
+});
+
+test("the app page has one live region", () => {
+  assert.equal([read("index.html"), read("app.js"), ...["core", "app-shell"].map((f) => read(`js/${f}.js`))].join("").match(/id="a11yLive"|\.id = "a11yLive"/g).length, 1);
+});

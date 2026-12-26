@@ -280,6 +280,8 @@ Der aktuelle Server begrenzt im Prozessspeicher:
 
 **Wachsende Wartezeit je Konto:** Nach 5 Fehlversuchen wartet das Konto 30 Sekunden, danach jeweils doppelt so lange, höchstens 15 Minuten. Eine Dauersperre gibt es nicht. Adressen, von denen sich das Konto schon angemeldet hat, zählen getrennt, damit Fremde den Inhaber nicht aussperren. Unbekannte Benutzernamen verhalten sich gleich: gleiche Antwort, gleiche Wartezeit und ähnliche Dauer; auch der Passkey-Start antwortet für jeden Namen. Ist LDAP aktiv, kann die Dauer noch zeigen, ob ein Name zu einem lokalen Konto gehört. Bei der nächsten Anmeldung erfährt der Inhaber Anzahl und Zeitpunkt der Fehlversuche (`login-failures.json`).
 
+**Unbekannte und gesperrte Organisationen** beantwortet die Anmeldung wie ein falsches Passwort, auch bei Wartezeit und Passkeys. Dass eine Organisation gesperrt ist, erfährt nur, wer das richtige Passwort kennt. Ist ihr LDAP-Server gestört oder SSO eingerichtet, bleibt sie erkennbar.
+
 Diese Grenzen sind pfadbezogen, nicht als universeller Schutz aller API-Endpunkte zu verstehen. Sie sind nicht zwischen Replicas synchronisiert und gehen bei Neustart verloren. Hinter einem Proxy kann `RemoteAddr` dessen Adresse sein; dann teilen sich Benutzer ein IP-Limit. Ergänzende Edge-Rate-Limits, Monitoring und eine passende Proxy-Topologie sind erforderlich. Gegen Offline-Passwortversuche an gestohlenen Key-Blobs wirken diese Limits nicht; dort ist Argon2id maßgeblich.
 
 ## 6. Berechtigungen, Teilen und Rechteentzug

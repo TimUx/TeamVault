@@ -545,14 +545,16 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenant, err := a.App.Vault.GetTenantBySlug(r.Context(), req.TenantSlug)
+	if errors.Is(err, store.ErrNotFound) {
+		a.failUnknownTenant(w, req, ip)
+		return
+	}
 	if err != nil {
-		writeErr(w, http.StatusUnauthorized, "invalid credentials")
+		writeInternal(w, err)
 		return
 	}
-	if tenant.Status == "disabled" {
-		writeErr(w, http.StatusForbidden, "tenant disabled")
-		return
-	}
+	// Only who knows the password learns that the tenant is disabled.
+	disabled := tenant.Status == "disabled"
 	key := guardKey(tenant.ID, req.Username)
 	if wait := a.loginGuard.wait(key, ip); wait > 0 {
 		writeLoginWait(w, wait)
@@ -563,7 +565,7 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// JIT LDAP provision on first successful bind
 		reason, dn := "unknown_user", ""
-		if ldapCfg.Enabled {
+		if ldapCfg.Enabled && !disabled {
 			var lerr error
 			if dn, lerr = ldapauth.Authenticate(ldapCfg, req.Username, req.Password); lerr != nil {
 				if why := a.ldapFailure(ldapCfg, lerr); why != "password" {
@@ -593,6 +595,11 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 		a.writeLoginFailed(w, ldapCfg, reason == "ldap_down")
 		return
 	}
+	if disabled {
+		a.auditLoginFailed(r, tenant.ID, user, "tenant_disabled")
+		writeErr(w, http.StatusForbidden, "tenant disabled")
+		return
+	}
 	if user.Status == "disabled" {
 		a.auditLoginFailed(r, tenant.ID, user, "disabled")
 		writeErr(w, http.StatusForbidden, "account disabled")
@@ -602,6 +609,23 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.writeLoginSuccess(w, r, user, tenant, req.RememberLogin, "")
+}
+
+// failUnknownTenant answers like a wrong password in a tenant that exists, with
+// the same work and the same waiting times.
+func (a *API) failUnknownTenant(w http.ResponseWriter, req loginReq, ip string) {
+	key := guardKey(store.TenantID("?"+strings.ToLower(strings.TrimSpace(req.TenantSlug))), req.Username)
+	if wait := a.loginGuard.wait(key, ip); wait > 0 {
+		writeLoginWait(w, wait)
+		return
+	}
+	password.Burn(req.Password)
+	a.loginGuard.failed(key, ip, nil)
+	// Without the name: people sometimes type a password into the wrong field.
+	if a.loginRL.allow("tenantlog:"+ip, 1, time.Minute) {
+		log.Printf("login: unknown tenant, from %s", ip)
+	}
+	writeErr(w, http.StatusUnauthorized, "invalid credentials")
 }
 
 // handleTenantlessLogin finds the tenant by name and password, and asks only if

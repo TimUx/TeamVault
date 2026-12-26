@@ -1260,6 +1260,7 @@ body.admin-modal-open { overflow: hidden; }
   border-radius: var(--radius);
   background: var(--color-bg);
 }
+.panel-inset h2,
 .panel-inset h3 { margin: 0 0 0.35rem; font-size: 0.95rem; }
 .groups-toolbar { margin-top: 0; align-items: stretch; }
 .groups-toolbar input { flex: 1; min-width: 8rem; margin-top: 0; }
@@ -1493,6 +1494,7 @@ body.admin-modal-open { overflow: hidden; }
 
 .menu-toggle {
   display: none;
+  flex: none;
   background: transparent;
   border: 1px solid var(--color-border);
   padding: 0;
@@ -1897,10 +1899,10 @@ body.admin-modal-open { overflow: hidden; }
 @media (min-width: 720px) { .client-dl-grid { grid-template-columns: 1fr 1fr; } }
 @media (min-width: 1080px) { .client-dl-grid { grid-template-columns: 1fr 1fr 1fr; } }
 .client-dl-card { border: 1px solid var(--color-border); border-radius: 6px; padding: 1rem 1.1rem; background: var(--color-surface); }
-.client-dl-card h4 { margin: 0 0 0.5rem; font-size: 1rem; }
+.client-dl-card h2 { margin: 0 0 0.5rem; font-size: 1rem; }
 .client-dl-card .row { margin-top: 0.65rem; flex-wrap: wrap; gap: 0.5rem; }
 .client-cli-connection { margin: 0 0 1rem; padding: 1rem 1.1rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); }
-.client-cli-connection h4 { margin: 0 0 0.5rem; }
+.client-cli-connection h2 { margin: 0 0 0.5rem; font-size: 1rem; }
 .client-cli-copy-row {
   display: flex;
   justify-content: flex-end;

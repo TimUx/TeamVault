@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"strconv"
 
 	"github.com/teamvault/teamvault/internal/instcfg"
 	"github.com/teamvault/teamvault/internal/store"
@@ -41,7 +43,7 @@ func (a *API) saveUser(w http.ResponseWriter, r *http.Request, before store.User
 
 // saveUserRoles is saveUser for changes that may make someone platform admin,
 // see mayChangeTenantLDAP, or take that role from the last one.
-func (a *API) saveUserRoles(w http.ResponseWriter, r *http.Request, before store.UserRecord, u *store.UserRecord) bool {
+func (a *API) saveUserRoles(w http.ResponseWriter, r *http.Request, before store.UserRecord, u *store.UserRecord, ldapServer string) bool {
 	a.tenantStatusMu.Lock()
 	defer a.tenantStatusMu.Unlock()
 	if !userHasRoleJSON(u.RolesJSON, "platform_admin") {
@@ -52,7 +54,32 @@ func (a *API) saveUserRoles(w http.ResponseWriter, r *http.Request, before store
 	}
 	a.ldapRightsMu.Lock()
 	defer a.ldapRightsMu.Unlock()
-	return a.saveUser(w, r, before, u)
+	// Again: the connection may have changed since the caller asked.
+	return a.ldapServerConfirmed(w, before, u, ldapServer) && a.saveUser(w, r, before, u)
+}
+
+// ldapServerConfirmed asks before an LDAP account of a tenant with its own
+// connection becomes platform admin. The tenant's admin chose that server, and
+// it decides who can sign in to the account. ldapServer is the one the platform
+// admin was shown.
+func (a *API) ldapServerConfirmed(w http.ResponseWriter, before store.UserRecord, u *store.UserRecord, ldapServer string) bool {
+	if u.AuthBackend != "ldap" || userHasRoleJSON(before.RolesJSON, "platform_admin") || !userHasRoleJSON(u.RolesJSON, "platform_admin") {
+		return true
+	}
+	b := a.bundle()
+	if !b.HasOwnLDAP(string(u.TenantID)) {
+		return true
+	}
+	cfg := b.LDAPForTenant(string(u.TenantID))
+	server := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
+	if ldapServer == server {
+		return true
+	}
+	writeJSON(w, http.StatusConflict, map[string]string{
+		"code": "ldap_platform_admin", "ldap_server": server,
+		"error": "Dieses Konto meldet sich über den LDAP-Server " + server + " an, den die Organisation selbst eingetragen hat. Wer ihn betreibt, kann sich damit als Plattform-Administrator anmelden. Sicherer ist ein lokales Konto mit 2FA.",
+	})
+	return false
 }
 
 func (a *API) storeOK(w http.ResponseWriter, err error) bool {

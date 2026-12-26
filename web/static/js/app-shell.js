@@ -319,7 +319,7 @@ function appShellHTML() {
                     </div>
                   </div>
                   <div id="deditForm" hidden>
-                    <label for="edtitle">Titel</label><input id="edtitle" />
+                    <label for="edtitle">Titel</label><input id="edtitle" aria-required="true" aria-describedby="derr" />
                     <label for="edtags">Tags</label><input id="edtags" placeholder="storage, prod (Komma)" autocomplete="off" />
                     <label for="eduser">Benutzername</label><input id="eduser" autocomplete="off" />
                     <label for="edpw">Passwort</label>
@@ -347,7 +347,7 @@ function appShellHTML() {
                       <button class="btn-ghost btn-sm" type="button" id="dcancel">Abbrechen</button>
                     </div>
                   </div>
-                  <div class="error" id="derr" hidden></div>
+                  <div class="error" id="derr" role="alert" hidden></div>
                 </div>
               </div>
               <div class="secret-modal" id="shareAccessModal" hidden role="dialog" aria-modal="true" aria-labelledby="shareAccessTitle">
@@ -394,7 +394,7 @@ function appShellHTML() {
                   <button type="button" class="panel-tab" role="tab" data-svis="shared" aria-selected="false">Geteilt</button>
                 </div>
                 <input type="hidden" id="svis" value="private" />
-                <label for="stitle">Titel</label><input id="stitle" />
+                <label for="stitle">Titel</label><input id="stitle" aria-required="true" aria-describedby="serr" />
                 <label for="stagsIn">Tags</label><input id="stagsIn" placeholder="storage, prod (Komma)" autocomplete="off" />
                 <label for="suser">Benutzername</label><input id="suser" autocomplete="off" />
                 <label for="spw">Passwort</label>
@@ -433,7 +433,7 @@ function appShellHTML() {
                     </select>
                   </label>
                 </div>
-                <div class="error" id="serr" hidden></div>
+                <div class="error" id="serr" role="alert" hidden></div>
                 <div class="row"><button class="btn-accent btn-with-ico" type="button" id="screate">${btnLabel("save", "Speichern (clientseitig verschlüsselt)")}</button></div>
               </div>
             </div>
@@ -710,7 +710,7 @@ function appShellHTML() {
                   <div id="ulist" class="list users-list"></div>
                   <div class="hint" id="udisable_hint" hidden></div>
                   <div id="ldapUserImport" class="panel-inset" hidden>
-                    <h3 class="admin-subhead">LDAP-Verzeichnis</h3>
+                    <h2 class="admin-subhead">LDAP-Verzeichnis</h2>
                     ${hintBox("Benutzer vor der ersten Anmeldung importieren — danach in Gruppen zuweisen.")}
                     <div class="row">
                       <input id="ldap_user_q" aria-label="LDAP-Verzeichnis durchsuchen" placeholder="Suche (mind. 2 Zeichen)…" />
@@ -725,7 +725,7 @@ function appShellHTML() {
                 <div class="admin-section" data-admin-section="groups">
                   <div class="groups-workspace">
                     <aside class="groups-pool panel-inset">
-                      <h3>Benutzer</h3>
+                      <h2>Benutzer</h2>
                       ${hintBox("Benutzer in eine Gruppe ziehen oder in der Gruppe unter „Mitglied hinzufügen“ auswählen.")}
                       <div id="userPool" class="drag-pool"></div>
                     </aside>

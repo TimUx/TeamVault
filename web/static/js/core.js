@@ -254,6 +254,7 @@ async function api(path, opts = {}) {
     err.status = res.status;
     err.code = data.code || "";
     err.host = data.host || "";
+    err.ldapServer = data.ldap_server || "";
     throw err;
   }
   return data;
@@ -969,6 +970,14 @@ function normalizeSecretsList(data) {
     limit: data.limit ?? 50,
     offset: data.offset ?? 0,
   };
+}
+
+/** Leads to a field that has to be corrected; typing there clears the mark. */
+function invalidField(input, msg) {
+  input.setAttribute("aria-invalid", "true");
+  input.addEventListener("input", () => input.removeAttribute("aria-invalid"), { once: true });
+  input.focus();
+  return new Error(msg);
 }
 
 function announceA11y(msg) {

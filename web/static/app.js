@@ -9,12 +9,6 @@ function renderApp(app) {
   backdrop.id = "sidebarBackdrop";
   app.appendChild(backdrop);
   app.appendChild(n);
-  const live = document.createElement("div");
-  live.id = "a11yLive";
-  live.className = "visually-hidden";
-  live.setAttribute("aria-live", "polite");
-  live.setAttribute("aria-atomic", "true");
-  app.appendChild(live);
 
   const ui = { n, backdrop };
   setupSession(ui);

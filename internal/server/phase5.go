@@ -409,6 +409,7 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		Email       string   `json:"email"`
 		Password    string   `json:"password"`
 		Roles       []string `json:"roles"`
+		LDAPServer  string   `json:"ldap_server"`
 		reauthProof
 	}
 	if err := readJSON(r, &body); err != nil {
@@ -462,11 +463,14 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		raw, _ := json.Marshal(body.Roles)
 		u.RolesJSON = string(raw)
 	}
+	if !a.ldapServerConfirmed(w, before, u, body.LDAPServer) {
+		return
+	}
 	if (body.Password != "" || body.Roles != nil && !sameRoles(oldRoles, body.Roles)) &&
 		!a.confirmAdmin(w, r, sess, body.reauthProof, "Login-Passwort oder Rollen eines Benutzers werden geändert.") {
 		return
 	}
-	if !a.saveUserRoles(w, r, before, u) {
+	if !a.saveUserRoles(w, r, before, u, body.LDAPServer) {
 		return
 	}
 	if body.Password != "" {

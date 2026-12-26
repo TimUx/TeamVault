@@ -72,16 +72,17 @@ type passkeyAccount struct {
 }
 
 // passkeyAccounts returns the accounts a passkey login with this name may mean:
-// one in the given tenant, or without a tenant those in all active ones.
+// one in the given tenant, or without a tenant those in all active ones. An
+// unknown or disabled tenant looks like one without the account.
 func (a *API) passkeyAccounts(r *http.Request, slug, username string) ([]passkeyAccount, error) {
 	var tenants []store.Tenant
 	if slug = strings.TrimSpace(slug); slug != "" {
 		t, err := a.App.Vault.GetTenantBySlug(r.Context(), slug)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, nil
+		}
 		if err != nil {
 			return nil, err
-		}
-		if t.Status == "disabled" {
-			return nil, store.ErrNotFound
 		}
 		tenants = []store.Tenant{*t}
 	} else {

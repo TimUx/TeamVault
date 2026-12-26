@@ -142,3 +142,14 @@ test("an exchanged directory is not accepted", async () => {
 test("both copies of the crypto module are the same", () => {
   assert.equal(read("clients/js/cryptocore.js"), read("web/static/cryptocore.js"));
 });
+
+test("nobody can pass for the directory or the escrow key", async () => {
+  for (const id of ["@escrow", "@directory"]) {
+    const ctx = setup({ answers: [true] });
+    await assert.rejects(ctx.ui.confirmRecipientKey(id, "bob", keyB64(1), { ask: true }), /ungültige Benutzer-ID/);
+    assert.equal(ctx.asked.length, 0);
+    assert.equal(ctx.localStorage.getItem("tv_keydir_t1"), "{}");
+  }
+  const ctx = setup();
+  assert.equal(await ctx.ui.confirmEscrowKey(keyB64(1)), false, "unknown escrow key");
+});

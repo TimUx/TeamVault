@@ -362,7 +362,7 @@ function setupDetail(ui) {
     try {
       if (!ui.currentSecret || !vault.sk) throw new Error("Kein Secret geladen");
       const title = n.querySelector("#edtitle").value.trim();
-      if (!title) throw new Error("Titel erforderlich");
+      if (!title) throw invalidField(n.querySelector("#edtitle"), "Titel erforderlich");
       const payload = normalizeSecretPayload(collectPayloadFromSlots(n.querySelector("#eextraSlots"), {
         username: n.querySelector("#eduser").value,
         password: n.querySelector("#edpw").value,

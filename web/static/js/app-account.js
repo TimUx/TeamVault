@@ -104,7 +104,7 @@ function setupAccount(ui) {
     const loginCmd = `tvcli -base ${base} login -tenant ${tenant} -user ${username}`;
     const apiCmd = `tvcli -base ${base} whoami`;
     root.innerHTML = `
-      <h4>CLI-Verbindung für diesen Benutzer</h4>
+      <h2>CLI-Verbindung für diesen Benutzer</h2>
       <p class="hint">Diese Werte gehören zu Ihrem aktuellen Konto und können direkt für <code>tvcli</code> verwendet werden.</p>
       <dl class="client-cli-values">
         <dt>Server-URL</dt><dd><code>${ui.escHtml(base)}</code></dd>
@@ -186,7 +186,7 @@ ${ui.escHtml(apiCmd)}</code>
     const cards = [];
     if (showCli) {
       cards.push(`<div class="client-dl-card">
-        <h4>CLI (tvcli)</h4>
+        <h2>CLI (tvcli)</h2>
         ${rec
           ? `${hintBox(`Empfohlen: ${rec.platform}/${rec.arch}`)}
              <div class="row">
@@ -205,7 +205,7 @@ ${ui.escHtml(apiCmd)}</code>
           ? `<a class="btn-ghost btn-sm" href="${tvPath(desktopInstaller.url)}" download>Pro-Benutzer-Installer</a>`
           : "";
       cards.push(`<div class="client-dl-card">
-        <h4>Desktop-App</h4>
+        <h2>Desktop-App</h2>
         ${primary
           ? `${hintBox(`Empfohlen: ${primary.platform} (portabel, keine Adminrechte nötig)`)}
              <div class="row">
