@@ -647,7 +647,7 @@ function appShellHTML() {
               </div>
 
               <div class="panel-tab-pane account-page" role="tabpanel" data-panel-pane="clients" hidden>
-                ${hintBox("CLI und Desktop-App von diesem Server. Entschlüsselt wird nur auf Ihrem Gerät.")}
+                ${hintBox("CLI und Desktop-App von diesem Server. Entschlüsselt wird nur auf Ihrem Gerät. Für besonders wichtige Konten installieren Sie die Desktop-App bitte aus der geprüften Quelle Ihrer IT, nicht von hier.")}
                 <div id="clientDownloadsApp" class="client-dl-grid"></div>
                 <div id="cliConnectionInfo" class="client-cli-connection"></div>
                 <div class="hint-box" id="accClientsHelp" hidden></div>

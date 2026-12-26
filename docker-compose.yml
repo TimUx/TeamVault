@@ -1,4 +1,4 @@
-# TeamVault — self-hosted Zero-Knowledge password manager
+# TeamVault — self-hosted password manager with client-side encryption
 #
 # Uses images published to GHCR with every release:
 #   ghcr.io/timux/teamvault:<version>   (recommended for production)

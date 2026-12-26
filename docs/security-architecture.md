@@ -43,7 +43,15 @@ TeamVault trennt **Authentifizierung am Server** von **Entschlüsselung des Vaul
 
 Der Schutz bezieht sich insbesondere auf gespeicherte Vault-Inhalte und Datenbankkopien. Er bedeutet **nicht**, dass der Server keinerlei vertrauliche Informationen verarbeitet: Login-Passwörter werden zur Prüfung übertragen; LDAP-/SMTP-Zugangsdaten, Login-TOTP-Seeds und Sitzungstoken gehören zur serverseitigen Vertrauensdomäne.
 
-**Wer den Server vollständig kontrolliert**, kann den gespeicherten Bestand nicht lesen. Er kann aber eine veränderte Web-App ausliefern, die beim Entsperren das Master-Passwort abgreift. Gegen diesen Angreifer schützt die Web-App nicht. Für besonders kritische Konten deshalb die separat installierte Desktop-App oder CLI verwenden: Ihr Programmcode kommt nicht bei jedem Aufruf vom Server.
+**Wer den Server vollständig kontrolliert**, kann den gespeicherten Bestand nicht lesen. Er kann aber eine veränderte Web-App ausliefern, die beim Entsperren das Master-Passwort abgreift. Gegen diesen Angreifer schützt die Web-App nicht. Das trifft jede Web-App dieser Art; eine Prüfung oder Sperre in der Web-App selbst hilft nicht, weil der Angreifer sie weglassen kann.
+
+Für besonders kritische Konten deshalb die separat installierte Desktop-App oder CLI verwenden: Ihr Programmcode kommt nicht bei jedem Aufruf vom Server. Das schützt nur unter drei Bedingungen:
+
+- **Geprüfte Datei:** App und jedes Update stammen aus dem signierten Release, nicht ungeprüft vom TeamVault-Server. Auch der Update-Hinweis der Desktop-App verlinkt auf den Server, und `/downloads/SHA256SUMS` kommt aus derselben Quelle wie die Dateien.
+- **Kein Master-Passwort im Browser:** Eine einzige Eingabe in einer veränderten Web-App genügt. Einrichtung, Wechsel des Master-Passworts, Recovery, Schlüsselerneuerung, Schlüsselverzeichnis und Escrow gibt es aber nur in der Web-App. Es bleibt also ein Restrisiko, das sich verkleinern, aber nicht vermeiden lässt.
+- **Geteilte Secrets:** Öffnet ein anderer Empfänger sie in der Web-App, sind sie dort genauso angreifbar.
+
+Vorgabe für den Betrieb: [Admin Guide 3.13](admin-guide.md#313-besonders-schützenswerte-konten).
 
 ### 1.2 Welche Systeme vertrauenswürdig sein müssen
 
@@ -797,6 +805,7 @@ Diese Checkliste ist eine **Betriebsempfehlung**, kein bereits erteilter Freigab
 - [ ] Fehlende Hardware-Attestation und fehlende native Desktop-FIDO2-/TPM-Unterstützung akzeptiert oder vor Rollout adressiert.
 - [ ] Offline-Widerruf, lokale Uhr/Löschfrist und Clipboard-Historie (Linux, Browser) bewertet.
 - [ ] Firmen-Policies unter **Krypto & Policy** gesetzt und geprüft; bei Bestandsinstallationen den Inaktivitätswert ausdrücklich auf 5 Minuten gestellt.
+- [ ] Konten mit besonders kritischen Secrets festgelegt; für sie Desktop-App aus geprüfter Quelle vorgeschrieben (1.1).
 - [ ] Grenzen der Web/PWA bei Minimieren, Gerätesperre und Zwischenablage akzeptiert oder Desktop-Client vorgeschrieben; Bildschirmsperre auf Mobilgeräten erzwungen.
 
 ### Sicherung und Lieferkette

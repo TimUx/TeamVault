@@ -236,3 +236,19 @@ test("buttons that need the server are locked offline and say why", () => {
   const detail = part("  function renderDetail(", "  // --- Create / Edit form");
   for (const b of ["editBtn", "shareBtn", "delBtn"]) assert.ok(detail.includes(`lockOffline(${b})`), b);
 });
+
+test("update links say that the file comes from the server", () => {
+  const code = part("  const UPDATE_SOURCE = ", "  function outdatedText(") + part("  function showOutdatedDownload(", "\n\n  $(\"oRetry\")");
+  const made = {};
+  const $ = (id) => (made[id] ||= { hidden: true, textContent: "", kids: [], append(...x) { this.kids.push(...x); }, replaceChildren() { this.kids = []; } });
+  const ctx = { $, document: { createElement: () => ({}) } };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  const text = (id) => made[id].kids.map((k) => k.textContent ?? k).join("");
+  ctx.showUpdate({ update: true, latest: "9.9.9", download_url: "https://vault.test/x" });
+  assert.match(text("cUpdate"), /9\.9\.9.*Download\. Der Download kommt von Ihrem TeamVault-Server/);
+  ctx.showOutdatedDownload("https://vault.test/x");
+  assert.match(text("oDownload"), /kommt von Ihrem TeamVault-Server/);
+  ctx.showUpdate({ update: true, latest: "9.9.9" });
+  assert.equal($("cUpdate").hidden, false);
+});

@@ -3,7 +3,7 @@ info:
   title: TeamVault API
   version: 0.9.1
   description: |
-    Zero-Knowledge Passwortmanager REST-API.
+    REST-API des Passwortmanagers TeamVault.
     Der Server speichert nur Ciphertext + Envelopes; Ver-/Entschlüsselung
     erfolgt ausschließlich in WebUI, Desktop-App oder CLI (cryptocore).
 

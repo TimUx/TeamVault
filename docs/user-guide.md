@@ -27,7 +27,7 @@ Version und Entwickler (Timo Braun) sehen Sie unten in der App bzw. unter Login.
 | **Login-Passwort** (oder Passkey; bei TOTP: zweiter Login-Schritt) | Session beim Server |
 | **Master-Passwort** | Entschlüsselt Ihren privaten Schlüssel **nur im Browser** |
 
-Der Server sieht niemals Ihr Master-Passwort und niemals Klartext-Secrets (Zero-Knowledge). Das gilt, solange der Server unverändert ist: Wer ihn kontrolliert, könnte eine manipulierte Web-App ausliefern. Für besonders kritische Konten eignet sich deshalb die installierte Desktop-App.
+Der Server sieht niemals Ihr Master-Passwort und niemals Klartext-Secrets (Zero-Knowledge). Das gilt, solange der Server unverändert ist: Wer ihn kontrolliert, könnte eine manipulierte Web-App ausliefern. Für besonders kritische Konten eignet sich deshalb die Desktop-App aus der geprüften Quelle Ihrer IT. Geben Sie Ihr Master-Passwort dann nicht mehr in der Web-App ein.
 
 ## 2. Erste Anmeldung
 

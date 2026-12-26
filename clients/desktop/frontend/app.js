@@ -474,6 +474,9 @@
     link.href = has ? url : "#";
   }
 
+  // The link leads to the server, so whoever took that over also controls the file.
+  const UPDATE_SOURCE = "Der Download kommt von Ihrem TeamVault-Server. Gibt Ihre IT eine andere Quelle vor, nehmen Sie bitte diese.";
+
   function showUpdate(info) {
     const el = $("cUpdate");
     el.textContent = "";
@@ -489,7 +492,7 @@
       a.target = "_blank";
       a.rel = "noopener noreferrer";
       a.textContent = "Download";
-      el.append(a);
+      el.append(a, ". ", UPDATE_SOURCE);
     }
     el.hidden = false;
   }
@@ -524,7 +527,7 @@
     a.target = "_blank";
     a.rel = "noopener noreferrer";
     a.textContent = "Neue Version herunterladen";
-    el.append(a);
+    el.append(a, ". ", UPDATE_SOURCE);
   }
 
   $("oRetry").addEventListener("click", async () => {
