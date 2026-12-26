@@ -194,7 +194,8 @@ func (a *API) putGlobalLDAP(w http.ResponseWriter, r *http.Request, sess session
 
 // mayChangeTenantLDAP refuses tenant admins while a platform admin signs in
 // through the tenant's LDAP: a server of their own would accept any password
-// and make them platform admin.
+// and make them platform admin. The caller holds ldapRightsMu until the change
+// is saved.
 func (a *API) mayChangeTenantLDAP(w http.ResponseWriter, r *http.Request, sess session.Session) bool {
 	if hasRole(sess.Roles, "platform_admin") {
 		return true
@@ -227,6 +228,8 @@ func validLDAP(w http.ResponseWriter, cfg ldapauth.Config) bool {
 }
 
 func (a *API) putTenantLDAP(w http.ResponseWriter, r *http.Request, sess session.Session, cfg ldapauth.Config) {
+	a.ldapRightsMu.Lock()
+	defer a.ldapRightsMu.Unlock()
 	if !a.mayChangeTenantLDAP(w, r, sess) {
 		return
 	}

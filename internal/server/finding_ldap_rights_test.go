@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/teamvault/teamvault/internal/auth/ldapauth"
 	"github.com/teamvault/teamvault/internal/store"
@@ -58,6 +59,47 @@ func TestTenantAdminCannotRedirectAPlatformAdminsLogin(t *testing.T) {
 			t.Errorf("without an LDAP platform admin: %d %v", code, res)
 		}
 	})
+}
+
+// Checking the roles and saving the connection is one step, so that nobody
+// becomes platform admin in between.
+func TestLDAPChangeAndPromotionTakeTurns(t *testing.T) {
+	e, _ := newPolicyEnv(t, "json")
+	dir := newFakeLDAP(t, nil)
+	org, anna, berta := e.user("orgadmin"), e.user("anna"), e.user("berta")
+	postJSONCookie(t, e.url+"/api/admin/users/"+org.id+"/roles", map[string]any{"reauth_password": testPW, "roles": []string{"tenant_admin"}}, e.admin)
+	orgJar, _ := e.signIn("orgadmin", testPW)
+	conn := postJSONCookie(t, e.url+"/api/admin/ldap/connections", dir.config("dc=a"), orgJar)
+
+	roles := map[string]any{"reauth_password": testPW, "roles": []string{"platform_admin"}}
+	for name, request := range map[string]func() int{
+		"roles": func() int { return e.post("/api/admin/users/"+anna.id+"/roles", roles, e.admin) },
+		"edit": func() int {
+			c, _ := putJSONCookieStatus(t, e.url+"/api/admin/users/"+berta.id, roles, e.admin)
+			return c
+		},
+		"ldap": func() int {
+			c, _ := putJSONCookieStatus(t, e.url+"/api/admin/ldap", dir.config("dc=b"), orgJar)
+			return c
+		},
+		"new":    func() int { return e.post("/api/admin/ldap/connections", dir.config("dc=c"), orgJar) },
+		"delete": func() int { return deleteStatus(t, e.url+"/api/admin/ldap/connections/"+conn["id"].(string), orgJar) },
+	} {
+		release := e.api.HoldLDAPRights()
+		done := make(chan int, 1)
+		go func() { done <- request() }()
+		select {
+		case code := <-done:
+			t.Errorf("%s did not wait: %d", name, code)
+			release()
+			continue
+		case <-time.After(300 * time.Millisecond):
+		}
+		release()
+		if code := <-done; code != http.StatusOK {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
 }
 
 // Audit S-06: no new connection without encryption; existing ones keep working.

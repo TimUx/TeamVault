@@ -96,6 +96,8 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "tenant mismatch")
 		return
 	}
+	a.ldapRightsMu.Lock()
+	defer a.ldapRightsMu.Unlock()
 	if !a.mayChangeTenantLDAP(w, r, sess) {
 		return
 	}
@@ -150,6 +152,8 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleDeleteLDAPConn(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := r.PathValue("id")
+	a.ldapRightsMu.Lock()
+	defer a.ldapRightsMu.Unlock()
 	if !a.mayChangeTenantLDAP(w, r, sess) {
 		return
 	}
@@ -407,7 +411,7 @@ func (a *API) handleSetRoles(w http.ResponseWriter, r *http.Request) {
 	before := *u
 	raw, _ := json.Marshal(body.Roles)
 	u.RolesJSON = string(raw)
-	if !a.saveUser(w, r, before, u) {
+	if !a.saveUserRoles(w, r, before, u) {
 		return
 	}
 	a.Sessions.DeleteByUser(u.ID)
