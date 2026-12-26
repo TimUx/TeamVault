@@ -32,6 +32,7 @@ type backupFile struct {
 	Size      int64     `json:"size"`
 	Encrypted bool      `json:"encrypted"`
 	CreatedAt time.Time `json:"created_at"`
+	dir       string
 }
 
 // backupDir may be moved to another disk by the operator, but not by API.
@@ -40,6 +41,27 @@ func (a *API) backupDir() string {
 		return dir
 	}
 	return filepath.Join(a.App.DataDir, "backups")
+}
+
+// backupDirs returns the current directory and, after a move, the default one:
+// backups written before stay visible and are cleaned up with the others.
+func (a *API) backupDirs() []string {
+	dirs := []string{a.backupDir()}
+	if old := filepath.Join(a.App.DataDir, "backups"); filepath.Clean(dirs[0]) != old {
+		dirs = append(dirs, old)
+	}
+	return dirs
+}
+
+// backupsWithData reports whether losing the data directory loses the backups.
+func (a *API) backupsWithData() bool {
+	data, err1 := filepath.Abs(a.App.DataDir)
+	dir, err2 := filepath.Abs(a.backupDir())
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	rel, err := filepath.Rel(data, dir)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // exportSnapshot keeps edits and rotations out while the store is read, so
@@ -52,14 +74,31 @@ func (a *API) exportSnapshot(ctx context.Context) (*store.StoreSnapshot, error) 
 
 // listBackups returns the automatic backups, newest first.
 func (a *API) listBackups() ([]backupFile, error) {
-	entries, err := os.ReadDir(a.backupDir())
+	out := []backupFile{}
+	for _, dir := range a.backupDirs() {
+		files, err := backupsIn(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			if !slices.ContainsFunc(out, func(o backupFile) bool { return o.Name == f.Name }) {
+				out = append(out, f)
+			}
+		}
+	}
+	slices.SortFunc(out, func(x, y backupFile) int { return y.CreatedAt.Compare(x.CreatedAt) })
+	return out, nil
+}
+
+func backupsIn(dir string) ([]backupFile, error) {
+	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		return []backupFile{}, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	out := []backupFile{}
+	var out []backupFile
 	for _, e := range entries {
 		parts := backupNameRE.FindStringSubmatch(e.Name())
 		if !e.Type().IsRegular() || parts == nil {
@@ -73,9 +112,8 @@ func (a *API) listBackups() ([]backupFile, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, backupFile{Name: e.Name(), Size: info.Size(), Encrypted: parts[2] == backup.Extension, CreatedAt: at})
+		out = append(out, backupFile{Name: e.Name(), Size: info.Size(), Encrypted: parts[2] == backup.Extension, CreatedAt: at, dir: dir})
 	}
-	slices.SortFunc(out, func(x, y backupFile) int { return y.CreatedAt.Compare(x.CreatedAt) })
 	return out, nil
 }
 
@@ -96,13 +134,12 @@ func (a *API) writeBackup(ctx context.Context, keep int) (name string, err error
 	if name, err = a.saveBackupLocked(snap); err != nil {
 		return "", err
 	}
-	dir := a.backupDir()
 	files, err := a.listBackups()
 	if err != nil {
 		return name, err
 	}
 	for _, old := range files[min(max(keep, 1), len(files)):] {
-		if err := os.Remove(filepath.Join(dir, old.Name)); err != nil {
+		if err := os.Remove(filepath.Join(old.dir, old.Name)); err != nil {
 			return name, err
 		}
 	}
@@ -129,13 +166,18 @@ func (a *API) saveBackupLocked(snap *store.StoreSnapshot) (string, error) {
 	}
 	for at := time.Now().UTC(); ; at = at.Add(time.Second) {
 		name := "teamvault-auto-" + at.Format(backupNameLayout) + backup.Extension
-		path := filepath.Join(dir, name)
-		if _, err := os.Lstat(path); err == nil {
-			continue // two backups within a second: keep both
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return "", err
+		taken := false
+		for _, d := range a.backupDirs() {
+			if _, err := os.Lstat(filepath.Join(d, name)); err == nil {
+				taken = true
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return "", err
+			}
 		}
-		return name, writeFileSynced(path, func(f *os.File) error {
+		if taken {
+			continue // two backups within a second: keep both
+		}
+		return name, writeFileSynced(filepath.Join(dir, name), func(f *os.File) error {
 			_, err := f.Write(raw)
 			return err
 		})
@@ -211,7 +253,7 @@ func (a *API) handleListBackups(w http.ResponseWriter, r *http.Request) {
 	a.backupMu.Lock()
 	lastErr := a.backupErr
 	a.backupMu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"items": files, "directory": a.backupDir(), "last_error": lastErr})
+	writeJSON(w, http.StatusOK, map[string]any{"items": files, "directory": a.backupDir(), "with_data": a.backupsWithData(), "last_error": lastErr})
 }
 
 func (a *API) handleRunBackup(w http.ResponseWriter, r *http.Request) {
@@ -233,12 +275,13 @@ func (a *API) openBackup(w http.ResponseWriter, r *http.Request) (*os.File, bool
 		writeErr(w, http.StatusNotFound, "not found")
 		return nil, false
 	}
-	f, err := os.Open(filepath.Join(a.backupDir(), name))
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "not found")
-		return nil, false
+	for _, dir := range a.backupDirs() {
+		if f, err := os.Open(filepath.Join(dir, name)); err == nil {
+			return f, true
+		}
 	}
-	return f, true
+	writeErr(w, http.StatusNotFound, "not found")
+	return nil, false
 }
 
 func (a *API) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {

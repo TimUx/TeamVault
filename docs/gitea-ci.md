@@ -31,8 +31,8 @@ Trigger: Push auf `main`, Tags `v*` und manuell über **Actions → Build → Ru
 | `NO_PROXY_EXTRA` | `gitea.example.internal,git.example.internal` | nein | Zusätzliche Hosts ohne Proxy (Registry und localhost werden immer umgangen) |
 | `GOPROXY` | `https://goproxy.example.internal,direct` | nein | Default: `https://proxy.golang.org,direct` (für Air-Gap auf lokalen Module-Proxy setzen) |
 | `GOSUMDB` | `sum.golang.org` / `off` | nein | Default: `sum.golang.org` |
-| `GO_IMAGE` | `registry.example.internal/mirror/golang:1.25.13-bookworm` | nein | Build-Image für das Dockerfile (Default: Docker Hub) |
-| `RUNTIME_IMAGE` | `registry.example.internal/mirror/distroless/static-debian12:nonroot` | nein | Runtime-Image für das Dockerfile (Default: `gcr.io/distroless/...`) |
+| `GO_IMAGE` | `registry.example.internal/mirror/golang:1.25.13-bookworm` | nein | Build-Image für das Dockerfile (Default: Docker Hub, per Prüfsumme festgelegt) |
+| `RUNTIME_IMAGE` | `registry.example.internal/mirror/distroless/static-debian12:nonroot` | nein | Runtime-Image für das Dockerfile (Default: `gcr.io/distroless/...`, per Prüfsumme festgelegt) |
 
 ¹ Ohne `PROXY_HOST` läuft der Workflow komplett ohne Proxy (z. B. wenn der Runner
 direkt am Firmennetz hängt oder alles lokal gespiegelt ist).

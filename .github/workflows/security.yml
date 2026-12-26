@@ -44,6 +44,13 @@ jobs:
             exit 1
           fi
 
+      - name: Formatting (gofmt)
+        run: |
+          out="$(gofmt -l internal cmd web clients)"
+          if [ -n "$out" ]; then
+            echo "Not formatted, run gofmt -w on:"; echo "$out"; exit 1
+          fi
+
       - name: Docker installer test
         run: bash scripts/test-install-docker.sh
 
@@ -62,6 +69,24 @@ jobs:
 
       - name: Offline policy regression tests
         run: go test ./internal/offlinepolicy ./internal/server ./internal/store/... -run 'TestCombineAndAllowedProfiles|Test.*Offline.*' -count=1 -timeout 5m
+
+  race:
+    name: Race detector
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run all tests with the race detector
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race ./... -count=1 -timeout 40m
 
   web-offline-security-tests:
     name: Web offline security tests

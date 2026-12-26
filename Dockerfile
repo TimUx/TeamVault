@@ -5,11 +5,13 @@
 # Air-gapped: override GO_IMAGE and RUNTIME_IMAGE to mirrored registry tags.
 
 ARG GO_IMAGE=go-default
-ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot
+ARG RUNTIME_IMAGE=runtime-default
 
-# Dependabot only sees images named directly in FROM. With GO_IMAGE set, this
-# stage is unused and BuildKit does not pull it.
-FROM golang:1.27.5-bookworm AS go-default
+# Pinned by digest, so that a build always starts from the same content.
+# Dependabot renews tag and digest, but only sees images named directly in FROM.
+# With GO_IMAGE or RUNTIME_IMAGE set, BuildKit does not pull the unused one.
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS go-default
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS runtime-default
 
 FROM ${GO_IMAGE} AS build
 WORKDIR /src
@@ -59,8 +61,9 @@ RUN export GOFLAGS="$(cat /tmp/goflags)"; \
     -ldflags="-s -w -X github.com/teamvault/teamvault/internal/buildinfo.Version=${VERSION} -X github.com/teamvault/teamvault/internal/buildinfo.Commit=${COMMIT}" \
     -o /out/teamvault ./cmd/teamvault
 
-ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot
 FROM ${RUNTIME_IMAGE}
+# Creates both directories for the nonroot user; new volumes take that over.
+WORKDIR /backups
 WORKDIR /data
 
 COPY --from=bin /out/teamvault /usr/local/bin/teamvault

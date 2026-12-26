@@ -1,6 +1,6 @@
 # Every place this repository takes dependencies from.
-# Not covered: the libraries copied to web/static/vendor.
-# Check those by hand.
+# Not covered: the libraries copied to web/static/vendor. web/vendor.json names
+# their source and version; look for new releases there by hand.
 version: 2
 updates:
   # Both modules together: the desktop module replaces the main module with

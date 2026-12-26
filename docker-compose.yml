@@ -34,6 +34,9 @@ services:
     environment:
       TEAMVAULT_ADDR: ":8080"
       TEAMVAULT_DATA_DIR: /data
+      # Own volume: losing or deleting the data volume keeps the backups.
+      # It is still the same server, so copy them to another system as well.
+      TEAMVAULT_BACKUP_DIR: /backups
       TEAMVAULT_MASTER_UNLOCK_KEY_FILE: /run/secrets/teamvault_unlock
       # Empty: the settings from Administration → Zugriff & Proxy apply.
       TEAMVAULT_PUBLIC_URL: ${TEAMVAULT_PUBLIC_URL:-}
@@ -43,6 +46,7 @@ services:
       TEAMVAULT_LDAP_ALLOW_PLAINTEXT: ${TEAMVAULT_LDAP_ALLOW_PLAINTEXT:-}
     volumes:
       - teamvault_data:/data
+      - ${TEAMVAULT_BACKUP_HOST:-teamvault_backups}:/backups
       - ${TEAMVAULT_UNLOCK_KEY_HOST:-./secrets/teamvault_unlock}:/run/secrets/teamvault_unlock:ro
     restart: unless-stopped
     read_only: true
@@ -55,3 +59,4 @@ services:
 
 volumes:
   teamvault_data:
+  teamvault_backups:

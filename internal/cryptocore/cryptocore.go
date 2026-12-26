@@ -1,11 +1,11 @@
 // Package cryptocore is the Phase-2 vault cryptography module.
 //
 // Security decisions:
-// - All vault crypto is intended for CLIENT use (CLI / future WASM / mirrored TS).
-//   The API server must never call DecryptPayload / UnlockPrivateKey on user vault data.
-// - Argon2id for master-password KDF (Prinzip 4); not for the high-entropy unlock keyfile.
-// - Primitives from golang.org/x/crypto only (no custom constructions).
-// - Sharing uses NaCl box (X25519 + XSalsa20-Poly1305) per recipient — no group password (Prinzip 5).
+//   - All vault crypto is intended for CLIENT use (CLI / future WASM / mirrored TS).
+//     The API server must never call DecryptPayload / UnlockPrivateKey on user vault data.
+//   - Argon2id for master-password KDF (Prinzip 4); not for the high-entropy unlock keyfile.
+//   - Primitives from golang.org/x/crypto only (no custom constructions).
+//   - Sharing uses NaCl box (X25519 + XSalsa20-Poly1305) per recipient — no group password (Prinzip 5).
 package cryptocore
 
 import (
@@ -24,11 +24,11 @@ import (
 )
 
 const (
-	SaltSize        = 16
-	NonceSizeGCM    = 12
-	KeySize         = 32
-	PrivateKeySize  = 32
-	PublicKeySize   = 32
+	SaltSize          = 16
+	NonceSizeGCM      = 12
+	KeySize           = 32
+	PrivateKeySize    = 32
+	PublicKeySize     = 32
 	SecretBoxOverhead = secretbox.Overhead
 )
 
@@ -81,11 +81,11 @@ type Envelope struct {
 }
 
 var (
-	ErrAuthFailed       = errors.New("cryptocore: authentication failed (wrong key/password or corrupt data)")
-	ErrInvalidKeySize   = errors.New("cryptocore: invalid key size")
-	ErrInvalidNonce     = errors.New("cryptocore: invalid nonce size")
+	ErrAuthFailed         = errors.New("cryptocore: authentication failed (wrong key/password or corrupt data)")
+	ErrInvalidKeySize     = errors.New("cryptocore: invalid key size")
+	ErrInvalidNonce       = errors.New("cryptocore: invalid nonce size")
 	ErrKeyVersionMismatch = errors.New("cryptocore: key version mismatch")
-	ErrRevokedVersion   = errors.New("cryptocore: key version revoked")
+	ErrRevokedVersion     = errors.New("cryptocore: key version revoked")
 )
 
 // CheckNew reports whether p is strong enough to seal a key with.

@@ -124,7 +124,7 @@ docker compose pull && docker compose up -d
 # docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
-Dateien: `Dockerfile`, `docker-compose.yml`, `docker-compose.build.yml`, `.env.example`, `.dockerignore`. Persistenz: Volume `teamvault_data`. Vor jedem Update sichern: [Update und Rückweg](docs/admin-guide.md#42-update-und-rückweg).
+Dateien: `Dockerfile`, `docker-compose.yml`, `docker-compose.build.yml`, `.env.example`, `.dockerignore`. Persistenz: Volumes `teamvault_data` und `teamvault_backups`. Vor jedem Update sichern: [Update und Rückweg](docs/admin-guide.md#42-update-und-rückweg).
 
 ## CLI
 
