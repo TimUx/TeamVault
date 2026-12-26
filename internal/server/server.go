@@ -52,7 +52,7 @@ type API struct {
 	ssoLinkMu      sync.Mutex // makes "is it free, then link or create" one step
 	leaks          *breach.List
 	secretEditMu   sync.Mutex // makes "compare revision, then write" one step
-	tenantStatusMu sync.Mutex // "own tenant is active, then change another" is one step
+	tenantStatusMu sync.Mutex // "another platform admin stays, then lock out this one" is one step; before ldapRightsMu
 	ldapRightsMu   sync.Mutex // "no platform admin uses this LDAP, then change it" is one step
 	recoveryMu     sync.Mutex // one change to a recovery request at a time
 
@@ -1569,6 +1569,9 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, "cannot change recovery mode while tenant has secrets (including the trash)")
 			return
 		}
+	}
+	if !a.confirmRequest(w, r, sess, "Der Recovery-Modus wird geändert.") {
+		return
 	}
 	before := *ten
 	ten.RecoveryMode = body.RecoveryMode

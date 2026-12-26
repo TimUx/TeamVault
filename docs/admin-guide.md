@@ -166,7 +166,8 @@ Topbar-Theme nutzt flache Inline-SVG-Icons (kein externes Icon-CDN). Jeder Unter
 
 ![LDAP-User importieren](images/admin-ldap-import.png)
 
-- Disable statt Löschen (LDAP-Sync deaktiviert fehlende Accounts)
+- Disable statt Löschen (LDAP-Sync deaktiviert fehlende Accounts). Das Sperren verlangt eine Rückfrage und eine [erneute Bestätigung](#312-erneute-bestätigung)
+- **Schutz vor dem Aussperren:** Das eigene Konto lässt sich nicht deaktivieren. Der letzte aktive Plattform-Admin behält Konto und Rolle, auch beim LDAP-Abgleich (`admin.ldap.sync_kept` im Audit-Log). Gezählt werden nur Konten, die schon benutzt wurden, in aktiven Tenants. Empfohlen sind mindestens zwei Plattform-Admins mit lokalem Konto und 2FA
 - **Aktivieren** hebt die Sperre wieder auf, nach Bestätigung mit 2FA-Code oder Login-Passwort. Die Person meldet sich mit den bisherigen Passwörtern an. Secrets, die während der Sperre neu verschlüsselt wurden, müssen neu geteilt werden.
 - **Mit LDAP abgleichen** zeigt vor dem Deaktivieren, wer im Verzeichnis fehlt. Fehlen alle oder mindestens drei und mehr als ein Fünftel, sind meist Base DN oder Filter falsch: Der automatische Abgleich sperrt dann niemanden und schreibt `admin.ldap.sync_refused` ins Audit-Log. Sind die Personen wirklich ausgeschieden, den Abgleich von Hand bestätigen.
 - **Geteilte Secrets bleiben erhalten**, auch wenn ihr Ersteller gesperrt oder gelöscht wird. Empfänger können sie weiter lesen, bearbeiten und teilen; Admins mit eigenem Schlüssel können sie auch verwalten und löschen. Private Secrets kann ohne Recovery niemand sonst öffnen.
@@ -219,7 +220,9 @@ Instanzweite Einstellungen für öffentliche URL und Reverse Proxy — unabhäng
 | Proxy-Header vertrauen | aus | **an** |
 | X-Forwarded-Prefix | aus | optional |
 
-Änderungen wirken sofort. Env-Variablen `TEAMVAULT_BASE_PATH` / `TEAMVAULT_TRUST_FORWARDED` überschreiben die Admin-Werte (Hinweis in der UI). Details: [§6.3](#63-unterpfad-domain--reverse-proxy).
+Änderungen wirken sofort, nach [erneuter Bestätigung](#312-erneute-bestätigung). Env-Variablen `TEAMVAULT_PUBLIC_URL` / `TEAMVAULT_BASE_PATH` / `TEAMVAULT_TRUST_FORWARDED` überschreiben die Admin-Werte (Hinweis in der UI).
+
+**Andere Adresse als die gerade benutzte:** TeamVault nimmt Anmeldungen und Änderungen nur über den Host der öffentlichen URL an. Passt er nicht zur Adresse im Browser, wird nichts gespeichert; für einen geplanten Wechsel den neuen Namen im Dialog eintippen. Kommt danach niemand mehr hinein: [§6.3](#63-unterpfad-domain--reverse-proxy). Details: [§6.3](#63-unterpfad-domain--reverse-proxy).
 
 ### 3.5 Firmen-CA
 
@@ -464,9 +467,11 @@ Damit eine offene oder übernommene Sitzung nicht reicht, verlangt TeamVault den
 
 - Backup herunterladen oder wiederherstellen, Speicher umziehen
 - API-Key anlegen
+- Benutzer deaktivieren oder aktivieren, Tenant deaktivieren oder aktivieren
+- Recovery-Modus, Mailvorlagen sowie Zugriff & Proxy ändern
 - LDAP, SSO, Mail, Firmen-CA, Richtlinien und Sicherheitsvorgaben der Organisation speichern
 
-**API-Keys** können diese Aktionen nicht mehr ausführen. Ausnahme: Backups herunterladen, damit Sicherungsskripte weiter laufen. Skripte, die Einstellungen per API-Key ändern, müssen Sie nach dem Update ersetzen.
+**API-Keys** können diese Aktionen nicht mehr ausführen. Ausnahmen: Backups herunterladen und Benutzer deaktivieren, damit Skripte zum Sichern und für ausgeschiedene Personen weiter laufen. Skripte, die Einstellungen per API-Key ändern, müssen Sie nach dem Update ersetzen.
 
 ## 4. Docker & Package
 
@@ -668,7 +673,7 @@ Administration → **Zugriff & Proxy**:
 | Feld | Standalone | Hinter Proxy (HTTPS) |
 |------|------------|----------------------|
 | URL-Pfad-Präfix | leer | z. B. `/vault` |
-| Öffentliche URL | optional | z. B. `https://vault.example.com/vault` (für E-Mails/CLI-Hinweise) |
+| Öffentliche URL | optional | z. B. `https://vault.example.com/vault`; Host genau wie im Browser |
 | Proxy-Header vertrauen | aus | **an** (X-Forwarded-Proto/Host/For) |
 | X-Forwarded-Prefix | aus | optional, wenn der Proxy den Pfad per Header meldet |
 
@@ -677,11 +682,21 @@ Administration → **Zugriff & Proxy**:
 #### Container-Bootstrap (optional, überschreibt Admin)
 
 ```env
+TEAMVAULT_PUBLIC_URL=https://vault.example.com/vault
 TEAMVAULT_BASE_PATH=/vault
 TEAMVAULT_TRUST_FORWARDED=1
 ```
 
-Nützlich, wenn die Einstellung schon vor dem ersten Setup per Compose gesetzt werden soll.
+Nützlich, wenn die Einstellung schon vor dem ersten Setup per Compose gesetzt werden soll. Die Werte kommen in die `.env`. Ältere `docker-compose.yml` reichen sie nicht weiter: Datei ersetzen oder die Variablen dort unter `environment` eintragen.
+
+#### Niemand kommt mehr hinein: falsche öffentliche URL
+
+Jede Anmeldung endet mit „Die Anfrage kam von einer fremden Adresse“, zum Beispiel nach einem Domainwechsel oder nach dem Restore eines Backups von einer anderen Adresse. So kommen Sie zurück:
+
+1. In der `.env` `TEAMVAULT_PUBLIC_URL` auf die Adresse setzen, die im Browser steht.
+2. `docker compose up -d`
+3. Anmelden, unter **Zugriff & Proxy** die öffentliche URL berichtigen und speichern.
+4. Die Variable wieder entfernen und `docker compose up -d` wiederholen.
 
 **Caddy (Beispiel Unterpfad):**
 
@@ -725,7 +740,7 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 | „Der Passkey muss mit PIN, Fingerabdruck oder Gesicht bestätigt werden“ | Am Sicherheitsschlüssel eine PIN einrichten. Geht das nicht, mit dem Passwort anmelden oder die Passkeys zurücksetzen (§ 3.1) |
 | Passkey abgelehnt, „weil es eine Kopie davon geben könnte“ | Der Signaturzähler ist nicht gestiegen. Passkey löschen und neu einrichten; im Audit-Log steht `passkey_cloned`. Ohne Erklärung als Sicherheitsvorfall behandeln |
 | Vault „Idle gesperrt“ | Erneut Master-Passwort; Frist unter **Krypto & Policy → Vault sperren nach Inaktivität** |
-| Cookie-POST „origin check failed“ | Proxy leitet Origin durch? |
+| „Die Anfrage kam von einer fremden Adresse“ (`origin_check_failed`) | Öffentliche URL falsch? Rückweg in [§6.3](#63-unterpfad-domain--reverse-proxy). Sonst: Leitet der Proxy `Host` und `Origin` durch? |
 | Restore: „Backup wurde verändert oder gehört zu einem anderen Unlock-Keyfile“ | Datei unverändert hochladen. Stammt sie von einer anderen Instanz, mit deren Keyfile nach 5.2 neu aufbauen |
 | 404 unter `/vault/…` | Administration → **Zugriff & Proxy**: Pfad `/vault`? Proxy **ohne** `strip_prefix`? Oder `TEAMVAULT_BASE_PATH=/vault` |
 | Offline-Sync schlägt fehl | Policy „Offline-Vault-Cache erlauben“ aktiv? HTTPS/localhost? Browser erlaubt IndexedDB |

@@ -649,6 +649,19 @@ func (a *API) setTenantStatus(w http.ResponseWriter, r *http.Request, status, ac
 		writeErr(w, http.StatusConflict, "cannot disable your own tenant")
 		return
 	}
+	reason := "Ein Tenant wird aktiviert."
+	if status == "disabled" {
+		reason = "Ein Tenant wird deaktiviert."
+	}
+	if !a.confirmRequest(w, r, sess, reason) {
+		return
+	}
+	if status == "disabled" {
+		if err := a.otherPlatformAdmin(r.Context(), func(u store.UserRecord) bool { return u.TenantID == t.ID }); err != nil {
+			a.writeLockout(w, err)
+			return
+		}
+	}
 	wasDisabled := t.Status == "disabled"
 	before := *t
 	t.Status = status

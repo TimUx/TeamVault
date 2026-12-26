@@ -85,7 +85,7 @@ function setupAdmin(ui) {
         n.querySelector("#pa_prefix").checked = !!pa.use_forwarded_prefix;
         const envOv = pa.env_overrides || {};
         const hint = n.querySelector("#pa_env_hint");
-        if (hint) hint.hidden = !(envOv.base_path || envOv.trust_forwarded);
+        if (hint) hint.hidden = !(envOv.base_path || envOv.trust_forwarded || envOv.public_url);
         const eff = n.querySelector("#pa_effective");
         if (eff) {
           eff.textContent = `Aktiv: ${pa.public_url || "—"} · Pfad ${pa.base_path || "/"} · Proxy-Header ${pa.trust_forwarded ? "ja" : "nein"}`;
@@ -202,7 +202,7 @@ function setupAdmin(ui) {
               if (typed === null) return;
               if (typed.trim().toLowerCase() !== t.slug.toLowerCase()) throw new Error("Slug stimmt nicht überein. Der Tenant wurde nicht deaktiviert.");
             }
-            await api(`/api/admin/tenants/${encodeURIComponent(t.id)}/${t.status === "disabled" ? "enable" : "disable"}`, { method: "POST", body: "{}" });
+            await apiConfirmed(`/api/admin/tenants/${encodeURIComponent(t.id)}/${t.status === "disabled" ? "enable" : "disable"}`, { method: "POST", body: "{}" });
             await refreshAdmin();
           } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
         };
@@ -390,6 +390,7 @@ function setupAdmin(ui) {
       case "account.reauth_failed": return `${actor}: Bestätigung der Identität fehlgeschlagen${from}.`;
       case "admin.ldap.connection_save": return `${actor} hat die LDAP-Verbindung zu ${meta.host || "—"} gespeichert.`;
       case "admin.ldap.connection_delete": return `${actor} hat die LDAP-Verbindung zu ${meta.host || "—"} gelöscht.`;
+      case "admin.ldap.sync_kept": return `LDAP-Sync: ${target} fehlt im Verzeichnis, bleibt aber als letzter Plattform-Administrator aktiv.`;
       case "admin.ldap.sync_refused": return `LDAP-Sync abgebrochen: ${meta.missing || "Benutzer"} nicht im Verzeichnis gefunden (${meta.checked || "?"} geprüft). Niemand wurde gesperrt. Bitte Base DN und Benutzer-Filter prüfen.`;
       case "admin.ldap.sync_disable": return `LDAP-Sync hat Benutzer ${target} gesperrt.`;
       case "setup.commit": return `${actor} hat TeamVault eingerichtet.`;
@@ -515,17 +516,27 @@ function setupAdmin(ui) {
       err.hidden = false; err.style.color = "var(--color-ok)"; err.textContent = "Firmen-CA gespeichert";
     } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
   };
+  /** Asks for the new host if it is not the one in use: a typo would lock out everybody. */
+  async function savePublicAccess(values) {
+    const send = (body) => apiConfirmed("/api/admin/public-access", { method: "PUT", body: JSON.stringify(body) });
+    try {
+      return await send(values);
+    } catch (e) {
+      if (e.code !== "public_url_other_host" || !values.public_url) throw e;
+      const typed = prompt(`${e.message}\n\nNur fortfahren, wenn TeamVault dort schon erreichbar ist. Zum Bestätigen den Namen ${e.host} eingeben:`);
+      if (typed === null) throw new Error("Abgebrochen. Es wurde nichts geändert.");
+      if (typed.trim().toLowerCase() !== e.host.toLowerCase()) throw new Error("Der Name stimmt nicht überein. Es wurde nichts gespeichert.");
+      return send({ ...values, confirm_host: e.host });
+    }
+  }
   n.querySelector("#pa_save").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
-      await api("/api/admin/public-access", {
-        method: "PUT",
-        body: JSON.stringify({
-          base_path: n.querySelector("#pa_base").value.trim(),
-          public_url: n.querySelector("#pa_url").value.trim(),
-          trust_forwarded: n.querySelector("#pa_trust").checked,
-          use_forwarded_prefix: n.querySelector("#pa_prefix").checked,
-        }),
+      await savePublicAccess({
+        base_path: n.querySelector("#pa_base").value.trim(),
+        public_url: n.querySelector("#pa_url").value.trim(),
+        trust_forwarded: n.querySelector("#pa_trust").checked,
+        use_forwarded_prefix: n.querySelector("#pa_prefix").checked,
       });
       err.hidden = false; err.style.color = "var(--color-ok)";
       err.textContent = "Zugriffseinstellungen gespeichert — bei Pfadänderung ggf. Seite neu laden.";
@@ -764,7 +775,7 @@ function setupAdmin(ui) {
       if (n.querySelector("#rec_confirm").value.trim() !== "REONBOARD") {
         throw new Error('Bestätigung muss genau "REONBOARD" sein');
       }
-      await api("/api/admin/tenant/recovery", {
+      await apiConfirmed("/api/admin/tenant/recovery", {
         method: "POST",
         body: JSON.stringify({
           recovery_mode: n.querySelector("#rec_mode").value,
@@ -791,7 +802,8 @@ function setupAdmin(ui) {
       }
       const res = plan.missing.length ? await sync({ confirm: plan.missing }) : { checked: plan.checked, disabled: 0 };
       err.hidden = false; err.style.color = "var(--color-ok)";
-      err.textContent = `LDAP-Sync: geprüft ${res.checked}, deaktiviert ${res.disabled}`;
+      err.textContent = `LDAP-Sync: geprüft ${res.checked}, deaktiviert ${res.disabled}` +
+        (res.kept_last_admin ? `. ${res.kept_last_admin} fehlt im Verzeichnis, bleibt als letzter Plattform-Administrator aber aktiv.` : "");
       await refreshAdmin();
     } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
   };

@@ -197,10 +197,13 @@ func (a *API) handlePutMailTemplates(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	sess, _ := a.sessionFrom(r)
+	if !a.confirmRequest(w, r, sess, "Die Mailvorlagen werden geändert.") {
+		return
+	}
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool { b.MailTemplates = t; return true }) {
 		return
 	}
-	sess, _ := a.sessionFrom(r)
 	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "admin.mail.templates", "mail", "templates")) {
 		return
 	}
@@ -421,6 +424,13 @@ type rateLimiter struct {
 
 func newRateLimiter() *rateLimiter {
 	return &rateLimiter{hits: map[string][]time.Time{}}
+}
+
+// reset forgets the attempts after a successful one, so that only wrong ones count.
+func (rl *rateLimiter) reset(key string) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	delete(rl.hits, key)
 }
 
 func (rl *rateLimiter) allow(key string, max int, window time.Duration) bool {

@@ -1266,6 +1266,9 @@ paths:
     put:
       tags: [admin]
       summary: "Replace these settings; takes effect at once (platform_admin)"
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         required: true
         content:
@@ -1276,8 +1279,13 @@ paths:
                 base_path: { type: string }
                 public_url: { type: string }
                 trust_forwarded: { type: boolean, description: "Trust X-Forwarded-* of the reverse proxy" }
+                confirm_host: { type: string, description: "Host of public_url, if it is not the one in use" }
                 use_forwarded_prefix: { type: boolean, description: "Take the path prefix from X-Forwarded-Prefix" }
       responses:
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
+        '409':
+          description: "`code: public_url_other_host`: only `host` would be accepted afterwards, which is not the address in use"
         '200':
           description: "Settings now in effect"
           content:
@@ -1578,12 +1586,17 @@ paths:
     put:
       tags: [admin]
       summary: "Replace these texts (platform_admin)"
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/MailTemplates' }
       responses:
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
         '200':
           description: "Saved"
           content:
@@ -1738,20 +1751,28 @@ paths:
       summary: Block all logins of a tenant and end its sessions (platform_admin); data is kept
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: Tenant disabled
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
         '409':
-          description: The caller's own tenant cannot be disabled
+          description: The caller's own tenant, or the one with the last platform admin
   /api/admin/tenants/{id}/enable:
     post:
       tags: [admin]
       summary: Allow logins of a disabled tenant again (platform_admin)
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: Tenant active
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/tenant/settings:
     get:
       tags: [admin]
@@ -1790,6 +1811,9 @@ paths:
       summary: "Set how forgotten master passwords are recovered (tenant_admin or platform_admin)"
       description: |
         A change of the mode removes the vault keys of all users of the tenant, the escrow key and the key directory.
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         required: true
         content:
@@ -1806,6 +1830,8 @@ paths:
           description: "`re_onboarded`: accounts that have to set up their vault again"
         '400':
           description: "Invalid mode, or confirm missing"
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
         '409':
           description: "The tenant still has secrets, the trash included"
   /api/admin/storage:
@@ -2045,19 +2071,25 @@ paths:
           description: "Only platform_admin may change or appoint one, or identity not confirmed (`code: reauth_required`)"
         '404':
           description: "Unknown user"
+        '409':
+          description: "Last active platform admin"
   /api/admin/users/{id}/disable:
     post:
       tags: [admin]
       summary: "Disable an account and end its sessions (tenant_admin or platform_admin)"
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: "Disabled"
         '403':
-          description: "Target not allowed"
+          description: "Target not allowed, or identity not confirmed (`code: reauth_required`; not asked of API keys)"
         '404':
           description: "Unknown user"
+        '409':
+          description: "Own account, or the last active platform admin"
   /api/admin/users/{id}/enable:
     post:
       tags: [admin]

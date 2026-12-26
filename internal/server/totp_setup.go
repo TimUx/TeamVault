@@ -95,18 +95,21 @@ func (a *API) confirmIdentity(w http.ResponseWriter, r *http.Request, u *store.U
 		}
 		return deny(reason + " Bitte mit dem aktuellen Code oder dem Login-Passwort bestätigen.")
 	}
-	if !a.loginRL.allow("reauth:"+totpSetupKey(u), 10, time.Minute) {
+	attempts := "reauth:" + totpSetupKey(u)
+	if !a.loginRL.allow(attempts, 10, time.Minute) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts")
 		return false
 	}
 	if code != "" && u.TotpEnabled {
 		if sec, err := a.openTOTP(u); err == nil && a.validateTOTP(u.ID, code, sec) {
+			a.loginRL.reset(attempts)
 			return true
 		}
 	}
 	if password != "" {
 		switch a.checkPassword(u.TenantID, u, password) {
 		case "":
+			a.loginRL.reset(attempts)
 			return true
 		case "ldap_down":
 			hint := " Bitte später erneut versuchen."

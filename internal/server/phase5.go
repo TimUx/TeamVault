@@ -345,20 +345,44 @@ func (a *API) handleEnableUser(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleDisableUser(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := store.UserID(r.PathValue("id"))
+	if id == sess.UserID {
+		writeErr(w, http.StatusConflict, "cannot disable your own account")
+		return
+	}
+	if target, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, id); err != nil {
+		writeErr(w, http.StatusNotFound, "user not found")
+		return
+	} else if !actorMayModifyUser(sess.Roles, *target) {
+		writeErr(w, http.StatusForbidden, "cannot modify platform_admin")
+		return
+	}
+	// API keys may still do this, for scripts that lock people who leave.
+	if !isAPIKeySession(sess) && !a.confirmRequest(w, r, sess, "Ein Benutzer wird gesperrt.") {
+		return
+	}
 	errForbidden := errors.New("cannot modify platform_admin")
+	a.tenantStatusMu.Lock()
 	u, err := a.changeUser(r.Context(), sess.TenantID, id, func(u *store.UserRecord) error {
 		if !actorMayModifyUser(sess.Roles, *u) {
 			return errForbidden
 		}
+		if err := a.keepsPlatformAdmin(r.Context(), *u); err != nil {
+			return err
+		}
 		u.Status = "disabled"
 		return nil
 	})
+	a.tenantStatusMu.Unlock()
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "user not found")
 		return
 	}
 	if errors.Is(err, errForbidden) {
 		writeErr(w, http.StatusForbidden, err.Error())
+		return
+	}
+	if errors.Is(err, errLastPlatformAdmin) {
+		a.writeLockout(w, err)
 		return
 	}
 	if !a.storeOK(w, err) {
