@@ -36,7 +36,8 @@ type Config struct {
 	Enabled            bool   `json:"enabled"`
 	Host               string `json:"host"`
 	Port               int    `json:"port"`
-	UseTLS             bool   `json:"use_tls"`
+	UseTLS             bool   `json:"use_tls"`   // LDAPS
+	StartTLS           bool   `json:"start_tls"` // upgrade before the bind; UseTLS wins
 	InsecureSkipVerify bool   `json:"insecure_skip_verify"`
 	// CACertPEM is filled from the instance trust store at dial time; not edited per LDAP form.
 	CACertPEM    string `json:"ca_cert_pem,omitempty"`
@@ -293,6 +294,20 @@ func TLSConfig(cfg Config) (*tls.Config, error) {
 	return tlsutil.ClientConfig(cfg.Host, cfg.CACertPEM, cfg.InsecureSkipVerify)
 }
 
+// ErrPlaintext refuses connections that would send passwords in the clear.
+var ErrPlaintext = errors.New("Ohne Verschlüsselung gehen alle Anmeldepasswörter im Klartext durchs Netz. Bitte LDAPS oder StartTLS wählen.") //nolint:staticcheck // shown to the user
+
+// Encrypted reports whether passwords are protected on their way. Traffic to
+// the own machine never leaves it.
+func (c Config) Encrypted() bool {
+	if c.UseTLS || c.StartTLS {
+		return true
+	}
+	host := strings.TrimSpace(c.Host)
+	ip := net.ParseIP(host)
+	return strings.EqualFold(host, "localhost") || ip != nil && ip.IsLoopback()
+}
+
 func dial(cfg Config) (*ldap.Conn, error) {
 	if cfg.Host == "" {
 		return nil, fmt.Errorf("host required")
@@ -320,5 +335,15 @@ func dial(cfg Config) (*ldap.Conn, error) {
 		return nil, err
 	}
 	conn.SetTimeout(requestTimeout)
+	if cfg.StartTLS && !cfg.UseTLS {
+		tlsCfg, err := TLSConfig(cfg)
+		if err == nil {
+			err = conn.StartTLS(tlsCfg)
+		}
+		if err != nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("StartTLS: %w", err)
+		}
+	}
 	return conn, nil
 }

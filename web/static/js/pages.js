@@ -696,11 +696,10 @@ function renderOnboard(app) {
       let kitB64 = "";
       let kitText = "";
       const escrowMode = me.recovery_mode === "admin_escrow";
-      let noEscrowKey = false; // the copy follows with the first unlock after it exists
+      let noEscrowKey = false;
       if (escrowMode) {
-        const st = await api("/api/vault/status");
-        Object.assign(body, escrowCopy(id.secretKey, st.escrow_public_key_b64));
-        noEscrowKey = !st.has_escrow_pubkey;
+        // The copy follows with the first unlock, once the user has confirmed the key.
+        noEscrowKey = !(await api("/api/vault/status")).has_escrow_pubkey;
       } else {
         const kit = TVCrypto.randomKitSecret();
         const sealed = await TVCrypto.sealWithRecoveryKit(id.secretKey, kit, params);
@@ -747,9 +746,9 @@ function renderOnboard(app) {
       <div class="onboard-success">
         <strong>Schlüssel wurden erfolgreich erzeugt.</strong>
         ${noEscrowKey
-          ? hintBox("Merken Sie sich Ihr Master-Passwort gut: Eine Wiederherstellung ist noch nicht möglich, weil Ihre Organisation noch keinen Escrow-Schlüssel hat. Sobald es ihn gibt, wird Ihr Vault beim nächsten Entsperren dafür hinterlegt.")
+          ? hintBox("Merken Sie sich Ihr Master-Passwort gut: Eine Wiederherstellung ist noch nicht möglich, weil Ihre Organisation noch keinen Escrow-Schlüssel hat. Sobald es ihn gibt, bietet TeamVault nach dem Entsperren an, Ihren Vault dafür zu hinterlegen.")
           : escrowMode
-          ? hintBox("Ihr privater Schlüssel liegt verschlüsselt auf dem Server. Haben Sie Ihr Master-Passwort vergessen, beantragen Sie im Entsperrbildschirm die Wiederherstellung. Die Administration und die Verwahrer der Escrow-Shares müssen zustimmen.")
+          ? hintBox("Nach dem ersten Entsperren bietet TeamVault an, Ihren Vault-Schlüssel für den Notfall zu hinterlegen. Vergleichen Sie dazu den Fingerabdruck des Escrow-Schlüssels mit Ihrer Administration. Erst danach ist eine Wiederherstellung möglich: Haben Sie Ihr Master-Passwort vergessen, beantragen Sie im Entsperrbildschirm die Wiederherstellung. Die Administration und die Verwahrer der Escrow-Shares müssen zustimmen.")
           : hintBox("Bevor Sie fortfahren, sichern Sie bitte Ihr Recovery-Kit.")}
       </div>
       ${kitSection}

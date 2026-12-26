@@ -171,7 +171,9 @@ LDAP/AD dient der **Authentifizierung**, nicht der Freigabe von Vault-Secrets:
 - JIT-Anlage oder Vorab-Import legen einen lokalen Kontodatensatz an. Verzeichnis-Sync kann nicht mehr vorhandene LDAP-Konten deaktivieren; dies ersetzt keine kryptografische Rotation geteilter Secrets.
 - LDAP-Passwortregeln sind Sache des Verzeichnisdienstes.
 
-**Transportgrenze:** `UseTLS=true` verwendet LDAPS. Bei `UseTLS=false` wird unverschlüsseltes LDAP verwendet; dieser Pfad führt nicht automatisch ein StartTLS-Upgrade durch. Für den Produktivbetrieb LDAPS und vollständige Zertifikatsprüfung verlangen.
+**Transportgrenze:** `UseTLS=true` verwendet LDAPS. `StartTLS=true` baut die Verbindung im Klartext auf und stellt sie vor dem ersten Bind auf TLS um; lehnt der Server das ab, bricht die Anmeldung ab. Eine aktive Verbindung ohne beides lässt sich nicht mehr speichern oder testen, außer zum eigenen Rechner oder mit `TEAMVAULT_LDAP_ALLOW_PLAINTEXT=1`. Vorhandene Klartext-Verbindungen arbeiten nach dem Update weiter, bis sie geändert werden; Plattform-Admins sehen dazu einen Hinweis. Für den Produktivbetrieb vollständige Zertifikatsprüfung verlangen.
+
+**Plattform-Admins über LDAP:** Hat in einem Tenant ein LDAP-Konto die Rolle `platform_admin`, dürfen Tenant-Admins die Verbindung dieses Tenants weder ändern noch löschen. Sonst könnten sie einen eigenen Server eintragen, der jedes Passwort annimmt. Eine schon vorher vom Tenant-Admin eingetragene Verbindung prüft TeamVault nicht. Plattform-Admins daher möglichst als lokale Konten mit 2FA führen.
 
 #### Single Sign-on (OpenID Connect)
 
@@ -314,6 +316,8 @@ Bestätigte Fingerprints liegen lokal: in der WebUI in `localStorage` (`tv_keydi
 - Neue Gruppenmitglieder bekommen Envelopes nur nach Bestätigung durch eine Person mit dem Recht `share`. Auch eine Rotation bezieht Mitglieder ohne bisherigen Zugriff nicht ein.
 - Den eigenen Fingerprint und den des Verzeichnisses zeigt die WebUI unter **Passwörter & 2FA → Schlüssel**.
 
+Dieselbe Prüfung gilt für den Escrow-Schlüssel des Tenants (7.2).
+
 **Schlüsselverzeichnis:** Ein Admin legt es unter **Recovery & Escrow → Schlüsselverzeichnis** an. Der Ed25519-Signaturschlüssel entsteht im Browser und wird für die Vault-Schlüssel der berechtigten Admins versiegelt. Der Server speichert nur diese versiegelten Kopien, den öffentlichen Schlüssel und die Signaturen; er kann selbst nichts signieren. Anlegen und Ersetzen verlangen 2FA-Code oder Login-Passwort. Anlegen, Signieren und Berechtigen stehen im Audit-Log.
 
 **Grenzen:**
@@ -346,7 +350,7 @@ Im Modus `admin_escrow` wird der Benutzer-SK zusätzlich per NaCl-box an den Ten
 
 Der Escrow-Private-Key wird im Browser eines Admins erzeugt und sofort in `k` aus `n` Shamir-Shares aufgeteilt (`secrets.js`). Der Browser versiegelt jeden Share per NaCl-box zusammen mit dem zugehörigen Escrow-Public-Key für den Vault-Schlüssel eines Verwahrers und verwirft den Private Key. Der Server speichert die versiegelten Shares beim jeweiligen Benutzer. Erneuert ein Verwahrer sein Schlüsselpaar, versiegelt sein Browser den Share im selben Schritt neu. Der Fingerabdruck der Verwahrer wird wie beim Teilen gegen den zuletzt bekannten geprüft.
 
-Ohne Escrow-Schlüssel ist Onboarding möglich. Fehlt die Escrow-Hülle eines Benutzers oder gehört sie zu einem früheren Schlüssel, hinterlegt sein Browser sie beim nächsten Entsperren neu und zeigt das an. Eine aktuelle Hülle lässt sich auf diesem Weg nicht überschreiben.
+Ohne Escrow-Schlüssel ist Onboarding möglich. Fehlt die Escrow-Hülle eines Benutzers oder gehört sie zu einem früheren Schlüssel, bietet sein Browser nach dem Entsperren an, sie neu zu hinterlegen. Den Escrow-Public-Key nennt der Server. Der Browser versiegelt den SK deshalb nur, wenn der Benutzer den Fingerprint dieses Schlüssels auf dem Gerät bestätigt oder das bestätigte Schlüsselverzeichnis ihn signiert hat (6.3). Das gilt auch beim Erneuern der Schlüssel und beim Ändern des Master-Passworts; ohne Bestätigung bleibt dort die bisherige Hülle, und nach dem Erneuern gibt es bis zur Bestätigung keine. Eine aktuelle Hülle lässt sich auf diesem Weg nicht überschreiben.
 
 Zum Ersetzen des Escrow-Schlüssels muss der Client eine an den bisherigen Schlüssel verschlüsselte Challenge öffnen (Zeremonie, 24 Stunden). Dafür versiegeln die Verwahrer ihren Share für den Admin, der ersetzt. Schlüssel aus Versionen bis 1.6.6 haben keine gespeicherten Shares; dort werden die alten Shares eingetippt.
 
@@ -355,7 +359,7 @@ Zum Ersetzen des Escrow-Schlüssels muss der Client eine an den bisherigen Schl�
 1. Der Browser des angemeldeten Benutzers erzeugt ein Einmal-Schlüsselpaar und versiegelt dessen privaten Teil mit dem neuen Master-Passwort. Der Server speichert Public Key und Hülle (7 Tage gültig).
 2. Ein Admin vergleicht den Prüfcode (80 Bit des SHA-256 über den Einmal-Public-Key) außerhalb von TeamVault mit dem Benutzer und gibt frei.
 3. Die Verwahrer vergleichen den Code ebenfalls und versiegeln ihren Share für diesen Admin. Dessen Browser setzt `k` Shares zusammen, prüft das Ergebnis gegen den Escrow-Public-Key, öffnet die Escrow-Hülle, prüft den SK gegen den Public Key des Benutzers und versiegelt ihn per NaCl-box für den Einmal-Schlüssel.
-4. Der Browser des Benutzers öffnet beides, prüft den SK erneut, versiegelt ihn mit dem neuen Master-Passwort und erneuert die Escrow-Hülle.
+4. Der Browser des Benutzers öffnet beides, prüft den SK erneut, versiegelt ihn mit dem neuen Master-Passwort. Die Escrow-Hülle bleibt.
 
 Der Server sieht weder SK noch Shares im Klartext. Weil `k` mindestens 2 ist, kann ein Admin allein die Hülle nicht öffnen; das erzwingt die Kryptografie, nicht nur der Server. Bei Escrow-Schlüsseln bis 1.6.6 gibt stattdessen ein zweiter Admin die alten Shares ein, dort erzwingt nur der Server zwei Personen. Der Server schließt API-Keys aus, bindet jeden Schritt an den verglichenen Einmal-Schlüssel und protokolliert ihn. Beim Öffnen liegen Escrow-Private-Key und Benutzer-SK kurz im Speicher des Admin-Browsers; diesem Gerät und der Person muss vertraut werden. Wer den Verdacht hat, dass dort etwas abgegriffen wurde, ersetzt den Escrow-Schlüssel.
 
@@ -432,7 +436,7 @@ Unix-Modi sind keine vollständige Windows-ACL- oder Administrator-Isolationsgar
 |---|---|---|
 | Web/Desktop/CLI → öffentlicher Endpunkt | HTTP oder HTTPS je konfigurierter URL | Für Produktion HTTPS mit vertrauenswürdigem Serverzertifikat erzwingen |
 | Reverse Proxy → TeamVault | Server startet mit `ListenAndServe()` ohne eigenes TLS | Nur geschützt lokal/intern führen oder durch gesicherten Tunnel/Sidecar abdecken; nicht automatisch verschlüsselt |
-| TeamVault → LDAP | LDAPS bei `UseTLS=true`, sonst LDAP ohne StartTLS-Upgrade | Zertifikatsprüfung aktiv lassen; LDAP-Klartextpfad nicht freigeben |
+| TeamVault → LDAP | LDAPS oder StartTLS; Klartext nur mit `TEAMVAULT_LDAP_ALLOW_PLAINTEXT=1` | Zertifikatsprüfung aktiv lassen; Klartext nicht freigeben |
 | TeamVault → SMTP | SMTP mit STARTTLS, wenn angeboten; Konfigurationsdetails siehe unten | STARTTLS-/Relay-Konfiguration tatsächlich prüfen; mit aktivierter TLS-Option wird ohne STARTTLS nichts gesendet |
 | TeamVault → SSO-Anbieter | HTTPS mit Zertifikatsprüfung (System-CAs und Firmen-CA) | Keine Option zum Abschalten der Prüfung |
 | Client → FIDO2-Authenticator | WebAuthn/Browser- und Authenticator-Schnittstelle | Kein HTTPS-Zertifikat als Ersatz für PRF, Benutzerpräsenz oder Verifikation |

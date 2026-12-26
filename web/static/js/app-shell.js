@@ -736,7 +736,7 @@ function appShellHTML() {
                       <div id="glist" class="groups-grid"></div>
                     </div>
                   </div>
-                  <div class="row"><button class="btn-ghost" type="button" id="ldap_sync">LDAP-Sync (Disable fehlende)</button></div>
+                  <div class="row"><button class="btn-ghost" type="button" id="ldap_sync">Mit LDAP abgleichen</button></div>
                 </div>
                 <div id="userCreateModal" class="admin-modal" hidden role="dialog" aria-modal="true" aria-labelledby="userCreateTitle">
                   <div class="admin-modal-backdrop" id="userCreateBackdrop"></div>
@@ -818,8 +818,13 @@ function appShellHTML() {
                   <label class="inline"><input id="ldap_en" type="checkbox" /> Aktiv</label>
                   <label for="ldap_host">Host</label><input id="ldap_host" />
                   <label for="ldap_port">Port</label><input id="ldap_port" type="number" placeholder="636 bei LDAPS" />
-                  <label class="inline"><input id="ldap_tls" type="checkbox" checked /> LDAPS / TLS</label>
-                  <p class="error" id="ldap_plain_warn" role="status" hidden>Ohne TLS gehen alle Anmeldepasswörter und das Bind-Passwort im Klartext durchs Netz. Bitte LDAPS verwenden.</p>
+                  <label for="ldap_tls">Verschlüsselung</label>
+                  <select id="ldap_tls">
+                    <option value="ldaps">LDAPS (meist Port 636)</option>
+                    <option value="starttls">StartTLS (meist Port 389)</option>
+                    <option value="none">Keine</option>
+                  </select>
+                  <p class="error" id="ldap_plain_warn" role="status" hidden>Ohne TLS gehen alle Anmeldepasswörter und das Bind-Passwort im Klartext durchs Netz. Der Server speichert das nur noch, wenn der Betrieb es ausdrücklich erlaubt hat. Bitte LDAPS oder StartTLS verwenden.</p>
                   <label for="ldap_base">Base DN</label><input id="ldap_base" />
                   <label for="ldap_bind">Bind DN</label><input id="ldap_bind" />
                   <label for="ldap_pw">Bind-Passwort</label><input id="ldap_pw" type="password" placeholder="leer = behalten; bei neuem Server neu eingeben" />
@@ -981,6 +986,12 @@ function appShellHTML() {
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="escrow" hidden>
                     ${hintBox("Der Escrow-Schlüssel öffnet die hinterlegten Vault-Schlüssel, wenn jemand das Master-Passwort vergisst. Er entsteht im Browser und wird sofort in Shares geteilt. Jeder Share liegt verschlüsselt im Vault einer Person, des Verwahrers. Angezeigt oder als Datei gespeichert wird nichts.")}
                     <p id="escrowState"></p>
+                    <div id="escrowKey" hidden>
+                      <p class="hint">Fingerabdruck des Escrow-Schlüssels. Geben Sie ihn persönlich, am Telefon oder als Aushang weiter, nicht über TeamVault.</p>
+                      <code id="escrowFingerprint" class="fingerprint"></code>
+                      <p class="error" id="escrowKeyWarn" hidden></p>
+                      <div class="row"><button class="btn-ghost btn-sm" type="button" id="escrow_confirm" hidden></button></div>
+                    </div>
                     <div class="ok" id="escrow_out" role="status" hidden></div>
                     <div id="escrowPending" hidden>
                       <p id="escrowPendingText"></p>

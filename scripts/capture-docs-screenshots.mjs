@@ -180,11 +180,11 @@ async function totpNow(seed) {
 }
 
 async function enableDemoPolicies(page) {
-  await page.evaluate(async (base) => {
+  await page.evaluate(async ([base, password]) => {
     const res = await fetch(`${base}/api/admin/policy`, {
       method: "PUT",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Reauth-Password": encodeURIComponent(password) },
       body: JSON.stringify({
         totp_required: false,
         session_hours: 8,
@@ -203,7 +203,7 @@ async function enableDemoPolicies(page) {
       }),
     });
     if (!res.ok) throw new Error(`policy update failed: ${res.status}`);
-  }, BASE);
+  }, [BASE, LOGIN_PW]);
 }
 
 async function readTotpSecretFromPage(page) {
@@ -642,7 +642,7 @@ async function main() {
   await page.check("#ldap_en");
   await page.fill("#ldap_host", "ldap.demo.local");
   await page.fill("#ldap_port", "636");
-  await page.check("#ldap_tls");
+  await page.selectOption("#ldap_tls", "ldaps");
   await page.fill("#ldap_base", "dc=demo,dc=local");
   await page.fill("#ldap_bind", "cn=teamvault,ou=svc,dc=demo,dc=local");
   await page.fill("#ldap_filter", "(uid=%s)");

@@ -4,7 +4,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -160,6 +162,9 @@ func (a *API) handlePutLDAP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if !a.confirmRequest(w, r, sess, "Die LDAP-Verbindung wird geändert.") {
+		return
+	}
 	if hasRole(sess.Roles, "platform_admin") {
 		a.putGlobalLDAP(w, r, sess, cfg)
 		return
@@ -173,8 +178,7 @@ func (a *API) putGlobalLDAP(w http.ResponseWriter, r *http.Request, sess session
 			return false
 		}
 		cfg.CACertPEM = ""
-		if err := ldapauth.ValidateTLS(cfg); err != nil {
-			writeErr(w, http.StatusBadRequest, err.Error())
+		if !validLDAP(w, cfg) {
 			return false
 		}
 		b.LDAP = cfg
@@ -191,7 +195,47 @@ func (a *API) putGlobalLDAP(w http.ResponseWriter, r *http.Request, sess session
 	writeJSON(w, http.StatusOK, instcfg.RedactLDAP(cfg))
 }
 
+// mayChangeTenantLDAP refuses tenant admins while a platform admin signs in
+// through the tenant's LDAP: a server of their own would accept any password
+// and make them platform admin. The caller holds ldapRightsMu until the change
+// is saved.
+func (a *API) mayChangeTenantLDAP(w http.ResponseWriter, r *http.Request, sess session.Session) bool {
+	if hasRole(sess.Roles, "platform_admin") {
+		return true
+	}
+	users, err := a.tenantUsers(r.Context(), sess.TenantID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return false
+	}
+	if slices.ContainsFunc(users, func(u store.UserRecord) bool {
+		return u.AuthBackend == "ldap" && userHasRoleJSON(u.RolesJSON, "platform_admin")
+	}) {
+		writeErr(w, http.StatusForbidden, "In dieser Organisation meldet sich ein Plattform-Administrator über LDAP an. Deshalb können nur Plattform-Administratoren die Verbindung ändern.")
+		return false
+	}
+	return true
+}
+
+// validLDAP checks a connection before it is used or stored. Existing ones
+// without encryption go on working until they are changed.
+func validLDAP(w http.ResponseWriter, cfg ldapauth.Config) bool {
+	err := ldapauth.ValidateTLS(cfg)
+	if err == nil && cfg.Enabled && !cfg.Encrypted() && os.Getenv("TEAMVAULT_LDAP_ALLOW_PLAINTEXT") != "1" {
+		err = ldapauth.ErrPlaintext
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+	}
+	return err == nil
+}
+
 func (a *API) putTenantLDAP(w http.ResponseWriter, r *http.Request, sess session.Session, cfg ldapauth.Config) {
+	a.ldapRightsMu.Lock()
+	defer a.ldapRightsMu.Unlock()
+	if !a.mayChangeTenantLDAP(w, r, sess) {
+		return
+	}
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
 		tid := string(sess.TenantID)
 		var connID string
@@ -207,8 +251,7 @@ func (a *API) putTenantLDAP(w http.ResponseWriter, r *http.Request, sess session
 			return false
 		}
 		cfg.CACertPEM = ""
-		if err := ldapauth.ValidateTLS(cfg); err != nil {
-			writeErr(w, http.StatusBadRequest, err.Error())
+		if !validLDAP(w, cfg) {
 			return false
 		}
 		if connID == "" {
@@ -266,6 +309,9 @@ func (a *API) handlePutTrust(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if !a.confirmRequest(w, r, sess, "Die Firmen-CA wird geändert.") {
+		return
+	}
 	pem := strings.TrimSpace(body.CACertPEM)
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
 		b.CACertPEM = pem
@@ -313,8 +359,8 @@ func (a *API) handleTestLDAP(w http.ResponseWriter, r *http.Request) {
 		cfg = override
 	}
 	cfg = a.bundle().WithTrust(cfg)
-	if err := ldapauth.ValidateTLS(cfg); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	cfg.Enabled = true // a test sends the password as well
+	if !validLDAP(w, cfg) {
 		return
 	}
 	if err := ldapauth.TestServiceBind(cfg); err != nil {
@@ -359,7 +405,9 @@ func ldapPort(c ldapauth.Config) int {
 // ldapInsecure reports whether an active connection sends passwords without
 // encryption or without checking the certificate.
 func ldapInsecure(b instcfg.Bundle) bool {
-	weak := func(c ldapauth.Config) bool { return c.Enabled && c.Host != "" && (!c.UseTLS || c.InsecureSkipVerify) }
+	weak := func(c ldapauth.Config) bool {
+		return c.Enabled && c.Host != "" && (!c.Encrypted() || c.InsecureSkipVerify)
+	}
 	if weak(b.LDAP) {
 		return true
 	}
@@ -379,7 +427,7 @@ func ldapTargetChanged(override, stored ldapauth.Config) bool {
 		return true
 	}
 	// Less protection on the way there exposes the password just the same.
-	if (stored.UseTLS && !override.UseTLS) || (stored.UseTLS && !stored.InsecureSkipVerify && override.InsecureSkipVerify) {
+	if stored.Encrypted() && (!override.Encrypted() || !stored.InsecureSkipVerify && override.InsecureSkipVerify) {
 		return true
 	}
 	// Upper and lower case count: a directory may tell two accounts apart by it.
@@ -398,6 +446,9 @@ func (a *API) handlePutMail(w http.ResponseWriter, r *http.Request) {
 	var cfg instcfg.MailConfig
 	if err := readJSON(r, &cfg); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !a.confirmRequest(w, r, sess, "Die Mail-Einstellungen werden geändert.") {
 		return
 	}
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
@@ -523,6 +574,9 @@ func (a *API) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.EscrowShamirN < p.EscrowShamirK {
 		p.EscrowShamirN = 5
+	}
+	if !a.confirmRequest(w, r, sess, "Die Richtlinien werden geändert.") {
+		return
 	}
 	var err error
 	p, err = a.savePolicy(p)
@@ -662,6 +716,9 @@ func (a *API) handlePutTenantSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "platform policy requires totp")
 		return
 	}
+	if !a.confirmRequest(w, r, sess, "Die Sicherheitsvorgaben der Organisation werden geändert.") {
+		return
+	}
 	tenantTOTP := body.TOTPRequired || platformTOTP
 	if err := a.App.Vault.SetTenantSecurityPolicy(r.Context(), t.ID, tenantTOTP, body.OfflineKeyRequirement); err != nil {
 		writeInternal(w, err)
@@ -789,6 +846,9 @@ func (a *API) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "expires_in_days must be between 0 (never) and 3650")
 		return
 	}
+	if !a.confirmRequest(w, r, sess, "Ein API-Key wird angelegt.") {
+		return
+	}
 	plain, rec, err := instcfg.NewAPIKey(body.Name, scopes, string(sess.UserID), string(sess.TenantID))
 	if err != nil {
 		writeInternal(w, err)
@@ -868,6 +928,9 @@ func (a *API) handleMigrateStorage(w http.ResponseWriter, r *http.Request) {
 		} else {
 			body.DSN = filepath.Join(a.App.DataDir, "vault-migrated.json")
 		}
+	}
+	if !a.confirmRequest(w, r, sess, "Der Speicher der Instanz wird umgezogen.") {
+		return
 	}
 	defer a.lockVault()()
 	// Export all ciphertext + metadata (never plaintext vault secrets).

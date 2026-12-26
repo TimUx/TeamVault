@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"slices"
 	"sync"
@@ -96,6 +95,11 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "tenant mismatch")
 		return
 	}
+	a.ldapRightsMu.Lock()
+	defer a.ldapRightsMu.Unlock()
+	if !a.mayChangeTenantLDAP(w, r, sess) || !a.confirmRequest(w, r, sess, "Die LDAP-Verbindung wird geändert.") {
+		return
+	}
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
 		if body.ID == "" {
 			body.ID = newID("ldap")
@@ -115,8 +119,7 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		body.CACertPEM = ""
-		if err := ldapauth.ValidateTLS(body.Config); err != nil {
-			writeErr(w, http.StatusBadRequest, err.Error())
+		if !validLDAP(w, body.Config) {
 			return false
 		}
 		found := false
@@ -148,6 +151,11 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleDeleteLDAPConn(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := r.PathValue("id")
+	a.ldapRightsMu.Lock()
+	defer a.ldapRightsMu.Unlock()
+	if !a.mayChangeTenantLDAP(w, r, sess) || !a.confirmRequest(w, r, sess, "Die LDAP-Verbindung wird geändert.") {
+		return
+	}
 	var removed ldapauth.Config
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
 		next := b.LDAPConnections[:0]
@@ -177,59 +185,6 @@ func (a *API) handleDeleteLDAPConn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
-}
-
-func (a *API) handleLDAPSync(w http.ResponseWriter, r *http.Request) {
-	sess, _ := a.sessionFrom(r)
-	cfg := a.ldapConfigFor(sess.TenantID)
-	if !cfg.Enabled {
-		writeErr(w, http.StatusBadRequest, "ldap disabled")
-		return
-	}
-	users, err := a.App.Vault.ListUsers(r.Context(), sess.TenantID, store.UserQuery{Limit: 5000})
-	if err != nil {
-		writeInternal(w, err)
-		return
-	}
-	disabled := 0
-	checked := 0
-	for _, u := range users {
-		if u.AuthBackend != "ldap" || u.Status == "disabled" {
-			continue
-		}
-		checked++
-		ok, err := ldapauth.UserExists(cfg, u.Username)
-		if err != nil {
-			writeErr(w, http.StatusBadRequest, "LDAP-Abgleich fehlgeschlagen: "+err.Error())
-			return
-		}
-		if ok {
-			continue
-		}
-		gone, err := a.disableLDAPUser(r.Context(), sess.TenantID, u.ID)
-		if errors.Is(err, errNothingToDo) || errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			writeInternal(w, err)
-			return
-		}
-		disabled++
-		if !a.appendAuditStrict(w, r, store.AuditEvent{
-			TenantID: sess.TenantID, ActorID: string(sess.UserID),
-			Action: "admin.ldap.sync_disable", ResourceType: "user", ResourceID: string(u.ID),
-		}) {
-			return
-		}
-		a.maybeMailDisabled(*gone, sess.TenantID)
-	}
-	now := time.Now().UTC()
-	if !a.editBundle(w, func(b *instcfg.Bundle) bool { b.LastLDAPSyncAt = &now; return true }) {
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"checked": checked, "disabled": disabled, "note": "rotation of secrets remains client-side after revoke (Prinzip 7)",
-	})
 }
 
 func (a *API) handleGetMailTemplates(w http.ResponseWriter, r *http.Request) {
@@ -402,7 +357,7 @@ func (a *API) handleSetRoles(w http.ResponseWriter, r *http.Request) {
 	before := *u
 	raw, _ := json.Marshal(body.Roles)
 	u.RolesJSON = string(raw)
-	if !a.saveUser(w, r, before, u) {
+	if !a.saveUserRoles(w, r, before, u) {
 		return
 	}
 	a.Sessions.DeleteByUser(u.ID)

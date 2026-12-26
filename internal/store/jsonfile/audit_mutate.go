@@ -8,16 +8,17 @@ import (
 	"github.com/teamvault/teamvault/internal/store"
 )
 
+// putEnvelopeLocked keeps an envelope that is already there: it holds the same
+// data key, and whoever shares must not be able to break the access of others.
 func (s *Store) putEnvelopeLocked(env store.KeyEnvelope) error {
 	if err := requireTenant(env.TenantID); err != nil {
 		return err
 	}
-	for i, e := range s.data.Envelopes {
+	for _, e := range s.data.Envelopes {
 		if e.TenantID == env.TenantID && e.SecretID == env.SecretID && e.UserID == env.UserID && e.KeyVersion == env.KeyVersion {
 			if e.Revoked {
 				return store.ErrRevokedEnvelope
 			}
-			s.data.Envelopes[i] = envelopeRec{KeyEnvelope: env, Revoked: false}
 			return nil
 		}
 	}

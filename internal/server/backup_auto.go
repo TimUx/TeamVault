@@ -248,6 +248,10 @@ func (a *API) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	// Scripts may fetch backups with an API key.
+	if !isAPIKeySession(sess) && !a.confirmRequest(w, r, sess, "Ein Backup aller Daten wird heruntergeladen.") {
+		return
+	}
 	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "admin.backup.export", "storage", r.PathValue("name"))) {
 		return
 	}

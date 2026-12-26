@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/teamvault/teamvault/internal/auth/session"
@@ -313,6 +314,24 @@ func (a *API) confirmAdmin(w http.ResponseWriter, r *http.Request, sess session.
 		return false
 	}
 	return a.confirmIdentity(w, r, admin, proof.Code, proof.Password, reason)
+}
+
+// confirmRequest is confirmAdmin for changes to the whole instance or tenant.
+// The proof comes in the headers X-Reauth-Code and X-Reauth-Password
+// (percent-encoded), because some of these requests have no JSON body. An API
+// key cannot prove who is using it and is refused.
+func (a *API) confirmRequest(w http.ResponseWriter, r *http.Request, sess session.Session, reason string) bool {
+	if isAPIKeySession(sess) {
+		writeErr(w, http.StatusForbidden, "not available for API keys")
+		return false
+	}
+	code, err1 := url.PathUnescape(r.Header.Get("X-Reauth-Code"))
+	pw, err2 := url.PathUnescape(r.Header.Get("X-Reauth-Password"))
+	if err1 != nil || err2 != nil {
+		writeErr(w, http.StatusBadRequest, "Die Bestätigung in den X-Reauth-Kopfzeilen ist nicht lesbar.")
+		return false
+	}
+	return a.confirmAdmin(w, r, sess, reauthProof{Code: code, Password: pw}, reason)
 }
 
 func (a *API) handleRecoveryApprove(w http.ResponseWriter, r *http.Request) {

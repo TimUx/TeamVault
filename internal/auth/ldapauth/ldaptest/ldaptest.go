@@ -2,6 +2,7 @@
 package ldaptest
 
 import (
+	"crypto/tls"
 	"net"
 	"regexp"
 	"slices"
@@ -31,6 +32,8 @@ type Server struct {
 	SizeLimited bool
 	// OnSearch runs before a search is answered. Set it before the first request.
 	OnSearch func()
+	// TLS is offered with StartTLS. Set it before the first request.
+	TLS *tls.Config
 }
 
 func New(t *testing.T, entries map[string]ldapauth.DirectoryUser) *Server {
@@ -115,6 +118,13 @@ func (f *Server) serve(c net.Conn) {
 				code = ldap.LDAPResultSizeLimitExceeded
 			}
 			reply(id, ldap.ApplicationSearchResultDone, result(code)...)
+		case ldap.ApplicationExtendedRequest:
+			if f.TLS == nil {
+				reply(id, ldap.ApplicationExtendedResponse, result(ldap.LDAPResultProtocolError)...)
+				continue
+			}
+			reply(id, ldap.ApplicationExtendedResponse, result(0)...)
+			c = tls.Server(c, f.TLS)
 		default:
 			return
 		}
