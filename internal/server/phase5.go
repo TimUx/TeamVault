@@ -440,6 +440,7 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		u.AuthBackend = "local" // see handleResetPassword
 		u.LocalPasswordHash = hash
 		u.MustChangePassword = u.ID != sess.UserID
+		markAccessReset(sess, u)
 	}
 	if body.Roles != nil {
 		if len(body.Roles) == 0 {
@@ -491,6 +492,9 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		if !a.appendAuditStrict(w, r, e) {
 			return
 		}
+	}
+	if body.Password != "" {
+		a.mailAccessReset(sess, before, "das Login-Passwort")
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

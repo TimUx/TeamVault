@@ -42,6 +42,7 @@ type UserRecord struct {
 	LocalPasswordHash           string     // empty for ldap; never a vault master password
 	MustChangePassword          bool       // an admin chose the login password
 	KeyChangedAt                *time.Time // key pair replaced after onboarding
+	AccessResetAt               *time.Time // an admin last reset login password, 2FA or passkeys
 	SSOSubject                  string     // linked single sign-on identity ("issuer|subject")
 	Status                      string
 	RolesJSON                   string // JSON array of roles

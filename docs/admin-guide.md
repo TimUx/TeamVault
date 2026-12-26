@@ -181,6 +181,8 @@ Kein Zugriff auf Master-Passwort, Private Keys oder Recovery-Kit-Klartext.
 
 **2FA zurücksetzen:** Hat jemand sein 2FA-Gerät verloren, entfernt der Knopf in der Benutzerliste die 2FA. Zuerst prüfen, dass die Anfrage wirklich von dieser Person kommt. Der Admin bestätigt mit eigenem 2FA-Code oder Login-Passwort; offene Sitzungen der Person enden, und der Vorgang steht im Audit-Log. Für das eigene Konto geht das nicht, und Organisations-Admins können Plattform-Admins nicht zurücksetzen. Das Master-Passwort bleibt unverändert.
 
+**Wartezeit für die Wiederherstellung (Admin-Escrow):** Setzt ein Admin bei jemandem Login-Passwort, 2FA oder Passkeys zurück, kann dieses Konto erst 48 Stunden danach die Wiederherstellung des Master-Passworts beantragen. So lange hat die Person Zeit, einen unberechtigten Reset zu bemerken: Sie bekommt eine E-Mail (mit eingerichtetem SMTP) und nach der nächsten Anmeldung einen Hinweis. Die Frist lässt sich nicht abkürzen. Bereits gestellte Anträge laufen weiter. Hat jemand Login- und Master-Passwort zugleich vergessen, planen Sie diese zwei Tage ein.
+
 ### 3.2 System
 
 Sidebar **Administration → Plattform → System**:
@@ -371,10 +373,12 @@ Im Recovery-Modus **Admin-Escrow** (im Wizard gewählt oder später umgeschaltet
 1. Zuerst richten die künftigen Verwahrer ihren Vault ein. Das geht auch ohne Escrow-Schlüssel, eine Wiederherstellung ist bis dahin aber nicht möglich.
 2. **Recovery & Escrow → Escrow-Schlüssel:** Verwahrer auswählen und festlegen, wie viele Shares nötig sind (mindestens 2, Vorgabe aus der Plattform-Policy). Verwahrer müssen keine Admins sein.
 3. **Escrow-Schlüssel erzeugen.** Die Ansicht zeigt den Fingerabdruck des Schlüssels und wie viele Vaults noch nicht dafür hinterlegt sind.
-4. **Fingerabdruck weitergeben**, persönlich, am Telefon oder als Aushang, nicht über TeamVault. Nach dem Entsperren in der Web-App bittet TeamVault jede Person, ihn einmal je Gerät zu vergleichen. Erst danach wird ihr Vault hinterlegt. Führt die Organisation ein Schlüsselverzeichnis, signiert ein Admin mit Signierrecht den Escrow-Schlüssel mit (beim Erzeugen automatisch, sonst **Vergleichen und signieren**). Wer das Verzeichnis bestätigt hat, wird dann nicht mehr gefragt.
+4. **Verwahrer nehmen an.** Jede ausgewählte Person sieht nach dem Entsperren einen Hinweis und bestätigt mit 2FA-Code oder Login-Passwort. Der Schlüssel gilt erst, wenn alle angenommen haben. Lehnt jemand ab, wird er verworfen und Sie wählen neu. Reagiert jemand nicht: **Neuen Schlüssel zurückziehen**. Wer den Schlüssel erzeugt und selbst Verwahrer ist, hat damit schon angenommen.
+5. **Fingerabdruck weitergeben**, persönlich, am Telefon oder als Aushang, nicht über TeamVault. Nach dem Entsperren in der Web-App bittet TeamVault jede Person, ihn einmal je Gerät zu vergleichen. Erst danach wird ihr Vault hinterlegt. Führt die Organisation ein Schlüsselverzeichnis, signiert ein Admin mit Signierrecht den Escrow-Schlüssel mit (beim Erzeugen automatisch, sonst **Vergleichen und signieren**). Wer das Verzeichnis bestätigt hat, wird dann nicht mehr gefragt.
 
 - **Meldet sich jemand wegen dieser Frage, ohne dass Sie einen Schlüssel erzeugt haben, nicht bestätigen lassen** und das Audit-Log sowie den Zugriff auf Server und Datenbank prüfen.
 
+- **Jeder Verwahrer muss eine andere Person sein.** TeamVault prüft nur, dass es verschiedene Konten sind. Wer zwei Konten hat, kann zwei Shares halten. Alle Benutzer sehen deshalb die Namen der Verwahrer, wenn ihr Vault hinterlegt wird, und sollen bei Unbekannten nachfragen.
 - **Mehr Verwahrer als nötige Shares wählen**, zum Beispiel 3 von 5. Vergisst ein Verwahrer selbst das Master-Passwort oder wird das Konto deaktiviert, fällt dessen Share aus. Sind zu wenige übrig, lässt sich niemand mehr wiederherstellen und der Schlüssel auch nicht mehr ersetzen. TeamVault warnt vorher.
 - Vor dem Deaktivieren oder Löschen eines Verwahrers den Escrow-Schlüssel ersetzen.
 - Den Schlüssel erzeugt der Browser eines Admins. Mit manipulierter Software könnte diese Person ihn abgreifen. Erzeugen Sie ihn deshalb am besten zu zweit an einem vertrauenswürdigen Gerät.
@@ -383,7 +387,7 @@ Im Recovery-Modus **Admin-Escrow** (im Wizard gewählt oder später umgeschaltet
 
 1. **Ersetzen und Shares anfragen.** TeamVault zeigt einen Prüfcode, die Anfrage gilt 24 Stunden (ein Neustart des Servers beendet sie).
 2. Die Verwahrer sehen nach dem Entsperren einen Hinweis, fragen den Prüfcode persönlich oder am Telefon ab und geben ihren Share frei.
-3. Sind genug Shares da, neue Verwahrer auswählen und **Escrow-Schlüssel ersetzen**.
+3. Sind genug Shares da, neue Verwahrer auswählen und **Escrow-Schlüssel ersetzen**. Auch hier müssen die neuen Verwahrer annehmen. Bis dahin sind Wiederherstellungen mit dem bisherigen Schlüssel möglich, neue Vaults werden aber noch nicht hinterlegt.
 
 Alte Shares bleiben in den Vaults der bisherigen Verwahrer, bis kein Konto sie mehr braucht. Danach löscht TeamVault sie.
 

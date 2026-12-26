@@ -360,6 +360,14 @@ function setupSession(ui) {
         });
       }
     }
+    if (me.access_reset_at) {
+      const key = "tv_reset_seen_" + me.user_id;
+      if (localStorage.getItem(key) !== me.access_reset_at) {
+        addNotice("accessResetNotice", `Die Administration hat am ${ui.formatTime(me.access_reset_at)} Ihr Login-Passwort, Ihre 2FA oder Ihre Passkeys zurückgesetzt. Haben Sie das nicht veranlasst, informieren Sie bitte sofort eine andere Person aus der Administration.`, {
+          onClose: () => localStorage.setItem(key, me.access_reset_at),
+        });
+      }
+    }
     if ((me.roles || []).includes("platform_admin")) showAdminHints().catch(() => {});
   }
 

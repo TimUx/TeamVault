@@ -74,7 +74,7 @@ func (a *API) handleRenewKeys(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, err)
 		return
 	}
-	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	ten, err := a.tenantWithActiveKey(r.Context(), sess.TenantID)
 	if err != nil {
 		writeInternal(w, err)
 		return

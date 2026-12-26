@@ -460,7 +460,7 @@ paths:
       summary: Onboarding / recovery status
       responses:
         '200':
-          description: onboarded, recovery_mode, has_escrow_pubkey
+          description: "onboarded, recovery_mode, has_escrow_pubkey (false until all custodians have accepted), escrow_k, escrow_custodians"
   /api/vault/crypto-params:
     get:
       tags: [vault]
@@ -596,7 +596,7 @@ paths:
       summary: Own admin recovery request (mode admin_escrow)
       responses:
         '200':
-          description: "status: none, requested, approved or ready; when ready also the sealed one-time key and transfer_b64"
+          description: "status: none, requested, approved or ready; when ready also the sealed one-time key and transfer_b64; not_before if a request has to wait"
     post:
       tags: [vault]
       summary: Ask for admin recovery with a one-time key sealed under the new master password; replaces an open request
@@ -606,7 +606,7 @@ paths:
         '403':
           description: "Proof of identity required (`code: reauth_required`)"
         '409':
-          description: No escrow copy of the private key for this account
+          description: "No escrow copy of the private key for this account, or an administrator reset password, 2FA or passkeys less than 48 hours ago (`code: recovery_wait`, `not_before`)"
     delete:
       tags: [vault]
       summary: Withdraw the own request
@@ -730,11 +730,12 @@ paths:
       summary: State of the escrow key, its custodians and a running replacement (no API keys)
       responses:
         '200':
-          description: "has_key, legacy, k, n, custodians, lost, outdated, replace; challenge and released shares only for the admin replacing the key"
+          description: "has_key, public_key_b64, legacy, k, n, custodians, waiting (have not accepted yet), by, has_former_key, lost, outdated, replace; challenge and released shares only for the admin replacing the key"
   /api/admin/tenant/escrow-pubkey:
     post:
       tags: [admin]
       summary: Set the first escrow key; one share sealed for each custodian (mode admin_escrow, no API keys)
+      description: The key is not used before every custodian has accepted, see `/api/vault/escrow-shares/accept`.
       responses:
         '200':
           description: Stored
@@ -744,6 +745,15 @@ paths:
           description: "Proof of identity required (`code: reauth_required`)"
         '409':
           description: Key already set, wrong mode or a custodian's key has changed
+  /api/admin/tenant/escrow/pending:
+    delete:
+      tags: [admin]
+      summary: Give up a new escrow key some custodians have not accepted yet (no API keys)
+      responses:
+        '200':
+          description: The former key is back in place, or there is none
+        '409':
+          description: All custodians have accepted, the key can only be replaced
   /api/admin/tenant/escrow/replace:
     delete:
       tags: [admin]
@@ -770,13 +780,14 @@ paths:
         '403':
           description: "Identity not confirmed (`code: reauth_required`)"
         '409':
-          description: "No key yet, or another administrator is replacing it"
+          description: "No key yet, custodians still have to accept it, or another administrator is replacing it"
   /api/admin/tenant/escrow/replace/finish:
     post:
       tags: [admin]
       summary: "Store the new escrow key (tenant_admin or platform_admin, no API keys)"
       description: |
         Takes the solved challenge as `challenge_b64` and the new key with its shares as for `/api/admin/tenant/escrow-pubkey`.
+        The former key stays in use until every custodian has accepted.
       requestBody:
         required: true
         content:
@@ -804,7 +815,30 @@ paths:
       summary: The caller's sealed escrow shares and the cases they are needed for (no API keys)
       responses:
         '200':
-          description: shares and cases
+          description: "shares and cases; a share with `waiting: true` has not been accepted yet and names by, k and custodians"
+  /api/vault/escrow-shares/accept:
+    post:
+      tags: [vault]
+      summary: Accept or refuse to be a custodian of the new escrow key; a refusal gives the key up (no API keys)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [escrow_public_key_b64, accept]
+              properties:
+                escrow_public_key_b64: { type: string, format: byte }
+                accept: { type: boolean }
+                reauth_code: { type: string }
+                reauth_password: { type: string }
+      responses:
+        '200':
+          description: "status: accepted or declined"
+        '403':
+          description: "Proof of identity required (`code: reauth_required`)"
+        '409':
+          description: Nothing to answer, or the key has changed
   /api/vault/escrow-shares/release:
     post:
       tags: [vault]

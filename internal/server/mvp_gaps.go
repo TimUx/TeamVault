@@ -250,6 +250,7 @@ func (a *API) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	u.AuthBackend = "local"
 	u.LocalPasswordHash = hash
 	u.MustChangePassword = u.ID != sess.UserID
+	markAccessReset(sess, u)
 	if !a.saveUser(w, r, before, u) {
 		return
 	}
@@ -262,6 +263,7 @@ func (a *API) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "admin.user.password_reset", *u, nil)) {
 		return
 	}
+	a.mailAccessReset(sess, before, "das Login-Passwort")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -301,6 +303,7 @@ func (a *API) handleResetTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	before := *u
 	u.TotpEnabled, u.TotpSecretEnc = false, nil
+	markAccessReset(sess, u)
 	if !a.saveUser(w, r, before, u) {
 		return
 	}
@@ -309,6 +312,7 @@ func (a *API) handleResetTOTP(w http.ResponseWriter, r *http.Request) {
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "admin.user.totp_reset", *u, nil)) {
 		return
 	}
+	a.mailAccessReset(sess, before, "die 2FA")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
