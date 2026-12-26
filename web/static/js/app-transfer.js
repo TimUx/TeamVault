@@ -435,7 +435,7 @@ function setupTransfer(ui) {
     const err = n.querySelector("#serr"); err.hidden = true;
     try {
       const title = n.querySelector("#stitle").value.trim();
-      if (!title) throw new Error("Titel erforderlich");
+      if (!title) throw invalidField(n.querySelector("#stitle"), "Titel erforderlich");
       const payload = collectCreatePayload();
       const visibility = await postEncryptedSecret(title, payload);
       resetCreateForm();

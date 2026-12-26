@@ -329,7 +329,8 @@ func sameRoles(a, b []string) bool {
 func (a *API) handleSetRoles(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	var body struct {
-		Roles []string `json:"roles"`
+		Roles      []string `json:"roles"`
+		LDAPServer string   `json:"ldap_server"`
 		reauthProof
 	}
 	if err := readJSON(r, &body); err != nil || len(body.Roles) == 0 {
@@ -358,14 +359,17 @@ func (a *API) handleSetRoles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	oldRoles := rolesFromJSON(u.RolesJSON)
-	if !sameRoles(oldRoles, body.Roles) && !a.confirmAdmin(w, r, sess, body.reauthProof, "Die Rollen eines Benutzers werden geändert.") {
-		return
-	}
 	before := *u
 	raw, _ := json.Marshal(body.Roles)
 	u.RolesJSON = string(raw)
+	if !a.ldapServerConfirmed(w, before, u, body.LDAPServer) {
+		return
+	}
+	if !sameRoles(oldRoles, body.Roles) && !a.confirmAdmin(w, r, sess, body.reauthProof, "Die Rollen eines Benutzers werden geändert.") {
+		return
+	}
 	noteAppointment(sess, before, u)
-	if !a.saveUserRoles(w, r, before, u) {
+	if !a.saveUserRoles(w, r, before, u, body.LDAPServer) {
 		return
 	}
 	a.Sessions.DeleteByUser(u.ID)

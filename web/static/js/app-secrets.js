@@ -777,7 +777,7 @@ function setupSecrets(ui) {
       const wrap = el(`<div class="secrets-tiles-wrap"></div>`);
       for (const group of groups) {
         if (group.label) {
-          wrap.appendChild(el(`<h3 class="secrets-group-head">${escHtml(group.label)}</h3>`));
+          wrap.appendChild(el(`<h2 class="secrets-group-head">${escHtml(group.label)}</h2>`));
         }
         const grid = el(`<div class="secrets-tiles"></div>`);
         for (const it of group.items) {
@@ -788,7 +788,7 @@ function setupSecrets(ui) {
             <span class="secret-tile-fav">${favoriteToggleButton(it)}</span>
             <span class="secret-tile-share">${shareBadgeButton(it)}</span>
           </div>
-          <h3 class="secret-tile-title"></h3>
+          <${group.label ? "h3" : "h2"} class="secret-tile-title"></${group.label ? "h3" : "h2"}>
           <p class="secret-tile-meta hint"></p>
           <div class="secret-tile-tags"></div>
           ${copyShortcutButtonsHtml(it)}
@@ -817,7 +817,7 @@ function setupSecrets(ui) {
     } else {
       for (const group of groups) {
         if (group.label) {
-          list.appendChild(el(`<h3 class="secrets-group-head">${escHtml(group.label)}</h3>`));
+          list.appendChild(el(`<h2 class="secrets-group-head">${escHtml(group.label)}</h2>`));
         }
         for (const it of group.items) {
         const row = el(`<div class="list-row">

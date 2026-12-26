@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ func TestTenantAdminCannotRedirectAPlatformAdminsLogin(t *testing.T) {
 		evil := newFakeLDAP(t, map[string]ldapauth.DirectoryUser{"boss": {Username: "boss", DN: "uid=boss,dc=evil"}})
 		org := e.user("orgadmin")
 		roles := func(id string, r ...string) {
-			postJSONCookie(t, e.url+"/api/admin/users/"+id+"/roles", map[string]any{"reauth_password": testPW, "roles": r}, e.admin)
+			postJSONCookie(t, e.url+"/api/admin/users/"+id+"/roles", map[string]any{"reauth_password": testPW, "roles": r, "ldap_server": fmt.Sprintf("127.0.0.1:%d", good.Port)}, e.admin)
 		}
 		roles(org.id, "tenant_admin")
 		orgJar, _ := e.signIn("orgadmin", testPW)

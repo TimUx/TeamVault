@@ -75,7 +75,12 @@ function setupDirectory(ui) {
    */
   async function confirmRecipientKey(userId, username, publicKeyB64, opts = {}) {
     if (!userId || !publicKeyB64) return false;
+    requirePersonId(userId);
     if (userId === vault.me?.user_id) return true;
+    return confirmSignedKey(userId, username, publicKeyB64, opts);
+  }
+
+  async function confirmSignedKey(userId, username, publicKeyB64, opts) {
     const fp = await fingerprintOfB64(publicKeyB64);
     if (isConfirmed(userId, fp)) return true;
     const dir = await directory();
@@ -93,7 +98,13 @@ function setupDirectory(ui) {
       declinedKeys.clear(); // asked for on purpose
       opts = { ...opts, note: custodianNote(await api("/api/vault/status")) };
     }
-    return confirmRecipientKey(ESCROW, "Escrow-Schlüssel", publicKeyB64, opts);
+    if (!publicKeyB64) return false;
+    return confirmSignedKey(ESCROW, "Escrow-Schlüssel", publicKeyB64, opts);
+  }
+
+  /** The server names the people. None may pass for the directory or escrow key. */
+  function requirePersonId(id) {
+    if (String(id).startsWith("@")) throw new Error("Der Server hat eine ungültige Benutzer-ID geliefert. Es wurde nichts freigegeben.");
   }
 
   async function confirmKey(id, name, fp, opts) {
@@ -220,6 +231,7 @@ function setupDirectory(ui) {
   }
 
   async function createDirectory(replace) {
+    requirePersonId(vault.me.user_id);
     const { seed, publicKey } = TVCrypto.newDirectoryKey();
     const own = TVCrypto.publicKeyFromSecret(vault.sk);
     const public_key_b64 = TVCrypto.b64enc(publicKey);
@@ -236,6 +248,7 @@ function setupDirectory(ui) {
 
   /** After the admin's own vault key was renewed: keeps the right to sign. */
   async function renewDirectorySeed(oldSk, newPub) {
+    requirePersonId(vault.me.user_id);
     const dir = await api("/api/vault/directory");
     if (!dir.own_sealed_b64) return;
     await withSeed(dir, oldSk, async (seed) => {
@@ -260,6 +273,7 @@ function setupDirectory(ui) {
 
   /** Signing needs the admin's own comparison, an older signature is not enough. */
   async function confirmKeyOf(p) {
+    requirePersonId(p.user_id);
     if (p.user_id === me()) return true;
     declinedKeys.clear(); // asked for on purpose
     return confirmKey(p.user_id, p.username, await fingerprintOfB64(p.public_key_b64), { ask: true });

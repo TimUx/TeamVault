@@ -466,7 +466,7 @@ func (c *client) secretsList() error {
 		if vis == "" {
 			vis = "private"
 		}
-		fmt.Printf("%s\t%v\t%s\t%s\n", id, it["has_access"], vis, title)
+		fmt.Println(forTerminal(os.Stdout, fmt.Sprintf("%s\t%v\t%s\t", id, it["has_access"], vis), "\t") + forTerminal(os.Stdout, title, ""))
 	}
 	return nil
 }
@@ -513,14 +513,16 @@ func (c *client) secretsGet(id string) error {
 		return err
 	}
 	zero(dk)
-	fmt.Printf("title: %s\n", string(titlePT))
+	fmt.Printf("title: %s\n", forTerminal(os.Stdout, string(titlePT), ""))
 	var pretty any
 	if err := json.Unmarshal(bodyPT, &pretty); err == nil {
-		enc := json.NewEncoder(os.Stdout)
+		var out strings.Builder
+		enc := json.NewEncoder(&out)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(pretty)
+		fmt.Print(forTerminal(os.Stdout, out.String(), "\n"))
 	} else {
-		fmt.Printf("%s\n", string(bodyPT))
+		fmt.Printf("%s\n", forTerminal(os.Stdout, string(bodyPT), "\n\t"))
 	}
 	return nil
 }
@@ -1257,7 +1259,10 @@ func envOr(k, d string) string {
 	}
 	return d
 }
-func fatal(err error) { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
+func fatal(err error) {
+	fmt.Fprintln(os.Stderr, forTerminal(os.Stderr, err.Error(), "\n\t"))
+	os.Exit(1)
+}
 func str(v any) string {
 	s, _ := v.(string)
 	return s

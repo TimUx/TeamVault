@@ -372,7 +372,7 @@ function setupAdmin(ui) {
     const reasons = {
       password: "falsches Passwort", totp: "falscher 2FA-Code", passkey: "Passkey nicht bestätigt",
       disabled: "Konto gesperrt", unknown_user: "unbekannter Benutzer",
-      ldap_off: "LDAP ist ausgeschaltet", ldap_down: "LDAP nicht erreichbar, Passwort nicht geprüft",
+      ldap_off: "LDAP ist ausgeschaltet", tenant_disabled: "Organisation gesperrt", ldap_down: "LDAP nicht erreichbar, Passwort nicht geprüft",
       ldap_error: "LDAP-Suche fehlgeschlagen, Passwort nicht geprüft; Einstellungen prüfen", no_password: "Konto ohne Login-Passwort",
       sso: "SSO-Antwort ungültig", sso_name_taken: "SSO-Benutzername schon vergeben",
     };

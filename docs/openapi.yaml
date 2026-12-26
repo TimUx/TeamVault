@@ -324,9 +324,9 @@ paths:
         '200':
           description: Sets tv_session cookie, or returns needs_tenant with login_token and the user's tenant choices, or needs_totp with login_token. needs_password_change, needs_totp_setup and needs_passkey_setup name setup steps that block all other calls (403) until done, in this order
         '401':
-          description: Invalid credentials
+          description: Invalid credentials, also for an unknown tenant and for a wrong password in a disabled one
         '403':
-          description: "Password login not allowed for this account (`code: passkey_required`)"
+          description: "Tenant disabled (only with the right password), or password login not allowed for this account (`code: passkey_required`)"
         '429':
           description: "Too many attempts; after repeated failures `code: login_wait` with retry_after in seconds"
         '503':
@@ -2018,6 +2018,7 @@ paths:
                 email: { type: string }
                 password: { type: string }
                 roles: { type: array, minItems: 1, items: { type: string, enum: [member, tenant_admin, platform_admin, auditor] } }
+                ldap_server: { type: string, description: "Confirms the LDAP server of the 409 `ldap_platform_admin`" }
                 reauth_code: { type: string }
                 reauth_password: { type: string }
       responses:
@@ -2030,7 +2031,7 @@ paths:
         '404':
           description: "Unknown user"
         '409':
-          description: "Changed elsewhere meanwhile, nothing saved"
+          description: "Changed elsewhere meanwhile, nothing saved; `code: ldap_platform_admin` with ldap_server when an LDAP account of a tenant with its own connection becomes platform admin, repeat with that ldap_server to confirm"
   /api/admin/users/{id}/password:
     post:
       tags: [admin]
@@ -2072,6 +2073,7 @@ paths:
               required: [roles]
               properties:
                 roles: { type: array, minItems: 1, items: { type: string, enum: [member, tenant_admin, platform_admin, auditor] } }
+                ldap_server: { type: string, description: "Confirms the LDAP server of the 409 `ldap_platform_admin`" }
                 reauth_code: { type: string }
                 reauth_password: { type: string }
       responses:
@@ -2084,7 +2086,7 @@ paths:
         '404':
           description: "Unknown user"
         '409':
-          description: "Last active platform admin"
+          description: "Last active platform admin; `code: ldap_platform_admin` with ldap_server when an LDAP account of a tenant with its own connection becomes platform admin, repeat with that ldap_server to confirm"
   /api/admin/users/{id}/disable:
     post:
       tags: [admin]
@@ -2328,7 +2330,7 @@ paths:
       summary: Begin Passkey login
       responses:
         '200':
-          description: publicKey assertion options; also for unknown accounts and accounts without a passkey
+          description: publicKey assertion options; also for unknown tenants and accounts and accounts without a passkey
   /api/webauthn/login/finish:
     post:
       tags: [auth]
