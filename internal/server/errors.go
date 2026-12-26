@@ -201,10 +201,12 @@ var germanErrors = map[string]string{
 
 	// Settings
 	"accounts.google.com accepts every Google account: allowed_domains required": "Bei Google könnte sich sonst jedes Google-Konto anmelden. Bitte erlaubte E-Mail-Domains angeben.",
-	"allowed required":                                                       "Bitte angeben, ob die Verbindung erlaubt ist.",
-	"api key not found":                                                      "Diesen API-Key gibt es nicht.",
-	"backend must be sqlite or json":                                         "Der Speicher muss SQLite oder JSON sein.",
-	"backup contains no records":                                             "Das Backup enthält keine Daten.",
+
+	"allowed required":               "Bitte angeben, ob die Verbindung erlaubt ist.",
+	"api key not found":              "Diesen API-Key gibt es nicht.",
+	"backend must be sqlite or json": "Der Speicher muss SQLite oder JSON sein.",
+	"backup contains no records":     "Das Backup enthält keine Daten.",
+
 	"backup is not encrypted, so its origin cannot be verified":              "Das Backup ist nicht verschlüsselt, seine Herkunft lässt sich nicht prüfen.",
 	"backup was altered or belongs to another unlock key":                    "Das Backup wurde verändert oder gehört zu einem anderen Unlock-Keyfile.",
 	"bind password required when testing a different LDAP host":              "Der Test geht an einen anderen Server als gespeichert. Bitte das Bind-Passwort neu eingeben.",
