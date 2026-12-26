@@ -395,6 +395,7 @@ function setupAdmin(ui) {
       case "admin.ldap.sync_disable": return `LDAP-Sync hat Benutzer ${target} gesperrt.`;
       case "setup.commit": return `${actor} hat TeamVault eingerichtet.`;
       case "secret.create": return `${actor} hat ${secret} angelegt.`;
+      case "secret.convert": return `${actor} hat ${secret} auf das neue Format umgestellt.`;
       case "secret.update": return `${actor} hat ${secret} geändert.`;
       case "secret.delete": return `${actor} hat ein Secret in den Papierkorb verschoben (${entry.resource_id}).`;
       case "secret.restore": return `${actor} hat ${secret} aus dem Papierkorb wiederhergestellt.`;
@@ -664,6 +665,7 @@ function setupAdmin(ui) {
     n.querySelector("#pol_minver_mode").value = min === "server" || !min ? min : "fixed";
     n.querySelector("#pol_minver_keys").checked = pol.client_version_api_keys === true;
     syncMinVersion();
+    showOldFormat().catch((e) => console.warn("old format", e));
     const server = String((await loadAboutInfo()).version || "").replace(/^v/, "");
     const release = /^\d+\.\d+\.\d+/.exec(server)?.[0] || "";
     n.querySelector("#pol_minver").dataset.max = release;
@@ -671,6 +673,16 @@ function setupAdmin(ui) {
     n.querySelector("#pol_minver_hint").textContent = release
       ? `Server: ${release}. Gesperrte Clients können sich nicht mehr anmelden und zeigen den Download der neuen Version. Clients bis 1.5.41 melden keine Version und gelten immer als veraltet.`
       : "Dieser Server ist ein Entwicklungs-Build ohne Versionsnummer. Die Sperre wirkt erst mit einem Release.";
+  }
+  async function showOldFormat() {
+    const box = n.querySelector("#pol_oldformat");
+    const st = await api("/api/secrets/old-format");
+    const stuck = (st.stuck || []).reduce((sum, o) => sum + o.count, 0);
+    box.textContent = !st.total ? "Alle Einträge dieser Organisation haben das neue Format."
+      : `Einträge dieser Organisation im alten Format: ${st.total}. ` +
+        (st.ready ? "TeamVault stellt sie um, sobald Personen mit Schreibrecht ihren Vault in der Web-App entsperren."
+          : "TeamVault stellt sie um, sobald hier mindestens Version 1.7.0 verlangt wird.") +
+        (stuck ? ` Bei ${stuck} davon kann das niemand Aktives, Besitzer: ${st.stuck.map((o) => `${o.username} (${o.count})`).join(", ")}.` : "");
   }
   n.querySelector("#pol_minver_mode").onchange = syncMinVersion;
   // Fills in the company defaults; retention periods and backups are not part of it.

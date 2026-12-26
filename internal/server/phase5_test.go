@@ -70,11 +70,11 @@ func TestPhase5UsersGroupsSecretsShareRotate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	titleCT, err := cryptocore.EncryptPayload([]byte("DB root"), dk, 1)
+	titleCT, err := sealTest([]byte("DB root"), dk, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bodyCT, err := cryptocore.EncryptPayload([]byte(`{"password":"s3cret"}`), dk, 1)
+	bodyCT, err := sealTest([]byte(`{"password":"s3cret"}`), dk, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestPhase5UsersGroupsSecretsShareRotate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pt, err := cryptocore.DecryptPayload(cryptocore.Ciphertext{
+	pt, err := openTest(cryptocore.Ciphertext{
 		Nonce: mustB64(t, got["nonce_b64"].(string)), Ciphertext: mustB64(t, got["ciphertext_b64"].(string)), KeyVersion: 1,
 	}, openedDK, nil)
 	if err != nil || !bytes.Contains(pt, []byte("s3cret")) {
@@ -131,8 +131,8 @@ func TestPhase5UsersGroupsSecretsShareRotate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newTitle, _ := cryptocore.EncryptPayload([]byte("DB root"), newDK, 2)
-	newBody, _ := cryptocore.EncryptPayload([]byte(`{"password":"s3cret"}`), newDK, 2)
+	newTitle, _ := sealTest([]byte("DB root"), newDK, 2)
+	newBody, _ := sealTest([]byte(`{"password":"s3cret"}`), newDK, 2)
 	newAdminEnv, _ := cryptocore.SealDataKeyForRecipient(newDK, adminKP.Public[:], 2)
 	postJSONCookie(t, ts.URL+"/api/secrets/"+sid+"/rotate", map[string]any{
 		"title_ciphertext_b64": base64.StdEncoding.EncodeToString(newTitle.Ciphertext),

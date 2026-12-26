@@ -46,11 +46,15 @@ func TestAdminBackupRestoreAndMigratePreservesCiphertext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sealed, err := sealTest([]byte("t"), dk, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
 	created := postJSONCookie(t, ts.URL+"/api/secrets", map[string]any{
-		"title_ciphertext_b64": base64.StdEncoding.EncodeToString([]byte("t")),
-		"title_nonce_b64":      base64.StdEncoding.EncodeToString([]byte("n")),
-		"ciphertext_b64":       base64.StdEncoding.EncodeToString([]byte("c")),
-		"nonce_b64":            base64.StdEncoding.EncodeToString([]byte("o")),
+		"title_ciphertext_b64": base64.StdEncoding.EncodeToString(sealed.Ciphertext),
+		"title_nonce_b64":      base64.StdEncoding.EncodeToString(sealed.Nonce),
+		"ciphertext_b64":       base64.StdEncoding.EncodeToString(sealed.Ciphertext),
+		"nonce_b64":            base64.StdEncoding.EncodeToString(sealed.Nonce),
 		"key_version":          1,
 		"envelopes":            []map[string]any{envAPI(adminUID, env)},
 	}, jar)

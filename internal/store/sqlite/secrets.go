@@ -276,7 +276,9 @@ WHERE tenant_id = ? AND secret_id = ? AND key_version = ?`, tenant, id, oldKeyVe
 	if meta.CreatedAt.IsZero() {
 		meta.CreatedAt = now
 	}
-	meta.UpdatedAt = now
+	if meta.UpdatedAt.IsZero() {
+		meta.UpdatedAt = now
+	}
 	meta.Visibility = store.NormalizeVisibility(meta.Visibility)
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO secrets(id, tenant_id, collection_id, title_ciphertext, title_nonce, created_by, visibility, created_at, updated_at)

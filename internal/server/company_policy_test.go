@@ -73,8 +73,8 @@ func (e *policyEnv) user(name string) policyUser {
 func (e *policyEnv) sealed(kv uint32, users ...policyUser) map[string]any {
 	e.t.Helper()
 	dk, _ := cryptocore.GenerateDataKey()
-	title, _ := cryptocore.EncryptPayload([]byte("Doc"), dk, kv)
-	body, _ := cryptocore.EncryptPayload([]byte(`{"n":1}`), dk, kv)
+	title, _ := sealTest([]byte("Doc"), dk, kv)
+	body, _ := sealTest([]byte(`{"n":1}`), dk, kv)
 	envs := []map[string]any{}
 	for _, u := range users {
 		env, err := cryptocore.SealDataKeyForRecipient(dk, u.pub, kv)

@@ -153,3 +153,92 @@ test("nobody can pass for the directory or the escrow key", async () => {
   const ctx = setup();
   assert.equal(await ctx.ui.confirmEscrowKey(keyB64(1)), false, "unknown escrow key");
 });
+
+// Audit S-09: entries of versions up to 1.6.11 are converted after unlocking.
+async function oldEntry(ctx, id, title, body) {
+  const dk = ctx.TVCrypto.generateDataKey();
+  const s = await sealed(ctx, id, title, dk);
+  const utf8 = vm.runInContext("new TextEncoder()", ctx);
+  const b64 = ctx.TVCrypto.b64enc;
+  const [t, b] = [await ctx.TVCrypto.encryptPayload(utf8.encode(title), dk, 1), await ctx.TVCrypto.encryptPayload(utf8.encode(body), dk, 1)];
+  return { ...s, title_ciphertext_b64: b64(t.ciphertext), title_nonce_b64: b64(t.nonce), ciphertext_b64: b64(b.ciphertext), nonce_b64: b64(b.nonce), revision: "r-" + id };
+}
+
+function converter(ctx, server) {
+  const source = read("web/static/js/app-secrets.js");
+  const from = source.indexOf("  async function convertOldEntries()");
+  const code = source.slice(from, source.indexOf("  async function persistFavoriteToSecret("));
+  Object.assign(ctx, { notices: [], puts: [], canAccessAdminNav: () => server.admin, isBound: (b64) => Buffer.from(b64, "base64").toString("latin1").startsWith("TVENTRY2") });
+  ctx.vault.lockCount = 0;
+  ctx.n = { querySelector: () => null };
+  ctx.ui = { currentSecret: null, addNotice: (id, text) => ctx.notices.push(text), refreshSecrets: async () => {}, navigateTo() {} };
+  ctx.api = async (path, opts) => {
+    if (path === "/api/secrets/old-format") return server.state;
+    const id = path.split("/").pop();
+    if (!opts) return server.entries[id];
+    ctx.puts.push({ id, ...JSON.parse(opts.body) });
+    await server.onPut?.(id);
+    return {};
+  };
+  vm.runInContext(`{ ${code}; globalThis.convertOldEntries = convertOldEntries; }`, ctx);
+}
+
+test("old entries are converted byte by byte with the same key", async () => {
+  const ctx = setup();
+  const body = '{ "password":"p", "unknown": {"b":1,"a":2} }'; // not what JSON.stringify would write
+  const old = await oldEntry(ctx, "s1", "Älter", body);
+  converter(ctx, { state: { ready: true, secret_ids: ["s1"] }, entries: { s1: old } });
+  await ctx.convertOldEntries();
+  const [put] = ctx.puts;
+  assert.equal(ctx.puts.length, 1);
+  assert.ok(put.convert && put.base_revision === "r-s1" && put.key_version === old.key_version && !put.envelopes);
+  assert.ok(ctx.isBound(put.title_ciphertext_b64) && ctx.isBound(put.ciphertext_b64));
+  const dk = ctx.openDKFromEnvelope(old.envelope);
+  const got = await ctx.openSecretBytes("s1", put, dk);
+  assert.equal(Buffer.from(got.body).toString(), body);
+  assert.equal(Buffer.from(got.title).toString(), "Älter");
+  await assert.rejects(ctx.openSecretBytes("s2", put, dk));
+  assert.match(ctx.notices.at(-1), /^1 Eintrag wurde/);
+});
+
+test("converting skips, stops and waits where it should", async () => {
+  const ctx = setup();
+  const entries = {};
+  const sks = new Map(); // sealed() makes a new key pair each time
+  for (const id of ["s1", "s2", "s3"]) {
+    entries[id] = await oldEntry(ctx, id, id, "{}");
+    sks.set(id, ctx.vault.sk);
+  }
+  const ids = [...sks.keys()];
+  const run = async (server, before = () => {}) => {
+    converter(ctx, { entries, state: { ready: true, secret_ids: ids }, ...server });
+    const plain = ctx.api;
+    ctx.api = async (path, opts) => {
+      const id = path.split("/").pop();
+      if (sks.has(id)) ctx.vault.sk = sks.get(id);
+      return plain(path, opts);
+    };
+    before();
+    await ctx.convertOldEntries();
+    return ctx.puts.map((p) => p.id);
+  };
+  const refuse = (status, code) => async (id) => { if (id === "s1") throw Object.assign(new Error("Nein"), { status, code }); };
+
+  assert.deepEqual(await run({}), ids);
+  assert.deepEqual(await run({ onPut: refuse(409, "edit_conflict") }), ids);
+  assert.match(ctx.notices.at(-1), /^2 Einträge wurden/);
+  assert.deepEqual(await run({ onPut: refuse(500) }), ["s1"]);
+  assert.match(ctx.notices.at(-1), /unterbrochen/);
+  assert.deepEqual(await run({}, () => { ctx.ui.currentSecret = { id: "s2" }; }), ["s1", "s3"]);
+  assert.deepEqual(await run({ onPut: async () => { ctx.vault.lockCount++; } }), ["s1"]);
+
+  const broken = { ...entries.s2, ciphertext_b64: entries.s1.ciphertext_b64 };
+  assert.deepEqual(await run({ entries: { ...entries, s2: broken } }), ["s1", "s3"]);
+  assert.match(ctx.notices.at(-1), /1 Eintrag ließ sich nicht öffnen/);
+
+  ctx.localStorage = { getItem: () => null, setItem() {} };
+  assert.deepEqual(await run({ admin: true, state: { ready: false, total: 2, secret_ids: ids } }), []);
+  assert.match(ctx.notices.at(-1), /Mindestversion/);
+  assert.deepEqual(await run({ admin: false, state: { ready: false, secret_ids: ids } }), []);
+  assert.equal(ctx.notices.length, 0);
+});

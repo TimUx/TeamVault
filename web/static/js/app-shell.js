@@ -946,6 +946,7 @@ function appShellHTML() {
                     </div>
                     <label class="inline" id="pol_minver_keys_row" hidden><input id="pol_minver_keys" type="checkbox" /> Auch API-Keys ohne Versionsangabe sperren (eigene Skripte und alte CLI-Versionen)</label>
                     <p class="hint" id="pol_minver_hint"></p>
+                    <p class="hint" id="pol_oldformat"></p>
                     <p class="hint">Verkürzte Fristen gelten auch für bereits vorhandene Offline-Kopien, sobald der Client die Policy abgerufen hat. Browser können Minimieren und Arbeitsplatzsperre nicht erkennen; dort greifen Inaktivität und Standby.</p>
                     <p class="hint">Nur aktuelle Clients berücksichtigen diese Vorgaben. FIDO2-Hardware wird nicht attestiert. Desktop-FIDO2 und TPM sind noch nicht verfügbar.</p>
                     <p class="error" id="platform_offline_error" hidden></p>

@@ -59,8 +59,8 @@ func TestSecretSharesPersistedNotInferred(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	titleCT, _ := cryptocore.EncryptPayload([]byte("Solo"), dk, 1)
-	bodyCT, _ := cryptocore.EncryptPayload([]byte(`{"password":"x"}`), dk, 1)
+	titleCT, _ := sealTest([]byte("Solo"), dk, 1)
+	bodyCT, _ := sealTest([]byte(`{"password":"x"}`), dk, 1)
 	adminEnv, _ := cryptocore.SealDataKeyForRecipient(dk, adminKP.Public[:], 1)
 
 	sec := postJSONCookie(t, ts.URL+"/api/secrets", map[string]any{
@@ -116,8 +116,8 @@ func TestSecretSharesPersistedNotInferred(t *testing.T) {
 	}
 
 	newDK, _ := cryptocore.GenerateDataKey()
-	newTitle, _ := cryptocore.EncryptPayload([]byte("Solo"), newDK, 2)
-	newBody, _ := cryptocore.EncryptPayload([]byte(`{"password":"x"}`), newDK, 2)
+	newTitle, _ := sealTest([]byte("Solo"), newDK, 2)
+	newBody, _ := sealTest([]byte(`{"password":"x"}`), newDK, 2)
 	newAdminEnv, _ := cryptocore.SealDataKeyForRecipient(newDK, adminKP.Public[:], 2)
 	postJSONCookie(t, ts.URL+"/api/secrets/"+sid+"/rotate", map[string]any{
 		"title_ciphertext_b64": base64.StdEncoding.EncodeToString(newTitle.Ciphertext),

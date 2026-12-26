@@ -98,10 +98,13 @@ func (s *Store) UpdateSecret(ctx context.Context, meta store.SecretMeta, blob st
 	if err := archiveVersionTx(ctx, tx, meta.TenantID, meta.ID, by, keep); err != nil {
 		return err
 	}
+	if meta.UpdatedAt.IsZero() {
+		meta.UpdatedAt = time.Now()
+	}
 	res, err := tx.ExecContext(ctx, `
 UPDATE secrets SET title_ciphertext = ?, title_nonce = ?, updated_at = ?
 WHERE tenant_id = ? AND id = ? AND deleted_at = ''`,
-		meta.TitleCiphertext, meta.TitleNonce, time.Now().UTC().Format(time.RFC3339Nano), meta.TenantID, meta.ID)
+		meta.TitleCiphertext, meta.TitleNonce, meta.UpdatedAt.UTC().Format(time.RFC3339Nano), meta.TenantID, meta.ID)
 	if err != nil {
 		return err
 	}

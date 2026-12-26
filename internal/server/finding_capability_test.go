@@ -57,8 +57,8 @@ func TestPentestSharedSecretViewerMayEditButNotManage(t *testing.T) {
 
 	dk, _ := cryptocore.GenerateDataKey()
 	defer zero(dk)
-	titleCT, _ := cryptocore.EncryptPayload([]byte("Doc"), dk, 1)
-	bodyCT, _ := cryptocore.EncryptPayload([]byte(`{"n":1}`), dk, 1)
+	titleCT, _ := sealTest([]byte("Doc"), dk, 1)
+	bodyCT, _ := sealTest([]byte(`{"n":1}`), dk, 1)
 	envOwner, _ := cryptocore.SealDataKeyForRecipient(dk, ownerKP.Public[:], 1)
 	sec := postJSONCookie(t, ts.URL+"/api/secrets", map[string]any{
 		"title_ciphertext_b64": base64.StdEncoding.EncodeToString(titleCT.Ciphertext),
@@ -80,8 +80,8 @@ func TestPentestSharedSecretViewerMayEditButNotManage(t *testing.T) {
 	if st != http.StatusOK {
 		t.Fatalf("reader GET want 200 got %d", st)
 	}
-	newTitle, _ := cryptocore.EncryptPayload([]byte("Doc2"), dk, 1)
-	newBody, _ := cryptocore.EncryptPayload([]byte(`{"n":2}`), dk, 1)
+	newTitle, _ := sealTest([]byte("Doc2"), dk, 1)
+	newBody, _ := sealTest([]byte(`{"n":2}`), dk, 1)
 	code, body := putJSONCookieStatus(t, ts.URL+"/api/secrets/"+sid, map[string]any{
 		"title_ciphertext_b64": base64.StdEncoding.EncodeToString(newTitle.Ciphertext),
 		"title_nonce_b64":      base64.StdEncoding.EncodeToString(newTitle.Nonce),
