@@ -362,6 +362,9 @@ func (a *API) handleShareGroup(w http.ResponseWriter, r *http.Request) {
 	} else if !store.CapAtLeast(have, cap) {
 		writeErr(w, http.StatusForbidden, "cannot grant capability above own")
 		return
+	} else if alreadyShared && lowersRights(current, cap) && !store.CapAtLeast(have, store.CapAdmin) {
+		writeErr(w, http.StatusForbidden, errLowerRights)
+		return
 	}
 	members, err := a.App.Vault.ListGroupMembers(r.Context(), sess.TenantID, gid)
 	if err != nil {

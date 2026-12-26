@@ -141,7 +141,7 @@ Hat jemand anderes das Secret in der Zwischenzeit geändert, warnt TeamVault bei
 
 ### Teilen
 
-Im Secret-Detail unter **Zugriff** verfügbare User und Gruppen auswählen (Klick, Leertaste oder nach rechts ziehen), die Rechte prüfen und mit **Mit … teilen** bestätigen. Erst dann wird geteilt. Entfernen rotiert den Datenschlüssel (alter Schlüssel wird ungültig).  
+Im Secret-Detail unter **Zugriff** verfügbare User und Gruppen auswählen (Klick, Leertaste oder nach rechts ziehen), die Rechte prüfen und mit **Mit … teilen** bestätigen. Erst dann wird geteilt. Wer nur das Recht **Teilen** hat, kann die Rechte anderer erweitern, aber nicht kürzen. Entfernen rotiert den Datenschlüssel (alter Schlüssel wird ungültig).  
 Jeder Empfänger erhält einen eigenen Umschlag um den Datenschlüssel (kein gemeinsames Gruppenpasswort). Empfänger müssen im gleichen Tenant **onboarded** sein.
 
 Ein privates Secret wird durch Teilen zum **geteilten** Secret und wandert in die Liste **Geteilte Secrets**. Entfernen aller Freigaben macht es wieder privat.

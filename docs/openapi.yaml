@@ -964,6 +964,9 @@ paths:
     post:
       tags: [secrets]
       summary: Add per-user envelopes (same DK)
+      description: |
+        An envelope that already exists for the current key version is kept.
+        Omitting `capability` keeps the rights of users who already have a share.
       parameters:
         - name: id
           in: path
@@ -985,6 +988,8 @@ paths:
       responses:
         '200':
           description: ok
+        '403':
+          description: "No access, no share capability, more rights than the own, or fewer rights than granted before without admin capability"
   /api/secrets/{id}/share-group:
     post:
       tags: [secrets]
@@ -1011,7 +1016,7 @@ paths:
         '400':
           description: "Recipient not in the group or not onboarded, or outdated key_version"
         '403':
-          description: "No access, no share capability, or more rights than the own"
+          description: "No access, no share capability, more rights than the own, or fewer rights than granted before without admin capability"
         '404':
           description: "Unknown secret"
         '409':

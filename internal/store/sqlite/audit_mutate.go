@@ -8,6 +8,8 @@ import (
 	"github.com/teamvault/teamvault/internal/store"
 )
 
+// putKeyEnvelopeTx keeps an envelope that is already there: it holds the same
+// data key, and whoever shares must not be able to break the access of others.
 func putKeyEnvelopeTx(ctx context.Context, tx *sql.Tx, env store.KeyEnvelope) error {
 	if err := requireTenant(env.TenantID); err != nil {
 		return err
@@ -26,9 +28,7 @@ WHERE tenant_id = ? AND secret_id = ? AND user_id = ? AND key_version = ?`,
 	_, err = tx.ExecContext(ctx, `
 INSERT INTO key_envelopes(secret_id, tenant_id, user_id, key_version, wrapped_dk, revoked)
 VALUES(?,?,?,?,?,0)
-ON CONFLICT(tenant_id, secret_id, user_id, key_version) DO UPDATE SET
-  wrapped_dk=excluded.wrapped_dk
-WHERE key_envelopes.revoked = 0
+ON CONFLICT(tenant_id, secret_id, user_id, key_version) DO NOTHING
 `, env.SecretID, env.TenantID, env.UserID, env.KeyVersion, env.WrappedDK)
 	return err
 }
