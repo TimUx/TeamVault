@@ -648,6 +648,9 @@ async function main() {
   await page.fill("#ldap_filter", "(uid=%s)");
   await page.check("#ldap_skip_tls");
   await page.click("#ldap_save");
+  await page.fill("#reauthValue", LOGIN_PW);
+  await page.click(".reauth-dialog button[type=submit]");
+  await page.waitForSelector(".reauth-dialog", { state: "detached" });
   await page.waitForTimeout(600);
   await shot(page, "admin-ldap.png", { fullPage: true });
 
