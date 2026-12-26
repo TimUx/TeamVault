@@ -95,6 +95,9 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "tenant mismatch")
 		return
 	}
+	if !a.confirmRequest(w, r, sess, "Die LDAP-Verbindung wird geändert.") {
+		return
+	}
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
 		if body.ID == "" {
 			body.ID = newID("ldap")
@@ -147,6 +150,9 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleDeleteLDAPConn(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := r.PathValue("id")
+	if !a.confirmRequest(w, r, sess, "Die LDAP-Verbindung wird geändert.") {
+		return
+	}
 	var removed ldapauth.Config
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
 		next := b.LDAPConnections[:0]

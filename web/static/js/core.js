@@ -337,11 +337,41 @@ function askReauth(message) {
 }
 
 /** Request that repeats itself with a proof of identity when the server asks for one. */
-async function postConfirmed(path, body, method = "POST") {
+function postConfirmed(path, body, method = "POST") {
+  return withReauth((proof) => api(path, { method, body: JSON.stringify({ ...body, ...proof }) }));
+}
+
+/** Percent-encoded: header values must be ASCII, passwords need not be. */
+function reauthHeaders(proof) {
+  return proof.reauth_password === undefined ? {} : {
+    "X-Reauth-Code": encodeURIComponent(proof.reauth_code),
+    "X-Reauth-Password": encodeURIComponent(proof.reauth_password),
+  };
+}
+
+/** Like api(), for admin changes that take the proof in headers. */
+function apiConfirmed(path, opts = {}) {
+  return withReauth((proof) => api(path, { ...opts, headers: reauthHeaders(proof) }));
+}
+
+/** Like apiConfirmed(), but sends and returns raw data. */
+function fetchConfirmed(path, opts = {}) {
+  return withReauth(async (proof) => {
+    const res = await fetch(tvPath(path), {
+      credentials: "same-origin", ...opts, headers: { ...CLIENT_HEADER, ...(opts.headers || {}), ...reauthHeaders(proof) },
+    });
+    if (res.ok) return res;
+    const data = await res.json().catch(() => ({}));
+    throw Object.assign(new Error(data.error || res.statusText), { status: res.status, code: data.code || "" });
+  });
+}
+
+/** Calls send(proof) until the server accepts it or the user cancels. */
+async function withReauth(send) {
   let proof = {};
   for (;;) {
     try {
-      return await api(path, { method, body: JSON.stringify({ ...body, ...proof }) });
+      return await send(proof);
     } catch (e) {
       if (e.code !== "reauth_required") throw e;
       proof = await askReauth(e.message);

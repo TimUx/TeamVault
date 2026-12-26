@@ -504,7 +504,7 @@ function setupAdmin(ui) {
   n.querySelector("#trust_ca_save").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
-      await api("/api/admin/trust", {
+      await apiConfirmed("/api/admin/trust", {
         method: "PUT",
         body: JSON.stringify({ ca_cert_pem: n.querySelector("#trust_ca_pem").value.trim() }),
       });
@@ -532,7 +532,7 @@ function setupAdmin(ui) {
   n.querySelector("#ldap_save").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
-      await api("/api/admin/ldap", {
+      await apiConfirmed("/api/admin/ldap", {
         method: "PUT",
         body: JSON.stringify(ldapFormPayload()),
       });
@@ -570,7 +570,7 @@ function setupAdmin(ui) {
     n.querySelector(id).onclick = async () => {
       const err = n.querySelector("#aerr"); err.hidden = true;
       try {
-        await api(path, { method, body: JSON.stringify(ssoFormPayload()) });
+        await (method === "PUT" ? apiConfirmed : api)(path, { method, body: JSON.stringify(ssoFormPayload()) });
         if (method === "PUT") {
           await refreshAdmin();
           await ui.reloadSSOState();
@@ -582,7 +582,7 @@ function setupAdmin(ui) {
   n.querySelector("#mail_save").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
-      await api("/api/admin/mail", {
+      await apiConfirmed("/api/admin/mail", {
         method: "PUT",
         body: JSON.stringify({
           enabled: n.querySelector("#mail_en").checked,
@@ -701,7 +701,7 @@ function setupAdmin(ui) {
         !confirm(`Künftig werden nur noch ${values.secret_versions_kept} statt ${versionsBefore} frühere Versionen je Secret aufbewahrt. Überzählige Versionen werden endgültig gelöscht. Fortfahren?`)) return;
       // Start from the stored policy so that values not shown here are kept.
       const pol = await api("/api/admin/policy");
-      await api("/api/admin/policy", {
+      await apiConfirmed("/api/admin/policy", {
         method: "PUT",
         body: JSON.stringify({
           ...pol,
@@ -728,7 +728,7 @@ function setupAdmin(ui) {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
       const pol = await api("/api/admin/policy");
-      await api("/api/admin/policy", {
+      await apiConfirmed("/api/admin/policy", {
         method: "PUT",
         body: JSON.stringify({
           ...pol,
@@ -743,7 +743,7 @@ function setupAdmin(ui) {
   n.querySelector("#tenant_policy_save").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
-      await api("/api/admin/tenant/settings", {
+      await apiConfirmed("/api/admin/tenant/settings", {
         method: "PUT",
         body: JSON.stringify({
           totp_required: n.querySelector("#tenant_totp_req").checked,
@@ -801,7 +801,7 @@ function setupAdmin(ui) {
       if (n.querySelector("#kscope_vault").checked) scopes.push("vault");
       if (n.querySelector("#kscope_admin").checked) scopes.push("admin");
       if (!scopes.length) throw new Error("Mindestens einen Scope wählen");
-      const res = await api("/api/admin/api-keys", {
+      const res = await apiConfirmed("/api/admin/api-keys", {
         method: "POST",
         body: JSON.stringify({ name: n.querySelector("#kname").value.trim(), scopes, expires_in_days: Number(n.querySelector("#kexpiry").value) }),
       });
@@ -840,7 +840,7 @@ function setupAdmin(ui) {
   n.querySelector("#mig_go").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
-      const res = await api("/api/admin/storage/migrate", {
+      const res = await apiConfirmed("/api/admin/storage/migrate", {
         method: "POST",
         body: JSON.stringify({
           backend: n.querySelector("#mig_backend").value,
@@ -856,8 +856,7 @@ function setupAdmin(ui) {
   n.querySelector("#inst_bak_dl").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
-      const res = await fetch(tvPath("/api/admin/backup"), { credentials: "same-origin", headers: CLIENT_HEADER });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+      const res = await fetchConfirmed("/api/admin/backup");
       ui.downloadBlob(`teamvault-backup-${new Date().toISOString().slice(0, 10)}.tvsnap`, await res.blob(), "application/octet-stream");
       const ok = n.querySelector("#inst_bak_ok");
       ok.hidden = false;
@@ -886,14 +885,13 @@ function setupAdmin(ui) {
         </div></div>`);
       const path = "/api/admin/backups/" + encodeURIComponent(b.name);
       row.querySelector("[data-dl]").onclick = backupAction(async () => {
-        const res = await fetch(tvPath(path), { credentials: "same-origin", headers: CLIENT_HEADER });
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+        const res = await fetchConfirmed(path);
         ui.downloadBlob(b.name, await res.blob(), "application/octet-stream");
       });
       row.querySelector("[data-restore]").onclick = backupAction(async () => {
         const typed = prompt(`Alle Daten der Instanz auf den Stand vom ${when} zurücksetzen? Der jetzige Stand wird vorher als Backup auf dem Server gesichert. Alle Benutzer werden abgemeldet, auch Sie.\n\nZum Bestätigen RESTORE eingeben:`);
         if (typed === null) return "";
-        const res = await api(path + "/restore", { method: "POST", body: JSON.stringify({ confirm: typed.trim() }) });
+        const res = await apiConfirmed(path + "/restore", { method: "POST", body: JSON.stringify({ confirm: typed.trim() }) });
         return restoreDone(`Stand vom ${when}`, res);
       });
       box.append(row);
@@ -948,14 +946,12 @@ function setupAdmin(ui) {
       const file = n.querySelector("#inst_bak_file").files?.[0];
       if (!file) throw new Error("Backup-Datei wählen");
       const confirm = n.querySelector("#inst_bak_confirm").value.trim();
-      const res = await fetch(tvPath("/api/admin/backup/restore?confirm=" + encodeURIComponent(confirm)), {
+      const res = await fetchConfirmed("/api/admin/backup/restore?confirm=" + encodeURIComponent(confirm), {
         method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/octet-stream", ...CLIENT_HEADER },
+        headers: { "Content-Type": "application/octet-stream" },
         body: file,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(backupProblems[data.code] || data.error || res.statusText);
+      }).catch((e) => { throw new Error(backupProblems[e.code] || e.message); });
+      const data = await res.json();
       ok.hidden = false;
       ok.textContent = restoreDone(`Stand vom ${ui.formatTime(data.exported_at)}`, data);
     } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
