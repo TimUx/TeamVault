@@ -328,7 +328,7 @@ func (a *API) confirmRequest(w http.ResponseWriter, r *http.Request, sess sessio
 	code, err1 := url.PathUnescape(r.Header.Get("X-Reauth-Code"))
 	pw, err2 := url.PathUnescape(r.Header.Get("X-Reauth-Password"))
 	if err1 != nil || err2 != nil {
-		writeErr(w, http.StatusBadRequest, "invalid X-Reauth header")
+		writeErr(w, http.StatusBadRequest, "Die Bestätigung in den X-Reauth-Kopfzeilen ist nicht lesbar.")
 		return false
 	}
 	return a.confirmAdmin(w, r, sess, reauthProof{Code: code, Password: pw}, reason)
