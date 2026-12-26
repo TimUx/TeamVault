@@ -318,6 +318,15 @@ function setupRecovery(ui) {
     await ui.afterUnlock();
   });
 
+  /** Tells an admin who reset the person's sign-in whom to ask instead. */
+  function involvedHint(it) {
+    if (!it.involved_until) return "";
+    const others = it.independent_admins.length
+      ? `Bitten Sie eine dieser Personen: ${it.independent_admins.join(", ")}.`
+      : `Zurzeit gibt es niemanden, der das darf. Sie selbst können ab ${ui.formatTime(it.involved_until)} freigeben.`;
+    return `Die Anmeldung dieser Person wurde vor Kurzem von Ihnen oder einem mit Ihnen verbundenen Konto zurückgesetzt. Freigeben muss jemand Unbeteiligtes. ${others}`;
+  }
+
   /** Lists the open requests for admins and announces them. */
   async function loadRecoveryRequests() {
     const list = n.querySelector("#recoveryList");
@@ -329,7 +338,8 @@ function setupRecovery(ui) {
       const state = { requested: "wartet auf Freigabe", approved: `freigegeben von ${it.approved_by}, ${waiting}`, ready: "bereit, die Person muss abschließen" }[it.status];
       const row = el(`<div class="list-row">
         <div class="list-row-main"><strong>${escapeHtml(it.display_name || it.username)}</strong>
-          <div class="hint">${escapeHtml(it.username)} · ${escapeHtml(state)} · beantragt am ${escapeHtml(ui.formatTime(it.requested_at))}</div></div>
+          <div class="hint">${escapeHtml(it.username)} · ${escapeHtml(state)} · beantragt am ${escapeHtml(ui.formatTime(it.requested_at))}</div>
+          ${it.involved_until ? `<div class="hint" data-involved>${escapeHtml(involvedHint(it))}</div>` : ""}</div>
         <div class="row row-compact">
           ${it.can_approve ? `<button type="button" class="btn-accent btn-sm" data-approve>Freigeben</button>` : ""}
           ${it.can_open ? `<button type="button" class="btn-accent btn-sm" data-open>${it.legacy ? "Mit Shares wiederherstellen" : "Wiederherstellen"}</button>` : ""}

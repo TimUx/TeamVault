@@ -43,6 +43,7 @@ type UserRecord struct {
 	MustChangePassword          bool       // an admin chose the login password
 	KeyChangedAt                *time.Time // key pair replaced after onboarding
 	AccessResetAt               *time.Time // an admin last reset login password, 2FA or passkeys
+	HandledJSON                 string     // which admins recently reset the sign-in or made the account admin
 	SSOSubject                  string     // linked single sign-on identity ("issuer|subject")
 	Status                      string
 	RolesJSON                   string // JSON array of roles

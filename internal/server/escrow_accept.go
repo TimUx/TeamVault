@@ -30,6 +30,7 @@ func markAccessReset(sess session.Session, u *store.UserRecord) {
 	if u.ID != sess.UserID {
 		now := time.Now().UTC()
 		u.AccessResetAt = &now
+		noteHandling(sess, u, true)
 	}
 }
 

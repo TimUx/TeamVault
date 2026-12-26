@@ -364,6 +364,7 @@ func (a *API) handleSetRoles(w http.ResponseWriter, r *http.Request) {
 	before := *u
 	raw, _ := json.Marshal(body.Roles)
 	u.RolesJSON = string(raw)
+	noteAppointment(sess, before, u)
 	if !a.saveUserRoles(w, r, before, u) {
 		return
 	}

@@ -461,6 +461,7 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		raw, _ := json.Marshal(body.Roles)
 		u.RolesJSON = string(raw)
+		noteAppointment(sess, before, u)
 	}
 	if (body.Password != "" || body.Roles != nil && !sameRoles(oldRoles, body.Roles)) &&
 		!a.confirmAdmin(w, r, sess, body.reauthProof, "Login-Passwort oder Rollen eines Benutzers werden geändert.") {

@@ -401,6 +401,8 @@ Alte Shares bleiben in den Vaults der bisherigen Verwahrer, bis kein Konto sie m
 
 Beteiligt sind die betroffene Person, **ein Admin** und so viele **Verwahrer**, wie Shares nötig sind. Der Admin darf selbst Verwahrer sein. Den eigenen Antrag kann niemand bearbeiten: Ein Admin, der sein Master-Passwort vergisst, braucht also einen zweiten Admin.
 
+**Freigabe nur durch Unbeteiligte:** Wer bei der Person in den letzten 30 Tagen Login-Passwort, 2FA oder Passkeys zurückgesetzt hat, kann ihren Antrag nicht freigeben. Das gilt auch für Admins, die diese Person in dieser Zeit selbst zum Admin gemacht oder deren Anmeldung sie zurückgesetzt hat, und umgekehrt. TeamVault nennt unter **Anträge**, wer freigeben darf. Als Verwahrer dürfen Beteiligte ihren Share weiterhin beisteuern. Planen Sie deshalb **mindestens zwei Admins** je Organisation ein und ernennen Sie den zweiten rechtzeitig: Hat jemand Login- **und** Master-Passwort vergessen und der einzige Admin setzt das Login-Passwort zurück, ist die Freigabe erst nach 30 Tagen möglich.
+
 1. Die Person meldet sich an, öffnet im Entsperrbildschirm **Recovery-Optionen anzeigen**, wählt ein neues Master-Passwort und stellt den Antrag. TeamVault zeigt ihr einen Prüfcode und die Namen der Verwahrer.
 2. **Admin:** **Recovery & Escrow → Anträge → Freigeben**. Den Prüfcode persönlich oder am Telefon erfragen und eingeben. Stimmt er nicht, nicht freigeben: Der Antrag könnte von jemandem stammen, der nur das Login-Passwort kennt.
 3. **Verwahrer:** Nach dem Entsperren erscheint ein Hinweis. Ebenfalls den Prüfcode erfragen und **Share freigeben**. Der Share geht verschlüsselt an den Admin aus Schritt 2.
