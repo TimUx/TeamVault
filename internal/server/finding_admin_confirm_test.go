@@ -12,6 +12,8 @@ import (
 // the whole instance, and neither to download all data.
 func TestAdminChangesNeedConfirmation(t *testing.T) {
 	e, _ := newPolicyEnv(t, "sqlite")
+	bob := e.user("bob")
+	other := postJSONCookie(t, e.url+"/api/admin/tenants", map[string]any{"name": "O", "slug": "other"}, e.admin)["id"].(string)
 	raw := e.backup()
 	postJSONCookie(t, e.url+"/api/admin/backups", map[string]any{}, e.admin)
 	name := getJSONCookie(t, e.url+"/api/admin/backups", e.admin)["items"].([]any)[0].(map[string]any)["name"].(string)
@@ -60,6 +62,13 @@ func TestAdminChangesNeedConfirmation(t *testing.T) {
 		{"PUT", "/api/admin/mail", js(map[string]any{"host": "mail.example.test"}), false},
 		{"PUT", "/api/admin/policy", js(map[string]any{"session_hours": 1}), false},
 		{"PUT", "/api/admin/trust", js(map[string]any{"ca_cert_pem": ""}), false},
+		// Audit S-13
+		{"POST", "/api/admin/users/" + bob.id + "/disable", js(map[string]any{}), true},
+		{"POST", "/api/admin/tenants/" + other + "/disable", js(map[string]any{}), false},
+		{"POST", "/api/admin/tenants/" + other + "/enable", js(map[string]any{}), false},
+		{"PUT", "/api/admin/mail/templates", js(map[string]any{"invite_subject": "x"}), false},
+		{"PUT", "/api/admin/public-access", js(map[string]any{"base_path": ""}), false},
+		{"POST", "/api/admin/tenant/recovery", js(map[string]any{"recovery_mode": "user_kit"}), false},
 		{"PUT", "/api/admin/tenant/settings", js(map[string]any{"totp_required": false}), false},
 	} {
 		before := len(e.items("/api/admin/audit", policyUser{jar: e.admin}))

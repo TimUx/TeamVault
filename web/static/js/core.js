@@ -253,6 +253,7 @@ async function api(path, opts = {}) {
     const err = new Error(expired ? "Ihre Anmeldung ist abgelaufen. Bitte neu anmelden." : data.error || res.statusText);
     err.status = res.status;
     err.code = data.code || "";
+    err.host = data.host || "";
     throw err;
   }
   return data;

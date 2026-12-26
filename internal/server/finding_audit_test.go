@@ -72,6 +72,7 @@ func TestMigrationKeepsConcurrentWrites(t *testing.T) {
 	e, _ := newPolicyEnv(t, "sqlite")
 	ctx := context.Background()
 	tenant := store.TenantID(getTenant(e))
+	group := postJSONCookie(t, e.url+"/api/admin/groups", map[string]any{"name": "g"}, e.admin)["id"].(string)
 	for i := range 300 { // makes the copying take a while
 		if err := e.app.Vault.AppendAudit(ctx, store.AuditEvent{ID: fmt.Sprint("x", i), TenantID: tenant, Action: "filler"}); err != nil {
 			t.Fatal(err)
@@ -88,7 +89,7 @@ func TestMigrationKeepsConcurrentWrites(t *testing.T) {
 					return
 				default:
 				}
-				req, _ := http.NewRequest(http.MethodPut, e.url+"/api/admin/mail/templates", strings.NewReader(`{"invite_subject":"x"}`))
+				req, _ := http.NewRequest(http.MethodPut, e.url+"/api/admin/groups/"+group, strings.NewReader(`{"name":"x"}`))
 				req.AddCookie(&http.Cookie{Name: "tv_session", Value: e.admin.m["tv_session"]})
 				req.Header.Set("Origin", e.url)
 				res, err := http.DefaultClient.Do(req)
@@ -116,7 +117,7 @@ func TestMigrationKeepsConcurrentWrites(t *testing.T) {
 		want += <-done
 	}
 	if _, err := e.app.Vault.EachAudit(ctx, 0, func(ev store.AuditEvent) error {
-		if ev.Action == "admin.mail.templates" {
+		if ev.Action == "admin.group.update" {
 			got++
 		}
 		return nil

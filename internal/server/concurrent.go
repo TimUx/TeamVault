@@ -40,8 +40,16 @@ func (a *API) saveUser(w http.ResponseWriter, r *http.Request, before store.User
 }
 
 // saveUserRoles is saveUser for changes that may make someone platform admin,
-// see mayChangeTenantLDAP.
+// see mayChangeTenantLDAP, or take that role from the last one.
 func (a *API) saveUserRoles(w http.ResponseWriter, r *http.Request, before store.UserRecord, u *store.UserRecord) bool {
+	a.tenantStatusMu.Lock()
+	defer a.tenantStatusMu.Unlock()
+	if !userHasRoleJSON(u.RolesJSON, "platform_admin") {
+		if err := a.keepsPlatformAdmin(r.Context(), before); err != nil {
+			a.writeLockout(w, err)
+			return false
+		}
+	}
 	a.ldapRightsMu.Lock()
 	defer a.ldapRightsMu.Unlock()
 	return a.saveUser(w, r, before, u)
@@ -81,14 +89,63 @@ func (a *API) changeUser(ctx context.Context, tenant store.TenantID, id store.Us
 	}
 }
 
+var errLastPlatformAdmin = errors.New("last platform admin")
+
+// keepsPlatformAdmin returns errLastPlatformAdmin if nobody could administrate
+// the instance without u. The caller holds tenantStatusMu until the change is stored.
+func (a *API) keepsPlatformAdmin(ctx context.Context, u store.UserRecord) error {
+	if u.Status == "disabled" || !userHasRoleJSON(u.RolesJSON, "platform_admin") {
+		return nil
+	}
+	return a.otherPlatformAdmin(ctx, func(o store.UserRecord) bool { return o.ID == u.ID })
+}
+
+// otherPlatformAdmin looks for a usable platform admin besides those that are
+// about to be locked out.
+func (a *API) otherPlatformAdmin(ctx context.Context, leaving func(store.UserRecord) bool) error {
+	tenants, err := a.App.Vault.ListTenants(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range tenants {
+		if t.Status == "disabled" {
+			continue
+		}
+		users, err := a.tenantUsers(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		for _, u := range users {
+			if u.Status != "disabled" && !unusedAccount(u) && userHasRoleJSON(u.RolesJSON, "platform_admin") && !leaving(u) {
+				return nil
+			}
+		}
+	}
+	return errLastPlatformAdmin
+}
+
+func (a *API) writeLockout(w http.ResponseWriter, err error) {
+	if errors.Is(err, errLastPlatformAdmin) {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeInternal(w, err)
+}
+
 var errNothingToDo = errors.New("nothing to do")
 
 // disableLDAPUser disables an account that is gone from the directory, unless
-// it was disabled or moved to another login meanwhile.
+// it was disabled or moved to another login meanwhile. The last platform admin
+// stays, or nobody could administrate the instance any more.
 func (a *API) disableLDAPUser(ctx context.Context, tenant store.TenantID, id store.UserID) (*store.UserRecord, error) {
+	a.tenantStatusMu.Lock()
+	defer a.tenantStatusMu.Unlock()
 	return a.changeUser(ctx, tenant, id, func(u *store.UserRecord) error {
 		if u.AuthBackend != "ldap" || u.Status == "disabled" {
 			return errNothingToDo
+		}
+		if err := a.keepsPlatformAdmin(ctx, *u); err != nil {
+			return err
 		}
 		u.Status = "disabled"
 		return nil
