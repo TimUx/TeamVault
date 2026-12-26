@@ -44,6 +44,7 @@ func TestBoundEntriesKeepTheirIDAndFormat(t *testing.T) {
 		e, admin := newPolicyEnv(t, backend)
 		id, _ := cryptocore.NewSecretID()
 		m := e.bound(id, 1, admin)
+		m["id"] = ""
 		create := func() (int, map[string]any) {
 			return postJSONCookieStatus(t, e.url+"/api/secrets", m, e.admin)
 		}
@@ -63,14 +64,14 @@ func TestBoundEntriesKeepTheirIDAndFormat(t *testing.T) {
 		if code, _ := create(); code != http.StatusConflict {
 			t.Fatalf("second secret with the same id: %d", code)
 		}
-		if code, res := putJSONCookieStatus(t, e.url+"/api/secrets/"+id, e.sealed(1, admin), e.admin); code != http.StatusConflict {
+		if code, res := putJSONCookieStatus(t, e.url+"/api/secrets/"+id, e.unbound(1, admin), e.admin); code != http.StatusConflict {
 			t.Fatalf("outdated client: %d %v", code, res)
 		}
-		if code := e.post("/api/secrets/"+id+"/rotate", e.sealed(2, admin), e.admin); code != http.StatusConflict {
+		if code := e.post("/api/secrets/"+id+"/rotate", e.unbound(2, admin), e.admin); code != http.StatusConflict {
 			t.Fatalf("outdated client rotates: %d", code)
 		}
 		mixed := e.bound(id, 1, admin)
-		mixed["ciphertext_b64"] = e.sealed(1, admin)["ciphertext_b64"]
+		mixed["ciphertext_b64"] = e.unbound(1, admin)["ciphertext_b64"]
 		if code, _ := putJSONCookieStatus(t, e.url+"/api/secrets/"+id, mixed, e.admin); code != http.StatusBadRequest {
 			t.Fatalf("mixed formats: %d", code)
 		}
@@ -85,9 +86,11 @@ func TestBoundEntriesKeepTheirIDAndFormat(t *testing.T) {
 			t.Fatalf("id of a secret in the trash: %d", code)
 		}
 
-		// Old entries are converted by the next save.
-		old := e.create(admin, "write")
-		putJSONCookie(t, e.url+"/api/secrets/"+old, e.bound(old, 1, admin), e.admin)
+		m = e.unbound(1, admin)
+		m["id"] = ""
+		if code, _ := create(); code != http.StatusConflict {
+			t.Fatalf("outdated client creates: %d", code)
+		}
 	})
 }
 

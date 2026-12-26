@@ -616,6 +616,7 @@ function setupSession(ui) {
     ui.updateOfflineAccountUI(vault.offlineCacheEnvelope);
     ui.maybePromptOfflineOptIn();
     ui.remindExpiring().catch(() => {}); // in the background; repeated by the password check
+    ui.convertOldEntries().catch((e) => console.warn("old format", e));
   }
 
   n.querySelector("#ulock").onclick = async () => {

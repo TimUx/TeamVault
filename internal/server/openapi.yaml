@@ -995,12 +995,15 @@ paths:
                   description: "`revision` the edit is based on (required)"
                 skip_history:
                   type: boolean
-                  description: Do not keep the replaced state as a version (for changes such as the favourite mark)
+                  description: Do not keep the replaced state as a version and leave updated_at (for changes such as the favourite mark)
+                convert:
+                  type: boolean
+                  description: Same content, from format 1 to format 2. Keeps the replaced state as a version and leaves updated_at
       responses:
         '200':
           description: updated
         '409':
-          description: "Content changed since base_revision (`code: edit_conflict`); nothing was saved"
+          description: "Content changed since base_revision (`code: edit_conflict`), ciphertext in format 1, or convert not possible; nothing was saved"
         '428':
           description: "base_revision missing (`code: base_revision_required`)"
     delete:
@@ -1170,6 +1173,17 @@ paths:
       responses:
         '200':
           description: items to reseal
+  /api/secrets/old-format:
+    get:
+      tags: [secrets]
+      summary: Entries in format 1 that the caller may convert
+      description: |
+        Convert with PUT /api/secrets/{id} and convert=true. ready is false until
+        min_client_version is at least 1.7.0, because older clients cannot read
+        format 2.
+      responses:
+        '200':
+          description: "ready, secret_ids; for admins also total and stuck (owners of entries nobody active can convert: username, count)"
   /api/secrets/leftover-access:
     get:
       tags: [secrets]

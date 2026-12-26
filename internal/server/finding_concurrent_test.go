@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/teamvault/teamvault/internal/auth/ldapauth"
+	"github.com/teamvault/teamvault/internal/cryptocore"
 	"github.com/teamvault/teamvault/internal/store"
 )
 
@@ -22,6 +25,11 @@ var secretWrite = regexp.MustCompile(`^(.*/api/secrets/[^/]+)(/rotate)?$`)
 func withRevision(t *testing.T, url string, body any, jar *cookieJar) any {
 	t.Helper()
 	m, ok := body.(map[string]any)
+	if _, set := m["id"]; ok && !set && strings.HasSuffix(url, "/api/secrets") && m["ciphertext_b64"] != nil {
+		out := maps.Clone(m)
+		out["id"], _ = cryptocore.NewSecretID()
+		return out
+	}
 	hit := secretWrite.FindStringSubmatch(url)
 	if !ok || hit == nil || m["ciphertext_b64"] == nil {
 		return body

@@ -435,6 +435,7 @@ type VaultStore interface {
 	ListTrashedSecrets(ctx context.Context, tenant TenantID) ([]TrashedSecret, error)
 	// UpdateSecret atomically replaces title and content and archives the
 	// previous state, keeping the newest `keep` versions (NoArchive: none added).
+	// meta.UpdatedAt tells how old the content is; zero means changed now.
 	UpdateSecret(ctx context.Context, meta SecretMeta, blob CiphertextBlob, by UserID, keep int, audit *AuditEvent) error
 	// ListSecretVersions returns earlier states, newest first.
 	ListSecretVersions(ctx context.Context, tenant TenantID, id SecretID) ([]SecretVersion, error)
@@ -461,7 +462,7 @@ type VaultStore interface {
 	InvalidateKeyVersion(ctx context.Context, tenant TenantID, secret SecretID, version uint32) error
 	// ListSecretKeyVersions returns current ciphertext key_version per secret in the tenant.
 	ListSecretKeyVersions(ctx context.Context, tenant TenantID) (map[SecretID]uint32, error)
-	// RotateSecret atomically invalidates oldKeyVersion, archives the old state like UpdateSecret, updates meta+ciphertext, writes envelopes, removes the shares in drop, and the optional audit event.
+	// RotateSecret atomically invalidates oldKeyVersion, archives the old state like UpdateSecret, updates meta+ciphertext, writes envelopes, removes the shares in drop, and the optional audit event. The content stays the same, and so does meta.UpdatedAt unless it is zero.
 	RotateSecret(ctx context.Context, tenant TenantID, id SecretID, oldKeyVersion uint32, meta SecretMeta, blob CiphertextBlob, envelopes []KeyEnvelope, drop ShareDrop, by UserID, keep int, audit *AuditEvent) error
 	// CreateSecret atomically writes meta, ciphertext, initial envelopes and shares, and the optional audit event.
 	CreateSecret(ctx context.Context, meta SecretMeta, blob CiphertextBlob, envelopes []KeyEnvelope, shares ShareSet, audit *AuditEvent) error

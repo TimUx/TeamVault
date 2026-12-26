@@ -233,7 +233,7 @@ Alte Passwörter sieht nur, wer das Secret bearbeiten darf. **Achtung:** Dazu ge
 
 ### Passwort-Check
 
-Sidebar **Passwort-Check** prüft alle lesbaren Einträge im Browser auf schwache und mehrfach verwendete Passwörter, auf Einträge, die seit über einem Jahr nicht geändert wurden, und auf abgelaufene oder bald ablaufende Einträge. Der Server erfährt davon nichts.
+Sidebar **Passwort-Check** prüft alle lesbaren Einträge im Browser auf schwache und mehrfach verwendete Passwörter, auf Einträge, die seit über einem Jahr nicht geändert wurden, und auf abgelaufene oder bald ablaufende Einträge. Der Server erfährt davon nichts. Ein geänderter Favorit oder eine entzogene Freigabe zählt nicht als Änderung des Eintrags.
 
 **Mit Datenlecks abgleichen** erscheint, wenn der Administrator das eingerichtet hat. Es zeigt Passwörter, die in bekannten Datenlecks stehen. Übertragen wird nur ein kurzer Teil des Hash-Werts, nie das Passwort. Gefundene Passwörter sofort im jeweiligen Dienst ändern.
 

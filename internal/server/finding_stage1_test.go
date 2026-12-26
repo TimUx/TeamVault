@@ -55,8 +55,8 @@ func TestAuthzDeleteShareRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	titleCT, _ := cryptocore.EncryptPayload([]byte("VPN"), dk, 1)
-	bodyCT, _ := cryptocore.EncryptPayload([]byte(`{"password":"x"}`), dk, 1)
+	titleCT, _ := sealTest([]byte("VPN"), dk, 1)
+	bodyCT, _ := sealTest([]byte(`{"password":"x"}`), dk, 1)
 	envAdmin, err := cryptocore.SealDataKeyForRecipient(dk, adminKP.Public[:], 1)
 	if err != nil {
 		t.Fatal(err)

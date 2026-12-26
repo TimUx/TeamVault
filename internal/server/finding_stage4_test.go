@@ -54,8 +54,8 @@ func TestFindingStage4ResidualHardening(t *testing.T) {
 
 	// Happy create
 	dk, _ := cryptocore.GenerateDataKey()
-	titleCT, _ := cryptocore.EncryptPayload([]byte("X"), dk, 1)
-	bodyCT, _ := cryptocore.EncryptPayload([]byte(`{"password":"p"}`), dk, 1)
+	titleCT, _ := sealTest([]byte("X"), dk, 1)
+	bodyCT, _ := sealTest([]byte(`{"password":"p"}`), dk, 1)
 	env, _ := cryptocore.SealDataKeyForRecipient(dk, adminKP.Public[:], 1)
 	me := getJSONCookie(t, ts.URL+"/api/me", adminJar)
 	adminUID, _ := me["user_id"].(string)
@@ -97,8 +97,8 @@ func TestFindingStage4ResidualHardening(t *testing.T) {
 	}, bobJar)
 	bobKP, _ := onboardUser(t, ts.URL, bobJar, []byte("bob-master-pw!"), argon)
 	dk2, _ := cryptocore.GenerateDataKey()
-	t2, _ := cryptocore.EncryptPayload([]byte("BobOnly"), dk2, 1)
-	b2, _ := cryptocore.EncryptPayload([]byte(`{"password":"b"}`), dk2, 1)
+	t2, _ := sealTest([]byte("BobOnly"), dk2, 1)
+	b2, _ := sealTest([]byte(`{"password":"b"}`), dk2, 1)
 	e2, _ := cryptocore.SealDataKeyForRecipient(dk2, bobKP.Public[:], 1)
 	postJSONCookie(t, ts.URL+"/api/secrets", map[string]any{
 		"title_ciphertext_b64": base64.StdEncoding.EncodeToString(t2.Ciphertext),

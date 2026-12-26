@@ -856,7 +856,9 @@ func (s *Store) RotateSecret(_ context.Context, tenant store.TenantID, id store.
 				meta.CreatedAt = now
 			}
 		}
-		meta.UpdatedAt = now
+		if meta.UpdatedAt.IsZero() {
+			meta.UpdatedAt = now
+		}
 		s.data.Secrets[secretKey(meta.TenantID, meta.ID)] = meta
 		s.data.Blobs[secretKey(tenant, id)] = blob
 

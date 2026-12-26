@@ -80,8 +80,8 @@ func (f *groupFixture) envelope(u groupUser) map[string]any {
 }
 
 func (f *groupFixture) content() map[string]any {
-	title, _ := cryptocore.EncryptPayload([]byte("Doc"), f.dk, 1)
-	body, _ := cryptocore.EncryptPayload([]byte(`{"n":1}`), f.dk, 1)
+	title, _ := sealTest([]byte("Doc"), f.dk, 1)
+	body, _ := sealTest([]byte(`{"n":1}`), f.dk, 1)
 	return map[string]any{
 		"title_ciphertext_b64": base64.StdEncoding.EncodeToString(title.Ciphertext),
 		"title_nonce_b64":      base64.StdEncoding.EncodeToString(title.Nonce),

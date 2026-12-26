@@ -16,7 +16,11 @@ const encField = (ct, nonce) => ({ ciphertext: TVCrypto.b64dec(ct), nonce: TVCry
 /** Encrypts title and content for the secret id, as fields of an API request. */
 async function encryptSecret(id, title, payload, dk, keyVersion) {
   const utf8 = new TextEncoder();
-  const enc = await TVCrypto.sealEntry(utf8.encode(title), utf8.encode(JSON.stringify(payload)), dk, entryRef(id, keyVersion));
+  return sealSecretBytes(id, utf8.encode(title), utf8.encode(JSON.stringify(payload)), dk, keyVersion);
+}
+
+async function sealSecretBytes(id, titleBytes, bodyBytes, dk, keyVersion) {
+  const enc = await TVCrypto.sealEntry(titleBytes, bodyBytes, dk, entryRef(id, keyVersion));
   return {
     title_ciphertext_b64: TVCrypto.b64enc(enc.title.ciphertext),
     title_nonce_b64: TVCrypto.b64enc(enc.title.nonce),
@@ -26,14 +30,34 @@ async function encryptSecret(id, title, payload, dk, keyVersion) {
   };
 }
 
+/** Title and content as bytes. */
+function openSecretBytes(id, det, dk) {
+  return TVCrypto.openEntry(
+    encField(det.title_ciphertext_b64, det.title_nonce_b64),
+    encField(det.ciphertext_b64, det.nonce_b64),
+    dk, entryRef(id, det.key_version || det.envelope.key_version));
+}
+
+/** The same content and data key in format 2, checked before anybody relies on it. */
+async function convertSecret(id, det) {
+  const dk = openDKFromEnvelope(det.envelope);
+  try {
+    const old = await openSecretBytes(id, det, dk);
+    const sealed = await sealSecretBytes(id, old.title, old.body, dk, det.key_version);
+    const now = await openSecretBytes(id, sealed, dk);
+    const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    if (!same(old.title, now.title) || !same(old.body, now.body)) throw new Error("Prüfung nach dem Umstellen fehlgeschlagen.");
+    return sealed;
+  } finally {
+    dk.fill(0);
+  }
+}
+
 /** Decrypts the secret that was requested as id. */
 async function decryptSecret(id, det) {
   const dk = openDKFromEnvelope(det.envelope);
   try {
-    const { title, body } = await TVCrypto.openEntry(
-      encField(det.title_ciphertext_b64, det.title_nonce_b64),
-      encField(det.ciphertext_b64, det.nonce_b64),
-      dk, entryRef(id, det.key_version || det.envelope.key_version));
+    const { title, body } = await openSecretBytes(id, det, dk);
     const text = new TextDecoder();
     return { title: text.decode(title), payload: JSON.parse(text.decode(body)) };
   } finally {

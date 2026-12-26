@@ -73,7 +73,10 @@ func (s *Store) UpdateSecret(_ context.Context, meta store.SecretMeta, blob stor
 	if err := s.archiveVersionLocked(meta.TenantID, meta.ID, by, keep); err != nil {
 		return err
 	}
-	cur.TitleCiphertext, cur.TitleNonce, cur.UpdatedAt = meta.TitleCiphertext, meta.TitleNonce, time.Now().UTC()
+	if meta.UpdatedAt.IsZero() {
+		meta.UpdatedAt = time.Now()
+	}
+	cur.TitleCiphertext, cur.TitleNonce, cur.UpdatedAt = meta.TitleCiphertext, meta.TitleNonce, meta.UpdatedAt.UTC()
 	s.data.Secrets[key] = cur
 	s.data.Blobs[key] = blob
 	s.appendAuditLocked(audit)

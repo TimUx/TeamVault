@@ -72,8 +72,8 @@ func TestGroupShareGapsAfterNewMember(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	titleCT, _ := cryptocore.EncryptPayload([]byte("Shared"), dk, 1)
-	bodyCT, _ := cryptocore.EncryptPayload([]byte(`{"password":"x"}`), dk, 1)
+	titleCT, _ := sealTest([]byte("Shared"), dk, 1)
+	bodyCT, _ := sealTest([]byte(`{"password":"x"}`), dk, 1)
 	adminEnv, _ := cryptocore.SealDataKeyForRecipient(dk, adminKP.Public[:], 1)
 	aliceEnv, _ := cryptocore.SealDataKeyForRecipient(dk, aliceKP.Public[:], 1)
 

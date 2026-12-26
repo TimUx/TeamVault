@@ -65,8 +65,8 @@ func TestFindingStage2ScopesOriginShareGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	titleCT, _ := cryptocore.EncryptPayload([]byte("VPN"), dk, 1)
-	bodyCT, _ := cryptocore.EncryptPayload([]byte(`{"password":"x"}`), dk, 1)
+	titleCT, _ := sealTest([]byte("VPN"), dk, 1)
+	bodyCT, _ := sealTest([]byte(`{"password":"x"}`), dk, 1)
 	envAdmin, err := cryptocore.SealDataKeyForRecipient(dk, adminKP.Public[:], 1)
 	if err != nil {
 		t.Fatal(err)
@@ -156,8 +156,8 @@ func TestFindingStage2ScopesOriginShareGroup(t *testing.T) {
 
 	// A5: rotate invalidates old version then writes (success path)
 	newDK, _ := cryptocore.GenerateDataKey()
-	title2, _ := cryptocore.EncryptPayload([]byte("VPN"), newDK, 2)
-	body2, _ := cryptocore.EncryptPayload([]byte(`{"password":"y"}`), newDK, 2)
+	title2, _ := sealTest([]byte("VPN"), newDK, 2)
+	body2, _ := sealTest([]byte(`{"password":"y"}`), newDK, 2)
 	env2, _ := cryptocore.SealDataKeyForRecipient(newDK, adminKP.Public[:], 2)
 	postJSONCookie(t, ts.URL+"/api/secrets/"+sid+"/rotate", map[string]any{
 		"title_ciphertext_b64": base64.StdEncoding.EncodeToString(title2.Ciphertext),

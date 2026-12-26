@@ -7,6 +7,7 @@ function setupSecrets(ui) {
   Object.assign(ui, {
     fetchSecretDetailWithRetry,
     updateSecretPayloadById,
+    convertOldEntries,
     filterVisibleSecrets,
     ensureFilterReady,
     escHtml,
@@ -127,6 +128,63 @@ function setupSecrets(ui) {
       dk.fill(0);
     }
   }
+
+  /**
+   * Converts entries of versions up to 1.6.11, which are not bound to their
+   * secret. Runs after unlocking; what is left over follows the next time.
+   */
+  async function convertOldEntries() {
+    n.querySelector("#oldFormatNotice")?.remove();
+    if (!vault.sk || vault.offlineMode) return;
+    const locks = vault.lockCount;
+    const state = await api("/api/secrets/old-format");
+    if (vault.lockCount !== locks) return;
+    if (!state.ready) {
+      const later = "tv_old_format_hint";
+      if (state.total && canAccessAdminNav("admin:crypto") && !(Date.now() < Number(localStorage.getItem(later)))) {
+        ui.addNotice("oldFormatNotice", `${countSecrets(state.total)} im alten, schwächer geschützten Format. TeamVault stellt sie nach dem Entsperren selbst um, sobald die Mindestversion der Clients auf 1.7.0 oder höher steht. Ältere Clients können umgestellte Einträge nicht öffnen.`, {
+          action: "Einstellung öffnen",
+          onAction: () => ui.navigateTo("admin:crypto"),
+          onClose: () => localStorage.setItem(later, String(Date.now() + 30 * 86400000)),
+        });
+      }
+      return;
+    }
+    const ids = state.secret_ids;
+    if (!ids.length) return;
+    let done = 0, failed = 0, stopped = "";
+    ui.addNotice("oldFormatNotice", `${ids.length === 1 ? "1 Eintrag wird" : `${ids.length} Einträge werden`} auf das neue Format umgestellt. Sie können weiterarbeiten.`);
+    for (const id of ids) {
+      if (ui.currentSecret?.id === id) continue; // open right now, perhaps being edited
+      try {
+        const det = await api("/api/secrets/" + id);
+        if (vault.lockCount !== locks) return;
+        const sealed = await convertSecret(id, det);
+        if (vault.lockCount !== locks) return;
+        await api("/api/secrets/" + id, { method: "PUT", body: JSON.stringify({ ...sealed, base_revision: det.revision, convert: true }) });
+        done++;
+      } catch (e) {
+        if (vault.lockCount !== locks) return;
+        // Changed, converted, deleted or no longer shared since the list was loaded.
+        if ([403, 404, 409].includes(e.status)) continue;
+        console.warn("convert", id, e);
+        if (e.status || e.code === "unreachable") {
+          stopped = e.message;
+          break;
+        }
+        failed++; // cannot be opened; nothing was changed
+      }
+    }
+    n.querySelector("#oldFormatNotice")?.remove();
+    if (done) await ui.refreshSecrets().catch(() => {});
+    const text = [
+      done && `${done === 1 ? "1 Eintrag wurde" : `${done} Einträge wurden`} auf das neue Format umgestellt. Am Inhalt hat sich nichts geändert.`,
+      failed && `${failed === 1 ? "1 Eintrag ließ" : `${failed} Einträge ließen`} sich nicht öffnen und ${failed === 1 ? "blieb" : "blieben"} unverändert.`,
+      stopped && `Das Umstellen wurde unterbrochen und geht nach dem nächsten Entsperren weiter: ${stopped}`,
+    ].filter(Boolean).join(" ");
+    if (text) ui.addNotice("oldFormatNotice", text);
+  }
+  const countSecrets = (k) => (k === 1 ? "1 Eintrag ist noch" : `${k} Einträge sind noch`);
 
   async function persistFavoriteToSecret(it, on) {
     if (!it || vault.offlineMode || !vault.sk) return;

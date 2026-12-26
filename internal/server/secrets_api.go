@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teamvault/teamvault/internal/cryptocore"
+
 	"github.com/teamvault/teamvault/internal/store"
 )
 
@@ -392,6 +394,7 @@ func (a *API) handleUpdateSecret(w http.ResponseWriter, r *http.Request) {
 		KeyVersion         uint32 `json:"key_version"`
 		BaseRevision       string `json:"base_revision"`
 		SkipHistory        bool   `json:"skip_history"` // e.g. only the favourite mark changed
+		Convert            bool   `json:"convert"`      // same content, from format 1 to format 2
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -439,15 +442,34 @@ func (a *API) handleUpdateSecret(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid nonce")
 		return
 	}
-	if !checkEntryFormat(w, oldBlob, titleCT, ct) {
+	if !checkEntryFormat(w, titleCT, ct) {
 		return
 	}
 	meta.TitleCiphertext, meta.TitleNonce = titleCT, titleN
 	keep := a.bundle().Policy.SecretVersionsKeptValue()
-	if req.SkipHistory {
+	action := "secret.update"
+	switch {
+	case req.Convert:
+		if cryptocore.IsBoundEntry(oldBlob.Ciphertext) {
+			writeErr(w, http.StatusConflict, "already in format 2")
+			return
+		}
+		if !conversionReady(a.bundle().Policy) {
+			writeErr(w, http.StatusConflict, "min_client_version is too low to convert")
+			return
+		}
+		// Nobody can check here that the content is the same, so the old state
+		// is kept, without pushing out another one.
+		if keep > 0 {
+			keep++
+		}
+		action = "secret.convert"
+	case req.SkipHistory:
 		keep = store.NoArchive
+	default:
+		meta.UpdatedAt = time.Now()
 	}
-	audit := a.mutationAudit(r, sess, "secret.update", "secret", string(id))
+	audit := a.mutationAudit(r, sess, action, "secret", string(id))
 	if err := a.App.Vault.UpdateSecret(r.Context(), *meta, store.CiphertextBlob{
 		Ciphertext: ct, Nonce: nonce, KeyVersion: req.KeyVersion, ContentType: "application/octet-stream",
 	}, sess.UserID, keep, &audit); err != nil {
@@ -517,7 +539,7 @@ func (a *API) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid nonce")
 		return
 	}
-	if !checkEntryFormat(w, oldBlob, titleCT, ct) {
+	if !checkEntryFormat(w, titleCT, ct) {
 		return
 	}
 	meta.TitleCiphertext, meta.TitleNonce = titleCT, titleN
