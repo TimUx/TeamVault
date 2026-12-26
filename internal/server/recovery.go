@@ -109,6 +109,9 @@ func (a *API) handleRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"status": "none", "available": len(u.EscrowEnvelope) == escrowEnvelopeLen}
+	if t := recoveryNotBefore(u); !t.IsZero() {
+		out["not_before"] = t
+	}
 	if q := pendingRecovery(u); q != nil {
 		enc := base64.StdEncoding.EncodeToString
 		out["status"] = q.status()
@@ -174,6 +177,13 @@ func (a *API) handleRecoveryRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if ten.RecoveryMode != "admin_escrow" || len(u.EscrowEnvelope) != escrowEnvelopeLen {
 		writeErr(w, http.StatusConflict, "no escrow copy of the private key for this account")
+		return
+	}
+	if t := recoveryNotBefore(u); !t.IsZero() {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"code": "recovery_wait", "not_before": t,
+			"error": "Ihre Anmeldung wurde vor Kurzem durch die Administration zurückgesetzt. Ein Antrag ist erst 48 Stunden danach möglich.",
+		})
 		return
 	}
 	if !a.confirmIdentity(w, r, u, body.Code, body.Password, "Die Wiederherstellung wird beantragt.") {

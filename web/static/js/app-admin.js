@@ -414,6 +414,9 @@ function setupAdmin(ui) {
       case "escrow.share_release": return meta.kind === "replace"
         ? `${actor} hat den eigenen Escrow-Share für ${meta.recipient || "—"} freigegeben, um den Schlüssel zu ersetzen.`
         : `${actor} hat den eigenen Escrow-Share für ${meta.recipient || "—"} freigegeben, um den Vault von ${meta.target_username || "—"} wiederherzustellen.`;
+      case "escrow.share_accept": return `${actor} hat die Rolle als Verwahrer angenommen.`;
+      case "escrow.share_decline": return `${actor} hat die Rolle als Verwahrer abgelehnt. Der neue Escrow-Schlüssel von ${meta.created_by || "—"} wurde verworfen.`;
+      case "escrow.pending_discard": return `${actor} hat den neuen Escrow-Schlüssel zurückgezogen, bevor alle Verwahrer angenommen hatten.`;
       case "escrow.deposit": return `${actor} hat den Vault-Schlüssel für den aktuellen Escrow-Schlüssel hinterlegt.`;
       case "admin.tenant.create": return `${actor} hat einen Tenant angelegt (${entry.resource_id}).`;
       case "admin.tenant.admin_create": return `${actor} hat ${target} als ersten Administrator des Tenants ${meta.tenant_name || "—"} angelegt.`;

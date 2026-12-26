@@ -205,3 +205,28 @@ test("a custodian keeps the share when renewing the vault key", async () => {
   const [moved] = await ctx.resealOwnShares(people[1].kp.secretKey, next.publicKey);
   assert.equal(ctx.openShare(moved.sealed_b64, made.public_key_b64, next.secretKey), before);
 });
+
+test("a custodian accepts only a share that opens, and refusing needs none", async () => {
+  const { ctx, C } = await setup();
+  const own = C.generateBoxKeyPair();
+  const other = C.generateBoxKeyPair();
+  const key = C.b64enc(C.generateBoxKeyPair().publicKey);
+  const sent = [];
+  ctx.postConfirmed = async (path, body) => { sent.push([path, body.accept]); };
+  ctx.vault.sk = own.secretKey;
+  const good = { escrow_public_key_b64: key, sealed_b64: ctx.sealShare("801ab", key, C.b64enc(own.publicKey)) };
+  const foreign = { escrow_public_key_b64: key, sealed_b64: ctx.sealShare("801ab", key, C.b64enc(other.publicKey)) };
+  await ctx.answerShare(good, true);
+  await assert.rejects(ctx.answerShare(foreign, true), /nicht öffnen/);
+  await ctx.answerShare(foreign, false);
+  assert.deepEqual(sent, [["/api/vault/escrow-shares/accept", true], ["/api/vault/escrow-shares/accept", false]]);
+});
+
+test("everybody is told who the custodians are", async () => {
+  const { ctx } = await setup();
+  const text = ctx.custodianNote({ escrow_k: 2, escrow_custodians: ["Anna A. (anna)", "bob"] });
+  assert.match(text, /Anna A\. \(anna\), bob/);
+  assert.match(text, /Je 2 davon/);
+  assert.equal(ctx.custodianNote({ escrow_custodians: [] }), "");
+  assert.match(read("js/app-directory.js"), /note: custodianNote\(/);
+});

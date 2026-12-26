@@ -88,8 +88,11 @@ function setupDirectory(ui) {
   }
 
   /** The same for the escrow key: who holds it can open the whole vault. */
-  function confirmEscrowKey(publicKeyB64, opts = {}) {
-    if (opts.ask) declinedKeys.clear(); // asked for on purpose
+  async function confirmEscrowKey(publicKeyB64, opts = {}) {
+    if (opts.ask) {
+      declinedKeys.clear(); // asked for on purpose
+      opts = { ...opts, note: custodianNote(await api("/api/vault/status")) };
+    }
     return confirmRecipientKey(ESCROW, "Escrow-Schlüssel", publicKeyB64, opts);
   }
 
@@ -99,7 +102,7 @@ function setupDirectory(ui) {
     const answer = keyDialog.then(async () => {
       if (isConfirmed(id, fp)) return true;
       if (Date.now() - (declinedKeys.get(id + fp) || 0) < DECLINED_MS) return false;
-      if (await askKey(id, name, knownKeys()[id]?.fp, fp)) {
+      if (await askKey(id, name, knownKeys()[id]?.fp, fp, opts.note)) {
         remember(id, name, fp);
         return true;
       }
@@ -128,13 +131,14 @@ function setupDirectory(ui) {
       : `Der Schlüssel von ${name} wurde auf diesem Gerät noch nicht verglichen. Der Vergleich stellt sicher, dass wirklich ${name} mitlesen kann und niemand sonst. ${where}`;
   }
 
-  function askKey(id, name, before, now) {
+  function askKey(id, name, before, now, note = "") {
     const changed = !!before && before !== now;
     return new Promise((resolve) => {
       const dlg = el(`<dialog class="panel reauth-dialog key-dialog" aria-labelledby="keyDlgTitle">
         <form method="dialog">
           <h2 id="keyDlgTitle"></h2>
           <p id="keyDlgMsg"></p>
+          ${note ? `<p data-note></p>` : ""}
           ${changed ? `<p class="hint">Bisheriger Fingerabdruck</p><code data-before></code>` : ""}
           <p class="hint">${changed ? "Neuer Fingerabdruck" : "Fingerabdruck"}</p><code data-now></code>
           <label class="inline"><input type="checkbox" id="keyDlgOk" required /> Ich habe den Fingerabdruck verglichen, er stimmt überein.</label>
@@ -145,6 +149,7 @@ function setupDirectory(ui) {
         </form></dialog>`);
       dlg.querySelector("#keyDlgTitle").textContent = changed ? "Schlüssel hat sich geändert" : "Schlüssel vergleichen";
       dlg.querySelector("#keyDlgMsg").textContent = keyQuestion(id, name, changed);
+      if (note) dlg.querySelector("[data-note]").textContent = note;
       if (changed) dlg.querySelector("[data-before]").textContent = before;
       dlg.querySelector("[data-now]").textContent = now;
       const ok = dlg.querySelector('button[type="submit"]');

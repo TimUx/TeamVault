@@ -350,21 +350,26 @@ Im Modus `admin_escrow` wird der Benutzer-SK zusätzlich per NaCl-box an den Ten
 
 Der Escrow-Private-Key wird im Browser eines Admins erzeugt und sofort in `k` aus `n` Shamir-Shares aufgeteilt (`secrets.js`). Der Browser versiegelt jeden Share per NaCl-box zusammen mit dem zugehörigen Escrow-Public-Key für den Vault-Schlüssel eines Verwahrers und verwirft den Private Key. Der Server speichert die versiegelten Shares beim jeweiligen Benutzer. Erneuert ein Verwahrer sein Schlüsselpaar, versiegelt sein Browser den Share im selben Schritt neu. Der Fingerabdruck der Verwahrer wird wie beim Teilen gegen den zuletzt bekannten geprüft.
 
+Ein neuer Schlüssel gilt erst, wenn jeder Verwahrer seinen Share geöffnet und die Rolle mit 2FA-Code oder Login-Passwort angenommen hat. Vorher gibt der Server ihn nicht zum Hinterlegen heraus und nimmt keine Hüllen dafür an; ein bisheriger Schlüssel bleibt samt Shares erhalten. Eine Ablehnung oder das Zurückziehen stellt den bisherigen Stand wieder her. Beim Hinterlegen zeigt der Browser jedem Benutzer die Verwahrer und die nötige Anzahl.
+
 Ohne Escrow-Schlüssel ist Onboarding möglich. Fehlt die Escrow-Hülle eines Benutzers oder gehört sie zu einem früheren Schlüssel, bietet sein Browser nach dem Entsperren an, sie neu zu hinterlegen. Den Escrow-Public-Key nennt der Server. Der Browser versiegelt den SK deshalb nur, wenn der Benutzer den Fingerprint dieses Schlüssels auf dem Gerät bestätigt oder das bestätigte Schlüsselverzeichnis ihn signiert hat (6.3). Das gilt auch beim Erneuern der Schlüssel und beim Ändern des Master-Passworts; ohne Bestätigung bleibt dort die bisherige Hülle, und nach dem Erneuern gibt es bis zur Bestätigung keine. Eine aktuelle Hülle lässt sich auf diesem Weg nicht überschreiben.
 
 Zum Ersetzen des Escrow-Schlüssels muss der Client eine an den bisherigen Schlüssel verschlüsselte Challenge öffnen (Zeremonie, 24 Stunden). Dafür versiegeln die Verwahrer ihren Share für den Admin, der ersetzt. Schlüssel aus Versionen bis 1.6.6 haben keine gespeicherten Shares; dort werden die alten Shares eingetippt.
 
 **Wiederherstellung eines Benutzers:**
 
+Setzt ein Admin Login-Passwort, 2FA oder Passkeys eines anderen Kontos zurück, nimmt der Server für dieses Konto 48 Stunden lang keinen Antrag an (`access_reset_at`). Sonst könnte der Admin sich sofort als diese Person anmelden und den Antrag selbst stellen.
+
 1. Der Browser des angemeldeten Benutzers erzeugt ein Einmal-Schlüsselpaar und versiegelt dessen privaten Teil mit dem neuen Master-Passwort. Der Server speichert Public Key und Hülle (7 Tage gültig).
 2. Ein Admin vergleicht den Prüfcode (80 Bit des SHA-256 über den Einmal-Public-Key) außerhalb von TeamVault mit dem Benutzer und gibt frei.
 3. Die Verwahrer vergleichen den Code ebenfalls und versiegeln ihren Share für diesen Admin. Dessen Browser setzt `k` Shares zusammen, prüft das Ergebnis gegen den Escrow-Public-Key, öffnet die Escrow-Hülle, prüft den SK gegen den Public Key des Benutzers und versiegelt ihn per NaCl-box für den Einmal-Schlüssel.
 4. Der Browser des Benutzers öffnet beides, prüft den SK erneut, versiegelt ihn mit dem neuen Master-Passwort. Die Escrow-Hülle bleibt.
 
-Der Server sieht weder SK noch Shares im Klartext. Weil `k` mindestens 2 ist, kann ein Admin allein die Hülle nicht öffnen; das erzwingt die Kryptografie, nicht nur der Server. Bei Escrow-Schlüsseln bis 1.6.6 gibt stattdessen ein zweiter Admin die alten Shares ein, dort erzwingt nur der Server zwei Personen. Der Server schließt API-Keys aus, bindet jeden Schritt an den verglichenen Einmal-Schlüssel und protokolliert ihn. Beim Öffnen liegen Escrow-Private-Key und Benutzer-SK kurz im Speicher des Admin-Browsers; diesem Gerät und der Person muss vertraut werden. Wer den Verdacht hat, dass dort etwas abgegriffen wurde, ersetzt den Escrow-Schlüssel.
+Der Server sieht weder SK noch Shares im Klartext. Weil `k` mindestens 2 ist, öffnet ein einzelner Share die Hülle nicht; das erzwingt die Kryptografie. Dass hinter den Shares **verschiedene Personen** stehen, kann TeamVault nicht prüfen, siehe Grenzen. Bei Escrow-Schlüsseln bis 1.6.6 gibt stattdessen ein zweiter Admin die alten Shares ein, dort erzwingt nur der Server zwei Personen. Der Server schließt API-Keys aus, bindet jeden Schritt an den verglichenen Einmal-Schlüssel und protokolliert ihn. Beim Öffnen liegen Escrow-Private-Key und Benutzer-SK kurz im Speicher des Admin-Browsers; diesem Gerät und der Person muss vertraut werden. Wer den Verdacht hat, dass dort etwas abgegriffen wurde, ersetzt den Escrow-Schlüssel.
 
 **Grenzen und Betrieb:**
 
+- Ein Admin kann Konten anlegen und so selbst mehrere Verwahrer stellen. Dagegen helfen nur die sichtbaren Namen der Verwahrer, das Audit-Log und die Wartezeit nach einem Reset. Diese greift nicht, wenn sich jemand über ein verändertes LDAP-Verzeichnis oder SSO als die Person anmeldet, und sie gilt nicht gegenüber Personen mit Zugriff auf Server oder Datenbank.
 - Ausreichend viele Shares sind kryptografisch gleichwertig zum Escrow-Private-Key. Wer den Schlüssel mit manipulierter Software erzeugt, kann ihn behalten.
 - Die Wiederherstellung läuft nur über die Web-App. `tvcli` und Desktop-App bieten sie nicht an.
 - Wer genug Shares und eine Kopie der Datenbank hat, braucht den Ablauf nicht. Das gilt auch, wenn sich genug Verwahrer absprechen.

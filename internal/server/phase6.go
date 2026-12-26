@@ -1002,7 +1002,7 @@ func (a *API) handleMigrateStorage(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) handleEscrowPubKeyGet(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
-	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	ten, err := a.tenantWithActiveKey(r.Context(), sess.TenantID)
 	if err != nil || len(ten.EscrowPublicKey) != 32 {
 		writeErr(w, http.StatusNotFound, "escrow public key not configured")
 		return

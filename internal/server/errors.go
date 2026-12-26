@@ -169,6 +169,7 @@ var germanErrors = map[string]string{
 	"corrupt envelope":         "Der gespeicherte Schlüssel ist beschädigt. Bitte an einen Administrator wenden.",
 	"corrupt key blob":         "Der gespeicherte Schlüssel ist beschädigt. Bitte an einen Administrator wenden.",
 	"challenge":                "Die Bestätigung konnte nicht vorbereitet werden. Bitte noch einmal versuchen.",
+	"accept required":          "Bitte annehmen oder ablehnen.",
 	"escrow envelope required": "Die Wiederherstellungskopie fehlt. Bitte die Seite neu laden.",
 	"escrow public key already set; use replace ceremony":      "Es gibt schon einen Escrow-Schlüssel. Bitte „Ersetzen“ verwenden.",
 	"escrow public key not configured":                         "Es ist noch kein Escrow-Schlüssel eingerichtet.",

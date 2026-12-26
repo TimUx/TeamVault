@@ -165,6 +165,15 @@ func (a *API) handleResetPasskeys(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, err)
 		return
 	}
+	if len(creds) > 0 {
+		if _, err := a.changeUser(r.Context(), u.TenantID, u.ID, func(u *store.UserRecord) error {
+			markAccessReset(sess, u)
+			return nil
+		}); err != nil {
+			writeInternal(w, err)
+			return
+		}
+	}
 	for _, c := range creds {
 		if err := a.App.Vault.DeleteWebAuthnCredential(r.Context(), u.TenantID, c.ID); err != nil {
 			writeInternal(w, err)
@@ -174,6 +183,9 @@ func (a *API) handleResetPasskeys(w http.ResponseWriter, r *http.Request) {
 	a.Sessions.DeleteByUser(u.ID)
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "admin.user.passkeys_reset", *u, map[string]any{"count": len(creds)})) {
 		return
+	}
+	if len(creds) > 0 {
+		a.mailAccessReset(sess, *u, "die Passkeys")
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"removed": len(creds)})
 }

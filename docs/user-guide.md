@@ -325,6 +325,10 @@ Falls Sie gerade **Offline entsperren** gewählt haben, nutzen Sie darunter **On
 
 **Modus Admin-Escrow (kein Recovery-Kit):** Unter **Recovery-Optionen anzeigen** ein neues Master-Passwort wählen und **Wiederherstellung beantragen**. TeamVault nennt Ihnen einen Prüfcode und die Personen, die helfen können. Nennen Sie ihnen den Code persönlich oder am Telefon, nicht per E-Mail. Haben alle zugestimmt, melden Sie sich erneut an und schließen mit dem neuen Master-Passwort ab. Der Antrag gilt 7 Tage. Merken Sie sich das neue Passwort gut, es ist für den Abschluss nötig.
 
+**Antrag noch nicht möglich:** Hat die Administration Ihr Login-Passwort, Ihre 2FA oder Ihre Passkeys zurückgesetzt, können Sie den Antrag erst 48 Stunden danach stellen. TeamVault nennt den Zeitpunkt. Haben Sie das Zurücksetzen nicht veranlasst, informieren Sie sofort eine andere Person aus der Administration.
+
+**Sie sollen Verwahrer werden:** Nach dem Entsperren fragt TeamVault, ob Sie einen Escrow-Share verwahren möchten, und nennt alle Verwahrer. Nehmen Sie nur an, wenn Sie alle kennen und jede Person ein eigenes Konto hat. Lehnen Sie ab, wird der neue Schlüssel verworfen.
+
 **Sie verwahren einen Escrow-Share:** Erscheint nach dem Entsperren der Hinweis, dass Ihr Share gebraucht wird, rufen Sie die genannte Person an und lassen sich den Prüfcode nennen. Geben Sie den Share nur frei, wenn der Code stimmt und Sie sicher sind, mit wem Sie sprechen. Mit genug Shares lassen sich alle hinterlegten Vaults öffnen.
 
 In der Desktop-App läuft Recovery ebenfalls über die Web-App: im Unlock-Schritt **Recovery im Web öffnen** und dort dem Recovery-Ablauf folgen.

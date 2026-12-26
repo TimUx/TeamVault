@@ -96,6 +96,18 @@ async function releaseEscrowShare(c) {
   });
 }
 
+/** Who can use the escrow key together. Empty for keys from before the custodians. */
+function custodianNote(st) {
+  if (!st.escrow_k) return "";
+  return `Den Escrow-Schlüssel verwahren: ${st.escrow_custodians.join(", ")}. Je ${st.escrow_k} davon können ihn gemeinsam verwenden. Kennen Sie eine dieser Personen nicht, fragen Sie nach, bevor Sie zustimmen.`;
+}
+
+/** The custodian's answer. Accepting requires that the share can really be opened. */
+async function answerShare(s, accept) {
+  if (accept) openShare(s.sealed_b64, s.escrow_public_key_b64, vault.sk);
+  await postConfirmed("/api/vault/escrow-shares/accept", { escrow_public_key_b64: s.escrow_public_key_b64, accept });
+}
+
 /** Moves the caller's shares to a new vault key. An unreadable one is dropped. */
 async function resealOwnShares(oldSk, newPub) {
   const { shares } = await api("/api/vault/escrow-shares");
@@ -254,7 +266,10 @@ function setupRecovery(ui) {
     if (!inEscrow) return;
     const q = await api("/api/vault/recovery");
     const show = (id, on) => { n.querySelector(id).hidden = !on; };
-    show("#escrowAsk", q.status === "none" && q.available);
+    const wait = q.status === "none" && q.available && q.not_before;
+    show("#escrowBlocked", !!wait);
+    if (wait) n.querySelector("#escrowBlockedText").textContent = `Ihre Anmeldung wurde vor Kurzem durch die Administration zurückgesetzt. Zum Schutz Ihres Vaults ist ein Antrag erst ab ${ui.formatTime(q.not_before)} möglich. Haben Sie das Zurücksetzen nicht veranlasst, informieren Sie bitte sofort eine andere Person aus der Administration.`;
+    show("#escrowAsk", q.status === "none" && q.available && !wait);
     show("#escrowNone", q.status === "none" && !q.available);
     show("#escrowWait", q.status === "requested" || q.status === "approved");
     show("#escrowReady", q.status === "ready");
@@ -419,12 +434,51 @@ function setupRecovery(ui) {
   async function loadShareCases() {
     n.querySelectorAll("[id^=shareNotice]").forEach((x) => x.remove());
     if (!vault.sk || vault.offlineMode || vault.me?.recovery_mode !== "admin_escrow") return;
-    const { cases } = await api("/api/vault/escrow-shares");
+    const { shares, cases } = await api("/api/vault/escrow-shares");
+    const offer = shares.find((s) => s.waiting);
+    if (offer) {
+      ui.addNotice("shareNoticeOffer", `${offer.by} hat Sie als Verwahrer für den Escrow-Schlüssel ausgewählt. Er gilt erst, wenn alle Verwahrer angenommen haben.`, {
+        action: "Ansehen", onAction: () => decideShare(offer).catch((e) => alert(e.message)),
+      });
+    }
     cases.filter((c) => !c.released).forEach((c, i) => {
       const what = c.kind === "replace"
         ? `${c.name} möchte den Escrow-Schlüssel ersetzen. Dafür wird Ihr Share gebraucht.`
         : `${c.name} hat das Master-Passwort vergessen. Für die Wiederherstellung wird Ihr Share gebraucht.`;
       ui.addNotice("shareNotice" + i, what, { action: "Share freigeben", onAction: () => release(c).catch((e) => alert(e.message)) });
+    });
+  }
+
+  async function decideShare(s) {
+    const accept = await askCustodian(s);
+    if (accept === null) return;
+    await answerShare(s, accept);
+    await loadShareCases();
+    await offerEscrowCopy();
+    if (!n.querySelector("#adminFull").hidden && !n.querySelector("#adminPane").hidden) await loadEscrow();
+  }
+
+  /** Resolves to true, false or null when closed without an answer. */
+  function askCustodian(s) {
+    return new Promise((resolve) => {
+      let answer = null;
+      const dlg = el(`<dialog class="panel reauth-dialog key-dialog" aria-labelledby="custDlgTitle">
+        <h2 id="custDlgTitle">Escrow-Share verwahren</h2>
+        <p data-who></p>
+        <p>Vergisst jemand das Master-Passwort, werden Sie um Ihren Share gebeten. Geben Sie ihn nur frei, wenn Sie persönlich oder am Telefon mit der Person gesprochen haben. Genug Shares zusammen öffnen jeden hinterlegten Vault.</p>
+        <p>Nehmen Sie nur an, wenn Sie alle genannten Personen kennen und jede davon ein eigenes Konto hat. Lehnen Sie ab, wird dieser Escrow-Schlüssel verworfen.</p>
+        <div class="row">
+          <button class="btn-accent" type="button" data-yes>Annehmen</button>
+          <button class="btn-danger" type="button" data-no>Ablehnen</button>
+          <button class="btn-ghost" type="button" data-later autofocus>Später</button>
+        </div></dialog>`);
+      dlg.querySelector("[data-who]").textContent = `${s.by} hat den Escrow-Schlüssel erzeugt. Verwahrer sind: ${s.custodians.join(", ")}. Nötig sind ${s.k} Shares.`;
+      dlg.querySelector("[data-yes]").onclick = () => { answer = true; dlg.close(); };
+      dlg.querySelector("[data-no]").onclick = () => { answer = false; dlg.close(); };
+      dlg.querySelector("[data-later]").onclick = () => dlg.close();
+      dlg.onclose = () => { dlg.remove(); resolve(answer); };
+      document.body.appendChild(dlg);
+      dlg.showModal();
     });
   }
 
@@ -451,9 +505,11 @@ function setupRecovery(ui) {
     const inMode = st.recovery_mode === "admin_escrow";
     const rep = st.replace;
     const ready = !!rep?.mine && rep.have >= rep.need;
+    const waiting = inMode && st.waiting.length > 0;
     const lines = [];
     if (!inMode) lines.push("Diese Organisation verwendet Recovery-Kits. Ein Escrow-Schlüssel wird erst im Modus Admin-Escrow gebraucht.");
     else if (!st.has_key) lines.push("Es gibt noch keinen Escrow-Schlüssel. Vergisst jemand das Master-Passwort, ist keine Wiederherstellung möglich.");
+    else if (waiting) lines.push(`Der neue Escrow-Schlüssel von ${st.by} gilt erst, wenn alle Verwahrer angenommen haben. Es fehlen: ${st.waiting.join(", ")}.` + (st.has_former_key ? " Bis dahin gilt der bisherige Schlüssel weiter, neue Vaults werden aber noch nicht hinterlegt." : " Bis dahin ist keine Wiederherstellung möglich."));
     else if (st.legacy) lines.push("Der Escrow-Schlüssel stammt aus einer früheren Version. Seine Shares lagen in einer Datei. Bitte ersetzen Sie ihn und bewahren Sie die alten Shares auf, bis alle Vaults umgestellt sind.");
     else {
       lines.push(`Für eine Wiederherstellung sind ${st.k} Shares nötig. Verwahrer: ${st.custodians.join(", ") || "keine"}.`);
@@ -461,14 +517,15 @@ function setupRecovery(ui) {
       if (st.custodians.length < st.k) lines.push("Das reicht nicht mehr für eine Wiederherstellung. Aktivieren Sie gesperrte Verwahrer wieder.");
       else if (tooFew(st)) lines.push("Fällt noch jemand aus, ist keine Wiederherstellung mehr möglich. Bitte den Schlüssel jetzt ersetzen.");
     }
-    if (inMode && st.has_key && st.outdated) lines.push(`${st.outdated === 1 ? "Ein Vault ist" : `${st.outdated} Vaults sind`} noch nicht für diesen Schlüssel hinterlegt. Das geschieht beim nächsten Entsperren im Browser, sobald die Person dem Schlüssel vertraut.`);
+    if (inMode && st.has_key && !waiting && st.outdated) lines.push(`${st.outdated === 1 ? "Ein Vault ist" : `${st.outdated} Vaults sind`} noch nicht für diesen Schlüssel hinterlegt. Das geschieht beim nächsten Entsperren im Browser, sobald die Person dem Schlüssel vertraut.`);
     n.querySelector("#escrowState").textContent = lines.join(" ");
-    await paintEscrowKey(inMode && st.has_key);
+    await paintEscrowKey(inMode && st.has_key && !waiting && st.public_key_b64);
+    show("#escrowWaiting", waiting);
     show("#escrowForm", inMode && (!st.has_key || st.legacy || ready));
     show("#escrowLegacy", inMode && st.legacy);
     show("#escrow_gen", !st.has_key);
     show("#escrow_replace", st.has_key);
-    show("#escrowBeginRow", inMode && st.has_key && !st.legacy && !rep);
+    show("#escrowBeginRow", inMode && st.has_key && !st.legacy && !rep && !waiting);
     show("#escrowPending", !!rep && !st.legacy);
     if (rep && !st.legacy) {
       n.querySelector("#escrowPendingText").textContent = `${rep.mine ? "Sie ersetzen" : `${rep.by} ersetzt`} gerade den Schlüssel: ${rep.have} von ${rep.need} Shares freigegeben, gültig bis ${ui.formatTime(rep.expires_at)}.` +
@@ -484,10 +541,10 @@ function setupRecovery(ui) {
   }
 
   /** Members ask the admins for this fingerprint, so an exchanged key must stand out here. */
-  async function paintEscrowKey(exists) {
-    n.querySelector("#escrowKey").hidden = !exists;
-    if (!exists) return;
-    const { fp, trusted, unsigned } = await ui.escrowKeyState((await api("/api/vault/status")).escrow_public_key_b64);
+  async function paintEscrowKey(key) {
+    n.querySelector("#escrowKey").hidden = !key;
+    if (!key) return;
+    const { fp, trusted, unsigned } = await ui.escrowKeyState(key);
     n.querySelector("#escrowFingerprint").textContent = fp;
     const warn = n.querySelector("#escrowKeyWarn");
     warn.hidden = trusted;
@@ -502,7 +559,9 @@ function setupRecovery(ui) {
     if (vault.offlineMode || vault.me?.recovery_mode !== "admin_escrow") return;
     const state = await depositEscrowCopy((key) => ui.confirmEscrowKey(key, { ask }));
     if (state === "stored") {
-      ui.addNotice("escrowDeposit", "Ihr Vault-Schlüssel ist jetzt für den aktuellen Escrow-Schlüssel hinterlegt. Vergessen Sie Ihr Master-Passwort, kann die Administration mit den Verwahrern helfen.");
+      const st = await api("/api/vault/status");
+      ui.addNotice("escrowDeposit", "Ihr Vault-Schlüssel ist jetzt für den aktuellen Escrow-Schlüssel hinterlegt. Vergessen Sie Ihr Master-Passwort, kann die Administration mit den Verwahrern helfen." +
+        (st.escrow_k ? ` Verwahrer sind: ${st.escrow_custodians.join(", ")}. Kennen Sie eine dieser Personen nicht, fragen Sie bitte nach.` : ""));
     } else if (state === "unconfirmed") {
       ui.addNotice("escrowDeposit", "Ihre Organisation möchte Ihren Vault-Schlüssel für den Notfall hinterlegen. Vergleichen Sie dazu einmal den Fingerabdruck des Escrow-Schlüssels. Bis dahin ist ein vergessenes Master-Passwort nicht wiederherstellbar.", {
         action: "Fingerabdruck vergleichen", onAction: () => offerEscrowCopy(true).catch((e) => alert(e.message)),
@@ -513,7 +572,7 @@ function setupRecovery(ui) {
   }
 
   function tooFew(st) {
-    return !st.legacy && st.has_key && (st.custodians.length < st.k || (st.lost.length > 0 && st.custodians.length === st.k));
+    return !st.legacy && st.has_key && !st.waiting.length && (st.custodians.length < st.k || (st.lost.length > 0 && st.custodians.length === st.k));
   }
 
   function openTab(tab) {
@@ -570,7 +629,7 @@ function setupRecovery(ui) {
   }
   const neededShares = () => Number(n.querySelector("#shamir_k").value);
 
-  escrowAction("#escrow_gen", "Escrow-Schlüssel gespeichert. Jeder Verwahrer hat seinen Share im eigenen Vault.", async () => {
+  escrowAction("#escrow_gen", "Escrow-Schlüssel gespeichert. Er gilt, sobald alle Verwahrer ihre Rolle angenommen haben. Sie werden nach dem Entsperren gefragt.", async () => {
     const made = createEscrowKey(neededShares(), await chosenCustodians());
     await postConfirmed("/api/admin/tenant/escrow-pubkey", made);
     await ui.trustNewEscrowKey(made.public_key_b64);
@@ -578,11 +637,15 @@ function setupRecovery(ui) {
   escrowAction("#escrow_begin", "Die Verwahrer sehen Ihre Anfrage nach dem Entsperren.", () => postConfirmed("/api/admin/tenant/escrow/replace/begin", {}));
   escrowAction("#escrow_cancel", "Ersetzen abgebrochen. Der bisherige Schlüssel gilt weiter.", () => api("/api/admin/tenant/escrow/replace", { method: "DELETE" }));
   escrowAction("#escrow_confirm", "", async () => {
-    const st = await api("/api/vault/status");
-    if (!(await ui.signEscrowKey(st.escrow_public_key_b64))) throw new Error("Abgebrochen. Der Escrow-Schlüssel ist nicht bestätigt.");
+    if (!(await ui.signEscrowKey(escrowState.public_key_b64))) throw new Error("Abgebrochen. Der Escrow-Schlüssel ist nicht bestätigt.");
   });
   escrowAction("#escrow_reload", "Stand aktualisiert.", async () => {});
-  escrowAction("#escrow_replace", "Escrow-Schlüssel ersetzt. Die anderen Vaults werden beim nächsten Entsperren umgestellt.", async () => {
+  escrowAction("#escrow_waiting_reload", "Stand aktualisiert.", async () => {});
+  escrowAction("#escrow_discard", "", async () => {
+    if (!confirm("Neuen Escrow-Schlüssel zurückziehen? Die Verwahrer müssen danach neu gewählt werden.")) return;
+    await api("/api/admin/tenant/escrow/pending", { method: "DELETE" });
+  });
+  escrowAction("#escrow_replace", "Neuer Escrow-Schlüssel gespeichert. Er gilt, sobald alle Verwahrer ihre Rolle angenommen haben. Danach werden die Vaults beim nächsten Entsperren umgestellt.", async () => {
     let old = null;
     try {
       const people = await chosenCustodians();
