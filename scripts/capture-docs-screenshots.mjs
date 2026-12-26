@@ -665,8 +665,10 @@ async function main() {
   await page.fill("#ndisplay", "Alice");
   await page.fill("#npw", "Tk7#wQz-Lx92mRb4");
   await page.click("#ucreate");
-  await page.waitForTimeout(800);
-  await page.click("#userCreateClose").catch(() => {});
+  await page.fill("#reauthValue", LOGIN_PW);
+  await page.click(".reauth-dialog button[type=submit]");
+  await page.waitForSelector(".reauth-dialog", { state: "detached" });
+  await page.waitForSelector("#userCreateModal", { state: "hidden" });
 
   await page.click('[data-nav="admin:groups"]');
   await page.waitForTimeout(500);
