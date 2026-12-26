@@ -160,7 +160,7 @@ Topbar-Theme nutzt flache Inline-SVG-Icons (kein externes Icon-CDN). Jeder Unter
 
 - **Benutzer anlegen** öffnet ein **Modal** (nicht mehr am Seitenende): Auth-Backend (lokal / LDAP), Benutzername, Anzeigename, E-Mail; bei **lokal** Login-Passwort (Policy wie Setup-Admin). LDAP-User ohne Passwort in TeamVault.
 - **Ansicht:** Tabelle (Standard), Liste oder Kacheln — Umschalter in der Toolbar
-- **Bearbeiten:** Anzeigename, E-Mail, Rollen (deutsche Bezeichnungen in der UI); für lokale User optional neues Login-Passwort (gleiche Policy). Neues Passwort oder geänderte Rollen bestätigt der Admin mit dem eigenen 2FA-Code oder Login-Passwort
+- **Bearbeiten:** Anzeigename, E-Mail, Rollen (deutsche Bezeichnungen in der UI); für lokale User optional neues Login-Passwort (gleiche Policy). Jede Änderung bestätigt der Admin mit dem eigenen 2FA-Code oder Login-Passwort. Ändert sich die E-Mail-Adresse, geht eine Nachricht an die **bisherige** Adresse (mit eingerichtetem SMTP), und das Audit-Log nennt beide Adressen
 - Status und Auth-Backend mit **deutschen Labels** (z. B. *Aktiv*, *Lokal*, *LDAP/AD*)
 - **LDAP-Verzeichnis** (wenn LDAP aktiv): Verzeichnis durchsuchen und User **vor der ersten Anmeldung importieren** — danach Gruppen zuweisen ohne JIT-Login
 
@@ -467,11 +467,12 @@ Damit eine offene oder übernommene Sitzung nicht reicht, verlangt TeamVault den
 
 - Backup herunterladen oder wiederherstellen, Speicher umziehen
 - API-Key anlegen
-- Benutzer deaktivieren oder aktivieren, Tenant deaktivieren oder aktivieren
+- Benutzer anlegen, bearbeiten, deaktivieren oder aktivieren
+- Tenant anlegen, deaktivieren oder aktivieren, zentrales LDAP für einen Tenant erlauben oder sperren
 - Recovery-Modus, Mailvorlagen sowie Zugriff & Proxy ändern
 - LDAP, SSO, Mail, Firmen-CA, Richtlinien und Sicherheitsvorgaben der Organisation speichern
 
-**API-Keys** können diese Aktionen nicht mehr ausführen. Ausnahmen: Backups herunterladen und Benutzer deaktivieren, damit Skripte zum Sichern und für ausgeschiedene Personen weiter laufen. Skripte, die Einstellungen per API-Key ändern, müssen Sie nach dem Update ersetzen.
+**API-Keys** können diese Aktionen nicht mehr ausführen. Ausnahmen: Backups herunterladen sowie Benutzer anlegen (nur mit der Rolle Mitglied) und deaktivieren, damit Skripte zum Sichern und für neue oder ausgeschiedene Personen weiter laufen. Skripte, die Einstellungen per API-Key ändern, müssen Sie nach dem Update ersetzen.
 
 ### 3.13 Besonders schützenswerte Konten
 

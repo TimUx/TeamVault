@@ -34,6 +34,7 @@ func TestPasswordAndRolesNeedConfirmation(t *testing.T) {
 			"edit":         {http.MethodPut, path, map[string]any{"display_name": "Berta", "password": newPW}},
 			"edit roles":   {http.MethodPut, path, map[string]any{"display_name": "Berta", "roles": roles}},
 			"drop a role":  {http.MethodPut, path, map[string]any{"roles": []string{"auditor"}}},
+			"name":         {http.MethodPut, path, map[string]any{"display_name": "B."}},
 			"wrong person": {http.MethodPost, path + "/password", map[string]any{"password": newPW, "reauth_password": newPW}},
 		}
 		for name, c := range calls {
@@ -49,9 +50,9 @@ func TestPasswordAndRolesNeedConfirmation(t *testing.T) {
 			t.Fatalf("password was changed: %d", code)
 		}
 
-		// Name and e-mail alone, with the roles as they are, need no confirmation.
-		if code, out := e.as("", "", e.admin, http.MethodPut, path, map[string]any{"display_name": "B.", "roles": []string{"member"}}); code != http.StatusOK {
-			t.Fatalf("name only: %d %v", code, out)
+		// Everything as it is needs no confirmation.
+		if code, out := e.as("", "", e.admin, http.MethodPut, path, map[string]any{"display_name": "berta", "roles": []string{"member"}}); code != http.StatusOK {
+			t.Fatalf("nothing changed: %d %v", code, out)
 		}
 		c := calls["roles"]
 		c.body["reauth_password"] = testPW

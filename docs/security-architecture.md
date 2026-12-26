@@ -366,7 +366,7 @@ Zum Ersetzen des Escrow-Schlüssels muss der Client eine an den bisherigen Schl�
 
 **Wiederherstellung eines Benutzers:**
 
-Setzt ein Admin Login-Passwort, 2FA oder Passkeys eines anderen Kontos zurück, nimmt der Server für dieses Konto 48 Stunden lang keinen Antrag an (`access_reset_at`). Sonst könnte der Admin sich sofort als diese Person anmelden und den Antrag selbst stellen.
+Setzt ein Admin Login-Passwort, 2FA oder Passkeys eines anderen Kontos zurück, nimmt der Server für dieses Konto 48 Stunden lang keinen Antrag an (`access_reset_at`). Sonst könnte der Admin sich sofort als diese Person anmelden und den Antrag selbst stellen. Name und E-Mail-Adresse eines Kontos ändert ein Admin nur mit erneuter Bestätigung. Die Nachricht darüber geht an die bisherige Adresse, damit sich die Warnung vor einem Reset nicht unbemerkt umleiten lässt.
 
 1. Der Browser des angemeldeten Benutzers erzeugt ein Einmal-Schlüsselpaar und versiegelt dessen privaten Teil mit dem neuen Master-Passwort. Der Server speichert Public Key und Hülle (7 Tage gültig).
 2. Ein Admin vergleicht den Prüfcode (80 Bit des SHA-256 über den Einmal-Public-Key) außerhalb von TeamVault mit dem Benutzer und gibt frei.
