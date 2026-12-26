@@ -441,7 +441,7 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		!a.confirmAdmin(w, r, sess, body.reauthProof, "Login-Passwort oder Rollen eines Benutzers werden geändert.") {
 		return
 	}
-	if !a.saveUser(w, r, before, u) {
+	if !a.saveUserRoles(w, r, before, u) {
 		return
 	}
 	if body.Password != "" {

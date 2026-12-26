@@ -158,7 +158,8 @@ components:
         enabled: { type: boolean }
         host: { type: string }
         port: { type: integer }
-        use_tls: { type: boolean }
+        use_tls: { type: boolean, description: LDAPS }
+        start_tls: { type: boolean, description: "Upgrade with StartTLS. An active connection without encryption is refused (400)" }
         insecure_skip_verify: { type: boolean }
         bind_dn: { type: string }
         bind_password: { type: string, description: 'Never returned. Empty or "***" keeps the stored one while host, port, bind_dn and TLS settings stay the same' }

@@ -95,7 +95,9 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "tenant mismatch")
 		return
 	}
-	if !a.confirmRequest(w, r, sess, "Die LDAP-Verbindung wird geändert.") {
+	a.ldapRightsMu.Lock()
+	defer a.ldapRightsMu.Unlock()
+	if !a.mayChangeTenantLDAP(w, r, sess) || !a.confirmRequest(w, r, sess, "Die LDAP-Verbindung wird geändert.") {
 		return
 	}
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
@@ -117,8 +119,7 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		body.CACertPEM = ""
-		if err := ldapauth.ValidateTLS(body.Config); err != nil {
-			writeErr(w, http.StatusBadRequest, err.Error())
+		if !validLDAP(w, body.Config) {
 			return false
 		}
 		found := false
@@ -150,7 +151,9 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleDeleteLDAPConn(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := r.PathValue("id")
-	if !a.confirmRequest(w, r, sess, "Die LDAP-Verbindung wird geändert.") {
+	a.ldapRightsMu.Lock()
+	defer a.ldapRightsMu.Unlock()
+	if !a.mayChangeTenantLDAP(w, r, sess) || !a.confirmRequest(w, r, sess, "Die LDAP-Verbindung wird geändert.") {
 		return
 	}
 	var removed ldapauth.Config
@@ -354,7 +357,7 @@ func (a *API) handleSetRoles(w http.ResponseWriter, r *http.Request) {
 	before := *u
 	raw, _ := json.Marshal(body.Roles)
 	u.RolesJSON = string(raw)
-	if !a.saveUser(w, r, before, u) {
+	if !a.saveUserRoles(w, r, before, u) {
 		return
 	}
 	a.Sessions.DeleteByUser(u.ID)

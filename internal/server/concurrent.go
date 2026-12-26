@@ -39,6 +39,14 @@ func (a *API) saveUser(w http.ResponseWriter, r *http.Request, before store.User
 	return a.storeOK(w, a.App.Vault.UpdateUser(r.Context(), before, *u))
 }
 
+// saveUserRoles is saveUser for changes that may make someone platform admin,
+// see mayChangeTenantLDAP.
+func (a *API) saveUserRoles(w http.ResponseWriter, r *http.Request, before store.UserRecord, u *store.UserRecord) bool {
+	a.ldapRightsMu.Lock()
+	defer a.ldapRightsMu.Unlock()
+	return a.saveUser(w, r, before, u)
+}
+
 func (a *API) storeOK(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:

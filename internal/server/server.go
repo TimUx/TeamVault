@@ -53,6 +53,7 @@ type API struct {
 	leaks          *breach.List
 	secretEditMu   sync.Mutex // makes "compare revision, then write" one step
 	tenantStatusMu sync.Mutex // "own tenant is active, then change another" is one step
+	ldapRightsMu   sync.Mutex // "no platform admin uses this LDAP, then change it" is one step
 	recoveryMu     sync.Mutex // one change to a recovery request at a time
 
 	backupMu     sync.Mutex // one automatic backup at a time

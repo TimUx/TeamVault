@@ -238,7 +238,9 @@ Sidebar **Administration → LDAP**:
 
 - Optional, **nur Login-Bind** (nie Autorisierung)
 - Felder: Host, Port, Base DN, Bind DN/Passwort, User-Filter
-- **LDAPS / TLS** (üblich Port 636). Der Hostname muss zum Zertifikat (CN/SAN) passen. Ohne TLS gehen alle Anmeldepasswörter im Klartext durchs Netz; Plattform-Admins sehen dann einen Hinweis über dem Vault.
+- **Verschlüsselung:** LDAPS (üblich Port 636) oder StartTLS (üblich Port 389). Der Hostname muss zum Zertifikat (CN/SAN) passen.
+- **Ohne Verschlüsselung** gehen alle Anmeldepasswörter im Klartext durchs Netz. TeamVault speichert und testet eine solche Verbindung nicht mehr. Bestehende arbeiten nach dem Update weiter, lassen sich aber nur verschlüsselt neu speichern; Plattform-Admins sehen einen Hinweis über dem Vault. Geht es übergangsweise nicht anders, `TEAMVAULT_LDAP_ALLOW_PLAINTEXT=1` setzen.
+- **Plattform-Admins** möglichst als lokale Konten mit 2FA führen. Meldet sich einer über LDAP an, kann der Tenant-Admin dieser Organisation die LDAP-Verbindung nicht mehr ändern. Prüfen Sie die Verbindung, bevor Sie einem LDAP-Konto diese Rolle geben: Wer den LDAP-Server betreibt, kann sich als dieses Konto anmelden.
 - TLS-Vertrauen über die zentrale Firmen-CA (nicht hier hochladen); Hinweis zeigt, ob eine CA hinterlegt ist
 - **TLS-Zertifikatsfehler ignorieren:** unsichere Notlösung, wenn keine CA hinterlegt werden kann (Hostname und Signatur werden nicht geprüft).
 - Test-Bind (nutzt die aktuellen Formularwerte, auch ungespeicherte), Speichern, LDAP-Sync (fehlende → lokal disabled)
