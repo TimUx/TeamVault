@@ -123,12 +123,12 @@ func (a *API) handleLDAPSearchUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	found, err := ldapauth.SearchUsers(cfg, q, limit)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, "ldap search: "+err.Error())
+		writeErr(w, http.StatusBadRequest, "LDAP-Suche fehlgeschlagen: "+err.Error())
 		return
 	}
 	local, err := a.App.Vault.ListUsers(r.Context(), sess.TenantID, store.UserQuery{Limit: 10000})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	byName := make(map[string]store.UserRecord, len(local))

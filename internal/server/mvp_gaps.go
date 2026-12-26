@@ -188,7 +188,7 @@ func (a *API) handleLDAPSync(w http.ResponseWriter, r *http.Request) {
 	}
 	users, err := a.App.Vault.ListUsers(r.Context(), sess.TenantID, store.UserQuery{Limit: 5000})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	disabled := 0
@@ -200,7 +200,7 @@ func (a *API) handleLDAPSync(w http.ResponseWriter, r *http.Request) {
 		checked++
 		ok, err := ldapauth.UserExists(cfg, u.Username)
 		if err != nil {
-			writeErr(w, http.StatusBadRequest, "ldap sync error: "+err.Error())
+			writeErr(w, http.StatusBadRequest, "LDAP-Abgleich fehlgeschlagen: "+err.Error())
 			return
 		}
 		if ok {
@@ -211,7 +211,7 @@ func (a *API) handleLDAPSync(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		disabled++
@@ -284,7 +284,7 @@ func (a *API) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	hash, err := password.Hash(body.Password, password.Default)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	// An account created by single sign-on becomes a local one that stays linked.

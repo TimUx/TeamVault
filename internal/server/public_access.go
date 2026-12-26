@@ -104,7 +104,7 @@ func normalizePublicURLInput(raw string) (string, error) {
 	return out, nil
 }
 
-var errInvalidPublicURL = &publicAccessError{"public_url must be an absolute URL (scheme + host), e.g. https://vault.example.com/vault"}
+var errInvalidPublicURL = &publicAccessError{"Die öffentliche URL muss vollständig sein, zum Beispiel https://vault.example.com/vault."}
 
 type publicAccessError struct{ msg string }
 

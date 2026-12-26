@@ -3,6 +3,7 @@ package tlsutil
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -17,7 +18,7 @@ func ValidatePEM(pem string) error {
 		return nil
 	}
 	if len(pem) > MaxCACertPEM {
-		return fmt.Errorf("CA certificate too large (max %d bytes)", MaxCACertPEM)
+		return fmt.Errorf("Das CA-Zertifikat ist zu groß (höchstens %d Bytes).", MaxCACertPEM)
 	}
 	_, err := ClientConfig("placeholder", pem, false)
 	return err
@@ -41,14 +42,14 @@ func ClientConfig(serverName, caPEM string, skipVerify bool) (*tls.Config, error
 		return t, nil
 	}
 	if len(pem) > MaxCACertPEM {
-		return nil, fmt.Errorf("CA certificate too large (max %d bytes)", MaxCACertPEM)
+		return nil, fmt.Errorf("Das CA-Zertifikat ist zu groß (höchstens %d Bytes).", MaxCACertPEM)
 	}
 	pool, err := x509.SystemCertPool()
 	if err != nil || pool == nil {
 		pool = x509.NewCertPool()
 	}
 	if !pool.AppendCertsFromPEM([]byte(pem)) {
-		return nil, fmt.Errorf("invalid CA certificate PEM")
+		return nil, errors.New("Das CA-Zertifikat ist kein gültiges PEM.")
 	}
 	t.RootCAs = pool
 	return t, nil

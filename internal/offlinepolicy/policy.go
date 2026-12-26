@@ -29,7 +29,7 @@ func parse(value string) (factors, error) {
 	case Combined:
 		return software | hardware, nil
 	default:
-		return 0, fmt.Errorf("unknown offline key requirement %q", value)
+		return 0, fmt.Errorf("Die Offline-Anforderung %q ist unbekannt.", value)
 	}
 }
 

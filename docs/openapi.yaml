@@ -11,6 +11,10 @@ info:
     `admin` (`/api/admin/*`, plus User-Rollen). Cookie-Sessions ohne Scope-Limit.
     Login-Passwort, 2FA, Passkeys und SSO des eigenen Kontos sind mit API-Keys nicht änderbar.
 
+    Fehler: `{"error": "...", "code": "..."}`. `error` ist ein deutscher Text für Menschen und kann sich ändern,
+    Programme werten `code` aus (z. B. `invalid_credentials`, `secret_not_found`). Bei `code: internal` stehen
+    die Einzelheiten unter der Kennnummer `ref` im Server-Log.
+
     Instanz-Backup: `GET /api/admin/backup`, `POST /api/admin/backup/restore` (platform_admin, encrypted with the unlock key).
 servers:
   - url: http://127.0.0.1:8080

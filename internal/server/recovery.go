@@ -168,7 +168,7 @@ func (a *API) handleRecoveryRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if ten.RecoveryMode != "admin_escrow" || len(u.EscrowEnvelope) != escrowEnvelopeLen {
@@ -218,7 +218,7 @@ func (a *API) handleRecoveryList(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	users, err := a.App.Vault.ListUsers(r.Context(), sess.TenantID, store.UserQuery{Limit: 10000})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	items := []map[string]any{}
@@ -286,7 +286,7 @@ func (a *API) recoveryCase(w http.ResponseWriter, r *http.Request, want string) 
 	if want == "approved" {
 		users, err := a.tenantUsers(r.Context(), sess.TenantID)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return nil, nil, nil
 		}
 		c := custodiansOf(users, u.EscrowEnvelopeKey)
@@ -330,7 +330,7 @@ func (a *API) handleRecoveryApprove(w http.ResponseWriter, r *http.Request) {
 	}
 	users, err := a.tenantUsers(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	c := custodiansOf(users, u.EscrowEnvelopeKey)

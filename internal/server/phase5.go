@@ -172,7 +172,7 @@ func (a *API) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	users, err := a.App.Vault.ListUsers(r.Context(), sess.TenantID, store.UserQuery{Limit: 10000})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type row struct {
@@ -233,7 +233,7 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		var err error
 		hash, err = password.Hash(body.Password, password.Default)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 	}
@@ -253,7 +253,7 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		du, err := ldapauth.LookupUser(cfg, username)
 		if err != nil {
-			writeErr(w, http.StatusBadRequest, "ldap user not found: "+err.Error())
+			writeErr(w, http.StatusBadRequest, "Benutzer nicht im LDAP-Verzeichnis gefunden: "+err.Error())
 			return
 		}
 		if display != "" {
@@ -268,12 +268,12 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		u = *created
 	} else if err := a.App.Vault.UpsertUser(r.Context(), u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "admin.user.create", u, map[string]any{"auth_backend": backend})) {
@@ -351,7 +351,7 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		hash, err := password.Hash(body.Password, password.Default)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		u.AuthBackend = "local" // see handleResetPassword
@@ -423,12 +423,12 @@ func (a *API) handleUserAccessibleSecrets(w http.ResponseWriter, r *http.Request
 	}
 	metas, err := a.App.Vault.ListSecretMetas(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	allEnvs, err := a.App.Vault.ListKeyEnvelopesByTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	bySecret := make(map[store.SecretID][]store.KeyEnvelope)
@@ -438,7 +438,7 @@ func (a *API) handleUserAccessibleSecrets(w http.ResponseWriter, r *http.Request
 	}
 	versions, err := a.App.Vault.ListSecretKeyVersions(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type row struct {
@@ -465,7 +465,7 @@ func (a *API) handleListGroups(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	groups, err := a.App.Vault.ListGroups(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type memberRow struct {
@@ -499,7 +499,7 @@ func (a *API) handleMyGroups(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	all, err := a.App.Vault.ListGroups(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type g struct {
@@ -516,7 +516,7 @@ func (a *API) handleMyGroups(w http.ResponseWriter, r *http.Request) {
 	}
 	ids, err := a.App.Vault.ListUserGroups(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	want := map[store.GroupID]bool{}
@@ -544,7 +544,7 @@ func (a *API) handleCreateGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	g := store.Group{ID: store.GroupID(newID("grp")), TenantID: sess.TenantID, Name: body.Name, Description: body.Description}
 	if err := a.App.Vault.PutGroup(r.Context(), g); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.groupAudit(r, sess, "admin.group.create", g.ID, map[string]any{"group_name": g.Name})) {
@@ -558,7 +558,7 @@ func (a *API) handleUpdateGroup(w http.ResponseWriter, r *http.Request) {
 	gid := store.GroupID(r.PathValue("id"))
 	groups, err := a.App.Vault.ListGroups(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	var g *store.Group
@@ -587,7 +587,7 @@ func (a *API) handleUpdateGroup(w http.ResponseWriter, r *http.Request) {
 	g.Name = strings.TrimSpace(body.Name)
 	g.Description = strings.TrimSpace(body.Description)
 	if err := a.App.Vault.PutGroup(r.Context(), *g); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.groupAudit(r, sess, "admin.group.update", g.ID, map[string]any{"group_name": g.Name})) {
@@ -601,19 +601,19 @@ func (a *API) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 	gid := store.GroupID(r.PathValue("id"))
 	shares, err := a.App.Vault.ListSecretGroupSharesByGroup(r.Context(), sess.TenantID, gid)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	// Before the change: once it is saved, the rotation IDs must reach the client.
 	live, err := a.liveSecrets(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	audit := a.groupAudit(r, sess, "admin.group.delete", gid, nil)
 	rotateIDs, err := a.App.Vault.DeleteGroup(r.Context(), sess.TenantID, gid, &audit)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	a.secretEditMu.Lock() // the visibility is saved together with the title
@@ -648,7 +648,7 @@ func (a *API) handleAddMember(w http.ResponseWriter, r *http.Request) {
 		TenantID: sess.TenantID, GroupID: store.GroupID(r.PathValue("id")), UserID: store.UserID(body.UserID),
 	})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.groupAudit(r, sess, "admin.group.member_add", store.GroupID(r.PathValue("id")), map[string]any{"user_id": body.UserID})) {
@@ -665,7 +665,7 @@ func (a *API) checkUser(w http.ResponseWriter, r *http.Request, tenant store.Ten
 		return false
 	}
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return false
 	}
 	return true
@@ -678,7 +678,7 @@ func (a *API) checkGroups(w http.ResponseWriter, r *http.Request, tenant store.T
 	}
 	groups, err := a.App.Vault.ListGroups(r.Context(), tenant)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return false
 	}
 	for _, id := range ids {
@@ -697,13 +697,13 @@ func (a *API) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 	// Before the change: once it is saved, the rotation IDs must reach the client.
 	live, err := a.liveSecrets(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	audit := a.mutationAudit(r, sess, "group.member_remove", "group", string(gid))
 	rotateIDs, err := a.App.Vault.RemoveGroupMemberWithRevoke(r.Context(), sess.TenantID, gid, uid, &audit)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "rotate_secret_ids": liveIDs(rotateIDs, live)})
@@ -724,7 +724,7 @@ func (a *API) handleListPublicKeys(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	users, err := a.App.Vault.ListUsers(r.Context(), sess.TenantID, store.UserQuery{Limit: 10000})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type pk struct {
@@ -893,7 +893,7 @@ func (a *API) handleCreateSecret(w http.ResponseWriter, r *http.Request) {
 		e := a.mutationAudit(r, sess, "secret.create", "secret", string(id))
 		return &e
 	}()); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	shareCap := store.RequestedCapability(req.ShareCapability, a.bundle().Policy.ReadOnlySharesEnabled())
@@ -902,7 +902,7 @@ func (a *API) handleCreateSecret(w http.ResponseWriter, r *http.Request) {
 			TenantID: sess.TenantID, SecretID: id, UserID: store.UserID(uid),
 			Capability: shareCap,
 		}); err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 	}
@@ -911,7 +911,7 @@ func (a *API) handleCreateSecret(w http.ResponseWriter, r *http.Request) {
 			TenantID: sess.TenantID, SecretID: id, GroupID: store.GroupID(gid),
 			Capability: shareCap,
 		}); err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 	}
@@ -922,12 +922,12 @@ func (a *API) handleListSecrets(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	metas, err := a.App.Vault.ListSecretMetas(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	allEnvs, err := a.App.Vault.ListKeyEnvelopesByTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	envsBySecret := make(map[store.SecretID][]store.KeyEnvelope, len(metas))
@@ -937,7 +937,7 @@ func (a *API) handleListSecrets(w http.ResponseWriter, r *http.Request) {
 	}
 	versions, err := a.App.Vault.ListSecretKeyVersions(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	limit, offset := parseLimitOffset(r, 200, 0)
@@ -945,12 +945,12 @@ func (a *API) handleListSecrets(w http.ResponseWriter, r *http.Request) {
 	adminSeeAll := !a.bundle().Policy.AdminSecretsEnvelopeOnly && r.URL.Query().Get("accessible") != "1"
 	shareCtx, err := a.loadSecretShareContext(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	allGroupShares, err := a.App.Vault.ListSecretGroupSharesByTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	groupSharesBySecret := map[store.SecretID][]store.SecretGroupShare{}
@@ -979,7 +979,7 @@ func (a *API) handleListSecrets(w http.ResponseWriter, r *http.Request) {
 	}
 	allDirectShares, err := a.App.Vault.ListSecretDirectSharesByTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	directSharesBySecret := map[store.SecretID][]store.SecretDirectShare{}
@@ -1124,17 +1124,17 @@ func (a *API) handleSecretAccess(w http.ResponseWriter, r *http.Request) {
 	}
 	shareCtx, err := a.loadSecretShareContext(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	dShares, err := a.App.Vault.ListSecretDirectShares(r.Context(), sess.TenantID, id)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	gShares, err := a.App.Vault.ListSecretGroupShares(r.Context(), sess.TenantID, id)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type namedID struct {
@@ -1164,7 +1164,7 @@ func (a *API) handleSecretAccess(w http.ResponseWriter, r *http.Request) {
 	}
 	pks, err := a.App.Vault.ListUsers(r.Context(), sess.TenantID, store.UserQuery{Limit: 10000})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	ownerHasKey := a.callerHasEnvelope(r, sess.TenantID, id, meta.CreatedBy)
@@ -1180,7 +1180,7 @@ func (a *API) handleSecretAccess(w http.ResponseWriter, r *http.Request) {
 	}
 	allGroups, err := a.App.Vault.ListGroups(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	myGroups, _ := a.App.Vault.ListUserGroups(r.Context(), sess.TenantID, sess.UserID)
@@ -1383,11 +1383,11 @@ func (a *API) handleShareSecret(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, "cannot revive revoked envelope")
 			return
 		}
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if err := a.syncSecretVisibility(r.Context(), sess.TenantID, id, true); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -1475,7 +1475,7 @@ func (a *API) handleUpdateSecret(w http.ResponseWriter, r *http.Request) {
 	if err := a.App.Vault.UpdateSecret(r.Context(), *meta, store.CiphertextBlob{
 		Ciphertext: ct, Nonce: nonce, KeyVersion: req.KeyVersion, ContentType: "application/octet-stream",
 	}, sess.UserID, keep, &audit); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "key_version": req.KeyVersion})
@@ -1585,7 +1585,7 @@ func (a *API) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, "cannot revive revoked envelope")
 			return
 		}
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	var dropErr error
@@ -1604,11 +1604,11 @@ func (a *API) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
 		dropErr = errors.Join(dropErr, a.App.Vault.DeleteSecretGroupShare(r.Context(), sess.TenantID, id, store.GroupID(gid)))
 	}
 	if dropErr != nil {
-		writeErr(w, http.StatusInternalServerError, "Das Secret wurde neu verschlüsselt, die Freigabe aber nicht entfernt. Bitte neu öffnen und noch einmal entziehen: "+dropErr.Error())
+		writeFailure(w, "Das Secret wurde neu verschlüsselt, die Freigabe aber nicht entfernt. Bitte neu öffnen und noch einmal entziehen.", dropErr)
 		return
 	}
 	if err := a.syncSecretVisibility(r.Context(), sess.TenantID, id, false); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "key_version": req.KeyVersion})
@@ -1633,7 +1633,7 @@ func (a *API) handleDeleteSecret(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})

@@ -687,6 +687,7 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 |---------|--------|
 | Start schlägt fehl „found vault.db but no configuration“ | Der Ordner `config` im Datenverzeichnis fehlt. Aus dem Backup zurückholen, nicht neu einrichten |
 | Start schlägt fehl „missing unlock key“ | `TEAMVAULT_MASTER_UNLOCK_KEY_FILE` / Compose-Mount `TEAMVAULT_UNLOCK_KEY_HOST` gesetzt und lesbar? |
+| Meldung mit „Kennnummer“ | Im Server-Log nach der Nummer suchen (`docker compose logs teamvault \| grep <Kennnummer>`); dort stehen die Einzelheiten |
 | Setup erscheint erneut | Falsches Data-Dir/Volume oder anderes Unlock-Keyfile? |
 | Start schlägt fehl „permission denied“ Unlock-Key | Datei von Container-UID lesbar? `chmod 700 secrets && chmod 644 secrets/teamvault_unlock` (Image = nonroot) |
 | GHCR-Pull fehlgeschlagen | `docker login ghcr.io`; Image `ghcr.io/timux/teamvault` sichtbar? Sonst lokal bauen (`docker-compose.build.yml`) |

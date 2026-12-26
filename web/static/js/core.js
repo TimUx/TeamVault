@@ -249,7 +249,7 @@ async function api(path, opts = {}) {
   if (data.code === "client_outdated") showOutdated(data.min_client_version);
   if (data.code === "totp_setup_required") showTotpRequired();
   if (!res.ok) {
-    const expired = res.status === 401 && data.error === "not authenticated";
+    const expired = res.status === 401 && data.code === "not_authenticated";
     const err = new Error(expired ? "Ihre Anmeldung ist abgelaufen. Bitte neu anmelden." : data.error || res.statusText);
     err.status = res.status;
     err.code = data.code || "";

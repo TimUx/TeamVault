@@ -29,13 +29,13 @@ func (a *API) newSecretID(w http.ResponseWriter, r *http.Request, tenant store.T
 	id := store.SecretID(wanted)
 	_, err := a.App.Vault.GetSecretMeta(r.Context(), tenant, id)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return "", false
 	}
 	taken := err == nil
 	trash, err := a.App.Vault.ListTrashedSecrets(r.Context(), tenant)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return "", false
 	}
 	for _, t := range trash {

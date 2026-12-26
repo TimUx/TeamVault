@@ -428,7 +428,7 @@ func (a *API) handleTestMail(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if strings.TrimSpace(u.Email) == "" {
@@ -527,13 +527,13 @@ func (a *API) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	var err error
 	p, err = a.savePolicy(p)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	a.Sessions.SetTTL(time.Duration(p.SessionHours) * time.Hour)
 	a.Sessions.SetIdle(p.SessionIdle())
 	if err := a.App.Vault.TrimSecretVersions(r.Context(), p.SecretVersionsKeptValue()); err != nil {
-		writeErr(w, http.StatusInternalServerError, "trim versions: "+err.Error())
+		writeFailure(w, "Die Richtlinien sind gespeichert, aber alte Versionen ließen sich nicht löschen.", err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{
@@ -664,7 +664,7 @@ func (a *API) handlePutTenantSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	tenantTOTP := body.TOTPRequired || platformTOTP
 	if err := a.App.Vault.SetTenantSecurityPolicy(r.Context(), t.ID, tenantTOTP, body.OfflineKeyRequirement); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{
@@ -701,7 +701,7 @@ func (a *API) handleListAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	page, err := a.App.Vault.ListAudit(r.Context(), sess.TenantID, q)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type row struct {
@@ -722,7 +722,7 @@ func (a *API) handleListAudit(w http.ResponseWriter, r *http.Request) {
 	// Older and automatic entries carry only the ID of the acting user.
 	users, err := a.App.Vault.ListUsers(r.Context(), sess.TenantID, store.UserQuery{Limit: 10000})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	names := make(map[string]string, len(users))
@@ -791,7 +791,7 @@ func (a *API) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 	}
 	plain, rec, err := instcfg.NewAPIKey(body.Name, scopes, string(sess.UserID), string(sess.TenantID))
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if days > 0 {
@@ -873,23 +873,23 @@ func (a *API) handleMigrateStorage(w http.ResponseWriter, r *http.Request) {
 	// Export all ciphertext + metadata (never plaintext vault secrets).
 	snap, err := a.App.Vault.ExportSnapshot(r.Context(), nil)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "export: "+err.Error())
+		writeFailure(w, "Das Backup konnte nicht erstellt werden.", err)
 		return
 	}
 	target := configstore.StorageConfig{Backend: body.Backend, DSN: body.DSN}
 	dst, err := bootstrap.OpenVault(target)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, "open target: "+err.Error())
+		writeErr(w, http.StatusBadRequest, "Der neue Speicher ließ sich nicht öffnen: "+err.Error())
 		return
 	}
 	if err := dst.ImportSnapshot(r.Context(), *snap, store.ImportReplace); err != nil {
 		_ = dst.Close()
-		writeErr(w, http.StatusInternalServerError, "import: "+err.Error())
+		writeFailure(w, "Die Daten konnten nicht übernommen werden. Der bisherige Speicher bleibt in Betrieb.", err)
 		return
 	}
 	if err := dst.ImportAudit(r.Context(), a.App.Vault); err != nil {
 		_ = dst.Close()
-		writeErr(w, http.StatusInternalServerError, "import audit log: "+err.Error())
+		writeFailure(w, "Das Audit-Log konnte nicht übernommen werden. Der bisherige Speicher bleibt in Betrieb.", err)
 		return
 	}
 	_ = dst.Close()
@@ -901,11 +901,11 @@ func (a *API) handleMigrateStorage(w http.ResponseWriter, r *http.Request) {
 	}
 	a.configMu.Unlock()
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "save config: "+err.Error())
+		writeFailure(w, "Die Konfiguration konnte nicht gespeichert werden.", err)
 		return
 	}
 	if err := a.App.ReopenVault(); err != nil {
-		writeErr(w, http.StatusInternalServerError, "reopen: "+err.Error())
+		writeFailure(w, "Der neue Speicher ließ sich nicht öffnen.", err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{

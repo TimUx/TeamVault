@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -110,7 +111,7 @@ func (a *API) handleWARegisterBegin(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	user, err := a.loadPasskeyUser(r, sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	var proof reauthProof
@@ -124,7 +125,8 @@ func (a *API) handleWARegisterBegin(w http.ResponseWriter, r *http.Request) {
 	rpID, origins := a.rpFromRequest(r)
 	creation, key, err := a.Passkeys.BeginRegistration(rpID, origins, user)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		log.Printf("passkey: begin registration: %v", err)
+		writeErr(w, http.StatusBadRequest, "Der Passkey kann hier nicht eingerichtet werden. TeamVault muss über HTTPS und einen Namen statt einer IP-Adresse geöffnet sein.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -147,13 +149,14 @@ func (a *API) handleWARegisterFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := a.loadPasskeyUser(r, sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	rpID, origins := a.rpFromRequest(r)
 	cred, err := a.Passkeys.FinishRegistration(rpID, origins, user, body.ChallengeKey, body.Credential)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		log.Printf("passkey: finish registration: %v", err)
+		writeErr(w, http.StatusBadRequest, "Der Passkey wurde nicht gespeichert. Bitte noch einmal versuchen und dabei PIN oder Biometrie verwenden.")
 		return
 	}
 	name := strings.TrimSpace(body.Name)
@@ -162,7 +165,7 @@ func (a *API) handleWARegisterFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	rec := passkey.FromWebAuthnCred(sess.TenantID, sess.UserID, newID("wak"), name, cred)
 	if err := a.App.Vault.PutWebAuthnCredential(r.Context(), rec); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	_ = a.App.Vault.AppendAudit(r.Context(), store.AuditEvent{
@@ -176,7 +179,7 @@ func (a *API) handleWAList(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	creds, err := a.App.Vault.ListWebAuthnCredentials(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type row struct {
@@ -196,7 +199,7 @@ func (a *API) handleWADelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	own, err := a.App.Vault.ListWebAuthnCredentials(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !slices.ContainsFunc(own, func(c store.WebAuthnCredential) bool { return c.ID == id }) {
@@ -210,7 +213,7 @@ func (a *API) handleWADelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := a.App.Vault.DeleteWebAuthnCredential(r.Context(), sess.TenantID, id); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "webauthn.delete", "webauthn", id)) {
@@ -254,7 +257,8 @@ func (a *API) handleWALoginBegin(w http.ResponseWriter, r *http.Request) {
 	rpID, origins := a.rpFromRequest(r)
 	assertion, key, err := a.Passkeys.BeginLogin(rpID, origins, user, seed)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		log.Printf("passkey: begin login: %v", err)
+		writeErr(w, http.StatusBadRequest, "Die Anmeldung mit Passkey ist hier nicht möglich. Bitte TeamVault über die übliche HTTPS-Adresse öffnen.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -286,7 +290,7 @@ func (a *API) handleWALoginFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := json.Unmarshal(b, &body); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeErr(w, http.StatusBadRequest, badRequest(err).Error())
 		return
 	}
 	accounts, err := a.passkeyAccounts(r, body.TenantSlug, body.Username)
