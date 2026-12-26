@@ -1316,6 +1316,14 @@ func (a *API) secretSharedWithGroup(r *http.Request, tenant store.TenantID, secr
 	return false
 }
 
+const errLowerRights = "Rechte anderer kürzen darf nur, wer das Secret verwalten darf."
+
+// lowersRights reports whether a share would take rights away that were
+// granted before.
+func lowersRights(before, after string) bool {
+	return store.CapRank(store.SharedCapability(before)) > store.CapRank(store.SharedCapability(after))
+}
+
 func (a *API) handleShareSecret(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := store.SecretID(r.PathValue("id"))
@@ -1346,6 +1354,15 @@ func (a *API) handleShareSecret(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "secret not found")
 		return
 	}
+	existing, err := a.App.Vault.ListSecretDirectShares(r.Context(), sess.TenantID, id)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	granted := map[store.UserID]string{}
+	for _, sh := range existing {
+		granted[sh.UserID] = sh.Capability
+	}
 	var envs []store.KeyEnvelope
 	var directs []store.SecretDirectShare
 	for _, e := range body.Envelopes {
@@ -1371,9 +1388,19 @@ func (a *API) handleShareSecret(w http.ResponseWriter, r *http.Request) {
 			KeyVersion: kv, WrappedDK: packed,
 		})
 		if e.UserID != string(sess.UserID) {
+			grant := cap
+			if before, ok := granted[store.UserID(e.UserID)]; ok && lowersRights(before, cap) {
+				if body.Capability != "" && !store.CapAtLeast(have, store.CapAdmin) {
+					writeErr(w, http.StatusForbidden, errLowerRights)
+					return
+				}
+				if body.Capability == "" { // sharing again without naming rights keeps them
+					grant = before
+				}
+			}
 			directs = append(directs, store.SecretDirectShare{
 				TenantID: sess.TenantID, SecretID: id, UserID: store.UserID(e.UserID),
-				Capability: cap,
+				Capability: grant,
 			})
 		}
 	}
