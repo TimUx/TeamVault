@@ -14,8 +14,37 @@ env:
   CGO_ENABLED: "0"
 
 jobs:
+  notices:
+    name: Licenses
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            clients/desktop/go.sum
+
+      - name: Collect the licenses of all downloads
+        run: |
+          mkdir -p dist
+          go run ./internal/tools/notices -desktop -out dist/THIRD_PARTY_NOTICES.txt
+          cp LICENSE dist/LICENSE
+          head -n 90 dist/THIRD_PARTY_NOTICES.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: licenses
+          path: dist/
+
   server:
     name: server (${{ matrix.goos }}-${{ matrix.goarch }})
+    needs: notices
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -49,12 +78,19 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
+      - name: Download license list
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: licenses
+          path: licenses
+
       - name: Build
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
         run: |
           set -euo pipefail
+          cp licenses/THIRD_PARTY_NOTICES.txt web/static/licenses.txt
           mkdir -p dist
           name="teamvault-${GOOS}-${GOARCH}${{ matrix.suffix }}"
           ver="${GITHUB_REF_NAME}"
@@ -182,7 +218,7 @@ jobs:
   publish:
     name: Publish release assets
     if: github.event_name == 'release' && startsWith(github.ref, 'refs/tags/')
-    needs: [server, tvcli, desktop-linux, desktop-windows]
+    needs: [notices, server, tvcli, desktop-linux, desktop-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write # release downloads
@@ -200,7 +236,7 @@ jobs:
 
       - name: Generate checksums
         working-directory: dist
-        run: sha256sum teamvault-* tvcli-* > SHA256SUMS
+        run: sha256sum teamvault-* tvcli-* LICENSE THIRD_PARTY_NOTICES.txt > SHA256SUMS
 
       - name: Checkout files of the Docker installer
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -274,7 +310,7 @@ jobs:
   docker:
     name: Build & publish release Docker image
     if: github.event_name == 'release' && startsWith(github.ref, 'refs/tags/')
-    needs: [server, tvcli, desktop-linux, desktop-windows]
+    needs: [notices, server, tvcli, desktop-linux, desktop-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: read

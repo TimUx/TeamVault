@@ -157,6 +157,7 @@ func (a *API) Handler() http.Handler {
 	mux.Handle("GET /sw.js", webUI)
 	mux.Handle("GET /sw-register.js", webUI)
 	mux.Handle("GET /manifest.webmanifest", webUI)
+	mux.Handle("GET /licenses.txt", webUI)
 	mux.Handle("GET /icons/", webUI)
 	mux.Handle("GET /index.html", webUI)
 	return web.DynamicStripBasePath(a.resolveBasePath, a.withSecurity(mux))

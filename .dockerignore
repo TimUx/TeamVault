@@ -20,6 +20,7 @@ dist/*
 *.exe
 *.test
 !dist/teamvault-desktop-*
+!dist/THIRD_PARTY_NOTICES.txt
 
 # Not required for the server image (static UI is under web/)
 docs/

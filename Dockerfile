@@ -56,7 +56,13 @@ RUN export GOFLAGS="$(cat /tmp/goflags)" CGO_ENABLED=0 && \
 FROM build AS bin
 ARG VERSION=dev
 ARG COMMIT=none
+# Releases bring the list that also covers the desktop app.
 RUN export GOFLAGS="$(cat /tmp/goflags)"; \
+    if [ -f dist/THIRD_PARTY_NOTICES.txt ]; then \
+      cp dist/THIRD_PARTY_NOTICES.txt web/static/licenses.txt; \
+    else \
+      go run ./internal/tools/notices -out web/static/licenses.txt; \
+    fi && \
     go build -trimpath \
     -ldflags="-s -w -X github.com/teamvault/teamvault/internal/buildinfo.Version=${VERSION} -X github.com/teamvault/teamvault/internal/buildinfo.Commit=${COMMIT}" \
     -o /out/teamvault ./cmd/teamvault
@@ -68,6 +74,9 @@ WORKDIR /data
 
 COPY --from=bin /out/teamvault /usr/local/bin/teamvault
 COPY --from=clients /out/downloads /opt/teamvault/bundled-downloads
+COPY --from=bin /src/LICENSE /src/web/static/licenses.txt /usr/share/doc/teamvault/
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.source="https://github.com/TimUx/TeamVault"
 
 ENV TEAMVAULT_ADDR=:8080 \
     TEAMVAULT_DATA_DIR=/data \
