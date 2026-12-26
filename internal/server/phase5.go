@@ -1415,7 +1415,7 @@ func (a *API) handleShareSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	existing, err := a.App.Vault.ListSecretDirectShares(r.Context(), sess.TenantID, id)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	granted := map[store.UserID]string{}

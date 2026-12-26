@@ -30,7 +30,7 @@ func (a *API) missingInLDAP(ctx context.Context, tenant store.TenantID, cfg ldap
 		checked++
 		ok, err := ldapauth.UserExists(cfg, u.Username)
 		if err != nil {
-			return nil, checked, fmt.Errorf("ldap sync error: %w", err)
+			return nil, checked, fmt.Errorf("LDAP-Abgleich fehlgeschlagen: %w", err)
 		}
 		if !ok {
 			missing = append(missing, u)
@@ -98,7 +98,7 @@ func (a *API) handleLDAPSync(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		disabled++

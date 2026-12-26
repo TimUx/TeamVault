@@ -861,7 +861,7 @@ function appShellHTML() {
                   <label for="mail_port">Port</label><input id="mail_port" type="number" />
                   <label for="mail_from">From</label><input id="mail_from" />
                   <label for="mail_user">Benutzername</label><input id="mail_user" />
-                  <label for="mail_pw">Passwort</label><input id="mail_pw" type="password" placeholder="unverändert lassen = behalten" />
+                  <label for="mail_pw">Passwort</label><input id="mail_pw" type="password" placeholder="leer = behalten; nach Änderung am Server neu eingeben" />
                   <div class="row">
                     <button class="btn-accent" type="button" id="mail_save">Mail speichern</button>
                     <button class="btn-ghost" type="button" id="mail_test">SMTP testen</button>
