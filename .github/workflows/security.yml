@@ -138,6 +138,10 @@ jobs:
           cd clients/desktop
           go test ./... -count=1 -timeout 10m
 
+      # Releases collect them the same way; a missing text shows up here first.
+      - name: Licenses of all downloads
+        run: go run ./internal/tools/notices -desktop -out /tmp/licenses.txt
+
   desktop-go-tests-windows:
     name: Desktop module tests (windows)
     runs-on: windows-latest

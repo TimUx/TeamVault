@@ -47,6 +47,12 @@ Details: [`.cursor/rules/security-principles.mdc`](.cursor/rules/security-princi
 | [OpenAPI](docs/openapi.yaml) | REST-API (`GET /openapi.yaml` am Server) |
 | [Planung](docs/planning/) | Architektur, Crypto, Entscheidungen |
 
+## Lizenz
+
+TeamVault steht unter der [GNU Affero General Public License, Version 3](LICENSE) (`AGPL-3.0-only`). Wer eine geänderte Fassung weitergibt oder anderen über das Netz anbietet, muss deren Quellcode ebenfalls anbieten.
+
+Ausnahmen: [`internal/shamir`](internal/shamir/NOTICE.md) stammt von HashiCorp und steht unter MPL-2.0, die Bibliotheken in `web/static/vendor` behalten [ihre Lizenzen](web/licenses). Die Lizenztexte aller Bestandteile liegen jedem Release als `THIRD_PARTY_NOTICES.txt` bei und stehen auf jeder Instanz unter `/licenses.txt`.
+
 ## Entwickler & Version
 
 **Entwickler:** Timo Braun  

@@ -77,6 +77,6 @@ Vor dem Betrieb mit echten Zugangsdaten: externes Audit + internes Walkthrough g
 - [x] Installationsanleitung (Docker/Go One-Liner, GHCR, `.env`) — `docs/install-guide.md`
 - [x] Threat-Model aktualisiert (Admin-Escrow vs User-Kit Trade-offs)
 - [ ] Live-Pentest / externes Audit (Prozess, nicht Code) — Unterlage: [`docs/planning/pentest-brief.md`](docs/planning/pentest-brief.md)
-- [ ] Lizenz festgelegt — Übersicht: [`docs/planning/license-options.md`](docs/planning/license-options.md)
+- [x] Lizenz festgelegt: AGPL-3.0 — [`LICENSE`](LICENSE), Abwägung: [`docs/planning/license-options.md`](docs/planning/license-options.md)
 
 **Referenz:** `.cursor/rules/security-principles.mdc`, `docs/phase*-security-self-check.md`, `docs/phase9-13-security-self-check.md`, `docs/install-guide.md`

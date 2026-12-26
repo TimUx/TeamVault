@@ -1,0 +1,5 @@
+TeamVault is licensed under the GNU Affero General Public License, version 3.
+Source code: https://github.com/TimUx/TeamVault
+
+This development build does not contain the licenses of the libraries.
+Create the list with: go run ./internal/tools/notices -out web/static/licenses.txt

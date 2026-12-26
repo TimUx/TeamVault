@@ -1,30 +1,19 @@
-# Lizenz: offene Entscheidung
+# Lizenz: Entscheidung
 
-Stand: 2026-12-22. Das Repository ist öffentlich, enthält aber **keine Lizenzdatei**. Ohne Lizenz gilt das normale Urheberrecht: Andere dürfen den Code auf GitHub ansehen und dort forken, aber nicht rechtssicher einsetzen, ändern oder weitergeben. Die Wahl trifft der Rechteinhaber. Dieses Dokument ist eine technische Übersicht, keine Rechtsberatung.
+**Entschieden am 2026-12-26: AGPL-3.0** (`AGPL-3.0-only`, Text in [`LICENSE`](../../LICENSE)). Bis dahin enthielt das Repository keine Lizenz. Dieses Dokument ist eine technische Übersicht, keine Rechtsberatung.
 
-## Auswahl
+## Abwägung
 
-| Ziel | Passende Lizenz | Folge |
-|---|---|---|
-| Möglichst weite Verbreitung, auch in Firmenprodukten | **Apache-2.0** | Nutzung und Änderung frei, mit Patentklausel; geänderte Fassungen dürfen geschlossen bleiben |
-| Änderungen sollen offen bleiben, auch bei gehosteten Diensten | **AGPL-3.0** | Wer eine geänderte Fassung über das Netz anbietet, muss deren Quellcode anbieten; manche Firmen schließen AGPL-Software aus |
-| Nur ansehen, keine Nutzung durch andere | **Proprietär** (Hinweis „Alle Rechte vorbehalten“) | Kein Open Source; Einsatz nur mit eigener Vereinbarung |
+| Lizenz | Folge |
+|---|---|
+| **AGPL-3.0** (gewählt) | Nutzung, Änderung und Weitergabe erlaubt. Wer eine geänderte Fassung weitergibt oder über das Netz anbietet, muss deren Quellcode anbieten. Manche Firmen schließen AGPL-Software aus |
+| Apache-2.0 | Geänderte Fassungen dürfen geschlossen bleiben |
+| Proprietär | Einsatz durch andere nur mit eigener Vereinbarung |
 
-**Empfehlung:** AGPL-3.0, wenn TeamVault offen bleiben und nicht als geschlossener Dienst weiterverkauft werden soll. Sonst Apache-2.0.
+## Bestandteile anderer
 
-## Vor der Entscheidung klären
+- Go-Module von Server, CLI und Desktop-App: MIT, BSD, ISC, Apache-2.0 oder Unlicense, vereinbar mit AGPL-3.0.
+- `web/static/vendor`: MIT und Unlicense, Texte in [`web/licenses`](../../web/licenses).
+- `internal/shamir`: HashiCorp Vault, MPL-2.0. Diese Dateien bleiben unter MPL-2.0.
 
-- Gehören alle Rechte dir? Bei Entwicklung im Arbeitsverhältnis kann der Arbeitgeber Rechte haben.
-- Haben andere Personen Code beigetragen? Dann ist deren Zustimmung nötig.
-
-## Abhängigkeiten
-
-Geprüft wurden die Go-Module von Server und CLI sowie die Dateien in `web/static/vendor/`, soweit sie einen Lizenzvermerk tragen: MIT, BSD und Apache-2.0. Sie sind mit allen drei Wegen vereinbar. Ihre Lizenztexte müssen bei der Weitergabe von Binärdateien und Images beiliegen; das fehlt bisher.
-
-Noch zu prüfen: die Module der Desktop-App (`clients/desktop/go.mod`) und die Vendor-Dateien ohne Vermerk (`nacl-fast.min.js`, `secrets.min.js`).
-
-## Nach der Entscheidung
-
-1. `LICENSE` mit dem unveränderten Lizenztext im Hauptverzeichnis anlegen.
-2. Lizenz in der README und im Docker-Image (`org.opencontainers.image.licenses`) nennen.
-3. `THIRD_PARTY_NOTICES` erzeugen und mit Image und Clients ausliefern.
+`internal/tools/notices` sammelt die Lizenztexte bei jedem Build und bricht ab, wenn einer fehlt. Sie liegen dem Release als `THIRD_PARTY_NOTICES.txt` bei, im Image unter `/usr/share/doc/teamvault/`, und jede Instanz zeigt sie unter `/licenses.txt`.
