@@ -61,8 +61,7 @@ test("a forgotten master password is replaced with three shares", async () => {
   assert.equal(db.changed, null);
   await ctx.finishAdminRecovery(NEW);
   assert.equal(Buffer.from(ctx.vault.sk).toString("hex"), secret);
-  const again = C.openEscrowEnvelope(C.b64dec(db.changed.escrow_envelope_b64), escrow.secretKey);
-  assert.equal(Buffer.from(again).toString("hex"), secret, "the next recovery works as well");
+  assert.ok(!("escrow_envelope_b64" in db.changed), "the present escrow copy stays, no key named by the server gets a new one");
 });
 
 test("too few, wrong or damaged shares hand nothing over", async () => {
@@ -96,6 +95,34 @@ test("the check code belongs to one request and tolerates spacing", async () => 
   assert.ok(!ctx.sameCheckCode("", ""));
   await ctx.requestAdminRecovery(NEW);
   assert.ok(!ctx.sameCheckCode(code, await ctx.recoveryCheckCode(db.req.public_key_b64)));
+});
+
+test("no private key for an escrow key the user has not confirmed", async () => {
+  const { ctx, C, user } = await setup();
+  const evil = C.generateBoxKeyPair();
+  const sent = [];
+  ctx.api = async (path, opts) => {
+    if (opts?.body) sent.push([path, JSON.parse(opts.body)]);
+    return { escrow_deposit_needed: true, escrow_public_key_b64: C.b64enc(evil.publicKey) };
+  };
+  ctx.vault.sk = user.secretKey;
+  const asked = [];
+  assert.equal(await ctx.depositEscrowCopy(async (k) => { asked.push(k); return false; }), "unconfirmed");
+  assert.equal(sent.length, 0);
+  assert.deepEqual(asked, [C.b64enc(evil.publicKey)]);
+  assert.equal(await ctx.depositEscrowCopy(async () => { ctx.vault.sk = null; return true; }), "", "locked meanwhile");
+  assert.equal(sent.length, 0);
+  ctx.vault.sk = user.secretKey;
+  assert.equal(await ctx.depositEscrowCopy(async () => true), "stored");
+  assert.equal(sent[0][0], "/api/vault/escrow-envelope");
+});
+
+test("nothing seals a private key for the escrow key without asking for trust", () => {
+  const files = fs.readdirSync(new URL("../static/js", import.meta.url)).map((f) => [f, read("js/" + f)]);
+  const uses = files.flatMap(([f, src]) => src.split("\n").filter((l) => /escrowCopy\(/.test(l) && !/function escrowCopy/.test(l)).map((l) => [f, l]));
+  assert.equal(uses.length, 2, JSON.stringify(uses));
+  assert.match(uses.find(([f]) => f === "app-account.js")[1], /await ui\.confirmEscrowKey\(key\) \?/);
+  assert.ok(uses.some(([f]) => f === "app-recovery.js")); // depositEscrowCopy, see above
 });
 
 /** Three custodians with their own vault keys; view(i) is the page as custodian i sees it. */

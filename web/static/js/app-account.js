@@ -411,8 +411,9 @@ ${ui.escHtml(apiCmd)}</code>
   /** Seals a private key for the tenant's way of recovery. */
   async function recoveryMaterial(sk, params) {
     if ((vault.me?.recovery_mode || "user_kit") === "admin_escrow") {
-      const vs = await api("/api/vault/status");
-      return { kit: "", body: escrowCopy(sk, vs.escrow_public_key_b64) };
+      // Without a trusted escrow key the copy follows later, see offerEscrowCopy.
+      const key = (await api("/api/vault/status")).escrow_public_key_b64;
+      return { kit: "", body: key && await ui.confirmEscrowKey(key) ? escrowCopy(sk, key) : {} };
     }
     const kit = TVCrypto.randomKitSecret();
     const rec = await TVCrypto.sealWithRecoveryKit(sk, kit, params);
@@ -580,6 +581,7 @@ ${ui.escHtml(apiCmd)}</code>
       vault.sk = id.secretKey;
       vault.params = params;
       await showFingerprint().catch(() => {});
+      await ui.offerEscrowCopy().catch((e) => console.warn("escrow deposit", e));
       const res = await renewDataKeys(vault.sk, (i, all) => {
         status.textContent = `${done} Secrets werden neu verschlüsselt: ${i}/${all}`;
       });

@@ -112,12 +112,18 @@ function escrowCopy(sk, escrowPubB64) {
   return { escrow_public_key_b64: escrowPubB64, escrow_envelope_b64: TVCrypto.b64enc(TVCrypto.sealForEscrow(sk, TVCrypto.b64dec(escrowPubB64))) };
 }
 
-/** After unlocking: provides the copy if it is missing or belongs to a former escrow key. */
-async function depositEscrowCopy() {
+/**
+ * After unlocking: provides the copy if it is missing or belongs to a former
+ * escrow key. The server names that key and could name its own, so trusted(key)
+ * has to accept it first. Returns "stored", "unconfirmed" or "" if nothing is due.
+ */
+async function depositEscrowCopy(trusted) {
   const st = await api("/api/vault/status");
-  if (!st.escrow_deposit_needed || !vault.sk) return false;
+  if (!st.escrow_deposit_needed || !vault.sk) return "";
+  if (!(await trusted(st.escrow_public_key_b64))) return "unconfirmed";
+  if (!vault.sk) return ""; // locked while the question was open
   await api("/api/vault/escrow-envelope", { method: "POST", body: JSON.stringify(escrowCopy(vault.sk, st.escrow_public_key_b64)) });
-  return true;
+  return "stored";
 }
 
 /** Replaces the escrow key: proves that enough shares were joined and stores the new one. */
@@ -128,10 +134,12 @@ async function replaceEscrowKey(oldSk, challenge, k, people) {
   } catch (_) {
     throw new Error("Die Shares gehören nicht zum aktuellen Escrow-Schlüssel.");
   }
+  const made = createEscrowKey(k, people);
   await api("/api/admin/tenant/escrow/replace/finish", {
     method: "POST",
-    body: JSON.stringify({ challenge_b64: TVCrypto.b64enc(opened), ...createEscrowKey(k, people) }),
+    body: JSON.stringify({ challenge_b64: TVCrypto.b64enc(opened), ...made }),
   });
+  return made.public_key_b64;
 }
 
 /** Short code of a key, read out by its owner and typed in by the others (80 bits). */
@@ -166,7 +174,7 @@ async function requestAdminRecovery(newMasterPassword) {
 
 /** Opens what the admins sealed and stores the private key under the new master password. */
 async function finishAdminRecovery(newMasterPassword) {
-  const [q, keys, st] = await Promise.all([api("/api/vault/recovery"), api("/api/vault/keys"), api("/api/vault/status")]);
+  const [q, keys] = await Promise.all([api("/api/vault/recovery"), api("/api/vault/keys")]);
   if (q.status !== "ready") throw new Error("Die Wiederherstellung ist noch nicht freigegeben.");
   let once = null;
   let sk = null;
@@ -187,8 +195,7 @@ async function finishAdminRecovery(newMasterPassword) {
       encrypted_private_key_b64: TVCrypto.b64enc(sealed.sealedPrivateKey),
       encrypted_private_key_nonce_b64: TVCrypto.b64enc(sealed.nonce),
       salt_b64: TVCrypto.b64enc(sealed.salt),
-      ...escrowCopy(sk, st.escrow_public_key_b64),
-      argon2: params,
+      argon2: params, // without a new escrow copy the present one stays
     });
   } finally {
     once?.fill(0);
@@ -235,6 +242,7 @@ function setupRecovery(ui) {
     loadRecoveryRequests,
     loadEscrow,
     loadShareCases,
+    offerEscrowCopy,
   });
 
   const box = n.querySelector("#escrowRecovery");
@@ -453,8 +461,9 @@ function setupRecovery(ui) {
       if (st.custodians.length < st.k) lines.push("Das reicht nicht mehr für eine Wiederherstellung. Aktivieren Sie gesperrte Verwahrer wieder.");
       else if (tooFew(st)) lines.push("Fällt noch jemand aus, ist keine Wiederherstellung mehr möglich. Bitte den Schlüssel jetzt ersetzen.");
     }
-    if (inMode && st.has_key && st.outdated) lines.push(`${st.outdated === 1 ? "Ein Vault ist" : `${st.outdated} Vaults sind`} noch nicht für diesen Schlüssel hinterlegt. Das geschieht beim nächsten Entsperren im Browser.`);
+    if (inMode && st.has_key && st.outdated) lines.push(`${st.outdated === 1 ? "Ein Vault ist" : `${st.outdated} Vaults sind`} noch nicht für diesen Schlüssel hinterlegt. Das geschieht beim nächsten Entsperren im Browser, sobald die Person dem Schlüssel vertraut.`);
     n.querySelector("#escrowState").textContent = lines.join(" ");
+    await paintEscrowKey(inMode && st.has_key);
     show("#escrowForm", inMode && (!st.has_key || st.legacy || ready));
     show("#escrowLegacy", inMode && st.legacy);
     show("#escrow_gen", !st.has_key);
@@ -472,6 +481,35 @@ function setupRecovery(ui) {
       : st.legacy ? "Die Shares des Escrow-Schlüssels lagen in einer Datei. Bitte den Schlüssel ersetzen."
         : tooFew(st) ? "Es gibt zu wenige Verwahrer für den Escrow-Schlüssel." : "";
     if (warn) ui.addNotice("escrowNotice", warn, { action: "Ansehen", onAction: () => openTab("escrow") });
+  }
+
+  /** Members ask the admins for this fingerprint, so an exchanged key must stand out here. */
+  async function paintEscrowKey(exists) {
+    n.querySelector("#escrowKey").hidden = !exists;
+    if (!exists) return;
+    const { fp, trusted, unsigned } = await ui.escrowKeyState((await api("/api/vault/status")).escrow_public_key_b64);
+    n.querySelector("#escrowFingerprint").textContent = fp;
+    const warn = n.querySelector("#escrowKeyWarn");
+    warn.hidden = trusted;
+    warn.textContent = "Sie haben diesen Schlüssel auf diesem Gerät noch nicht bestätigt. Vergleichen Sie den Fingerabdruck erst mit der Person, die ihn erzeugt hat, bevor Sie ihn weitergeben.";
+    const btn = n.querySelector("#escrow_confirm");
+    btn.hidden = trusted && !unsigned;
+    btn.textContent = unsigned ? "Vergleichen und signieren" : "Fingerabdruck vergleichen";
+  }
+
+  /** Deposits the escrow copy if the key is trusted, otherwise asks for the comparison. */
+  async function offerEscrowCopy(ask = false) {
+    if (vault.offlineMode || vault.me?.recovery_mode !== "admin_escrow") return;
+    const state = await depositEscrowCopy((key) => ui.confirmEscrowKey(key, { ask }));
+    if (state === "stored") {
+      ui.addNotice("escrowDeposit", "Ihr Vault-Schlüssel ist jetzt für den aktuellen Escrow-Schlüssel hinterlegt. Vergessen Sie Ihr Master-Passwort, kann die Administration mit den Verwahrern helfen.");
+    } else if (state === "unconfirmed") {
+      ui.addNotice("escrowDeposit", "Ihre Organisation möchte Ihren Vault-Schlüssel für den Notfall hinterlegen. Vergleichen Sie dazu einmal den Fingerabdruck des Escrow-Schlüssels. Bis dahin ist ein vergessenes Master-Passwort nicht wiederherstellbar.", {
+        action: "Fingerabdruck vergleichen", onAction: () => offerEscrowCopy(true).catch((e) => alert(e.message)),
+      });
+    } else {
+      n.querySelector("#escrowDeposit")?.remove();
+    }
   }
 
   function tooFew(st) {
@@ -524,19 +562,25 @@ function setupRecovery(ui) {
       try {
         if (!vault.sk) throw new Error("Bitte zuerst den Vault entsperren.");
         await fn();
-        await depositEscrowCopy();
+        await offerEscrowCopy();
         await loadEscrow();
-        ok.textContent = done; ok.hidden = false;
+        ok.textContent = done; ok.hidden = !done;
       } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; } finally { target.disabled = false; }
     };
   }
   const neededShares = () => Number(n.querySelector("#shamir_k").value);
 
   escrowAction("#escrow_gen", "Escrow-Schlüssel gespeichert. Jeder Verwahrer hat seinen Share im eigenen Vault.", async () => {
-    await postConfirmed("/api/admin/tenant/escrow-pubkey", createEscrowKey(neededShares(), await chosenCustodians()));
+    const made = createEscrowKey(neededShares(), await chosenCustodians());
+    await postConfirmed("/api/admin/tenant/escrow-pubkey", made);
+    await ui.trustNewEscrowKey(made.public_key_b64);
   });
   escrowAction("#escrow_begin", "Die Verwahrer sehen Ihre Anfrage nach dem Entsperren.", () => postConfirmed("/api/admin/tenant/escrow/replace/begin", {}));
   escrowAction("#escrow_cancel", "Ersetzen abgebrochen. Der bisherige Schlüssel gilt weiter.", () => api("/api/admin/tenant/escrow/replace", { method: "DELETE" }));
+  escrowAction("#escrow_confirm", "", async () => {
+    const st = await api("/api/vault/status");
+    if (!(await ui.signEscrowKey(st.escrow_public_key_b64))) throw new Error("Abgebrochen. Der Escrow-Schlüssel ist nicht bestätigt.");
+  });
   escrowAction("#escrow_reload", "Stand aktualisiert.", async () => {});
   escrowAction("#escrow_replace", "Escrow-Schlüssel ersetzt. Die anderen Vaults werden beim nächsten Entsperren umgestellt.", async () => {
     let old = null;
@@ -554,7 +598,7 @@ function setupRecovery(ui) {
         challenge = rep.challenge;
         old = await joinReleasedShares(rep.releases, rep.escrow_public_key_b64);
       }
-      await replaceEscrowKey(old, challenge, neededShares(), people);
+      await ui.trustNewEscrowKey(await replaceEscrowKey(old, challenge, neededShares(), people));
       n.querySelector("#escrow_shares").value = "";
     } catch (e) {
       if (escrowState.legacy) await api("/api/admin/tenant/escrow/replace", { method: "DELETE" }).catch(() => {});
