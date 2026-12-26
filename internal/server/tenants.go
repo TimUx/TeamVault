@@ -105,6 +105,9 @@ func (a *API) handleCreateTenant(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, err)
 		return
 	}
+	if !a.confirmRequest(w, r, sess, "Ein Tenant wird angelegt.") {
+		return
+	}
 	// Before the new tenant exists, otherwise it would count as an old one.
 	if err := a.fixLDAPTenants(); err != nil {
 		writeInternal(w, err)
@@ -260,6 +263,9 @@ func (a *API) handleShareLDAP(w http.ResponseWriter, r *http.Request) {
 	t, err := a.App.Vault.GetTenant(r.Context(), id)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "tenant not found")
+		return
+	}
+	if !a.confirmRequest(w, r, sess, "Der Zugang eines Tenants zum zentralen LDAP wird geändert.") {
 		return
 	}
 	users, err := a.tenantUsers(r.Context(), id)

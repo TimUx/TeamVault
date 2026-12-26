@@ -70,6 +70,10 @@ func TestAdminChangesNeedConfirmation(t *testing.T) {
 		{"PUT", "/api/admin/public-access", js(map[string]any{"base_path": ""}), false},
 		{"POST", "/api/admin/tenant/recovery", js(map[string]any{"recovery_mode": "user_kit"}), false},
 		{"PUT", "/api/admin/tenant/settings", js(map[string]any{"totp_required": false}), false},
+		// Audit S-16
+		{"POST", "/api/admin/users", js(map[string]any{"username": "neu", "password": testPW}), true},
+		{"POST", "/api/admin/tenants", js(map[string]any{"name": "N", "slug": "neu", "admin": map[string]string{"username": "chef"}}), false},
+		{"PUT", "/api/admin/tenants/" + other + "/ldap", js(map[string]any{"allowed": true}), false},
 	} {
 		before := len(e.items("/api/admin/audit", policyUser{jar: e.admin}))
 		if code, why := do(c.method, c.path, c.body, "", ""); code != http.StatusForbidden || why != "reauth_required" {

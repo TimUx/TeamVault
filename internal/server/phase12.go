@@ -315,10 +315,6 @@ func (a *API) handleGroupShareGaps(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleShareGroup(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := store.SecretID(r.PathValue("id"))
-	if !a.callerHasEnvelope(r, sess.TenantID, id, sess.UserID) {
-		writeErr(w, http.StatusForbidden, "no access envelope")
-		return
-	}
 	var body struct {
 		GroupID    string       `json:"group_id"`
 		Envelopes  []envelopeIn `json:"envelopes"`
@@ -330,6 +326,14 @@ func (a *API) handleShareGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.GroupID == "" {
 		writeErr(w, http.StatusBadRequest, "group_id required")
+		return
+	}
+	// From the checks until it is stored: a new key in between would leave the
+	// recipient with an envelope for the old one.
+	a.secretEditMu.Lock()
+	defer a.secretEditMu.Unlock()
+	if !a.callerHasEnvelope(r, sess.TenantID, id, sess.UserID) {
+		writeErr(w, http.StatusForbidden, "no access envelope")
 		return
 	}
 	gid := store.GroupID(body.GroupID)
