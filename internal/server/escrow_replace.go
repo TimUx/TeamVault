@@ -20,6 +20,9 @@ import (
 // recovery or a replacement the custodians open their share and seal it for
 // the admin in charge, whose browser joins them.
 //
+// A new key counts only once every custodian has accepted the share in person.
+// Until then nobody seals anything for it and a former key stays in use.
+//
 // Keys from before this scheme have no stored shares ("legacy"). Theirs are on
 // paper or in a file and are typed in.
 
@@ -33,6 +36,11 @@ type escrowShare struct {
 	K      int    `json:"k"`
 	N      int    `json:"n"`
 	Sealed []byte `json:"sealed"` // for the custodian's public key
+	// Waiting: the custodian has not accepted yet. Shares from before this
+	// step lack the field and count as accepted.
+	Waiting bool   `json:"waiting,omitempty"`
+	By      string `json:"by,omitempty"`   // who created the key
+	Prev    []byte `json:"prev,omitempty"` // key to return to if this one is given up
 }
 
 // escrowReplacePending is kept in memory, a restart ends the ceremony.
@@ -57,11 +65,13 @@ func (a *API) registerEscrow(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/tenant/escrow/replace/begin", admin(a.handleEscrowReplaceBegin))
 	mux.HandleFunc("POST /api/admin/tenant/escrow/replace/finish", admin(a.handleEscrowReplaceFinish))
 	mux.HandleFunc("DELETE /api/admin/tenant/escrow/replace", admin(a.handleEscrowReplaceCancel))
+	mux.HandleFunc("DELETE /api/admin/tenant/escrow/pending", admin(a.handleEscrowDiscard))
 	mux.HandleFunc("GET /api/vault/directory", a.requireAuth(a.handleDirectory))
 	mux.HandleFunc("PUT /api/admin/directory", admin(a.handleDirectoryCreate))
 	mux.HandleFunc("POST /api/admin/directory/signatures", admin(a.handleDirectorySign))
 	mux.HandleFunc("POST /api/admin/directory/holders", admin(a.handleDirectoryHolder))
 	mux.HandleFunc("GET /api/vault/escrow-shares", person(a.handleOwnShares))
+	mux.HandleFunc("POST /api/vault/escrow-shares/accept", person(a.handleShareAccept))
 	mux.HandleFunc("POST /api/vault/escrow-shares/release", person(a.handleShareRelease))
 	mux.HandleFunc("POST /api/vault/escrow-envelope", person(a.handleEscrowDeposit))
 }
@@ -98,6 +108,9 @@ type custodians struct {
 	K, N    int
 	Holders []store.UserRecord // able to act
 	Lost    []store.UserRecord // disabled
+	Waiting []store.UserRecord // not accepted yet; one is enough to keep the key out of use
+	By      string
+	Prev    []byte
 }
 
 func custodiansOf(users []store.UserRecord, key []byte) custodians {
@@ -107,7 +120,10 @@ func custodiansOf(users []store.UserRecord, key []byte) custodians {
 		if s == nil {
 			continue
 		}
-		c.K, c.N = s.K, s.N
+		c.K, c.N, c.By, c.Prev = s.K, s.N, s.By, s.Prev
+		if s.Waiting {
+			c.Waiting = append(c.Waiting, users[i])
+		}
 		if canHoldShare(&users[i]) {
 			c.Holders = append(c.Holders, users[i])
 		} else {
@@ -146,7 +162,7 @@ type newEscrowKey struct {
 // storeEscrowKey hands the shares to the custodians and makes the key the
 // tenant's. It has answered the request when it returns false. The caller
 // holds recoveryMu.
-func (a *API) storeEscrowKey(w http.ResponseWriter, r *http.Request, ten *store.Tenant, in newEscrowKey) ([]string, bool) {
+func (a *API) storeEscrowKey(w http.ResponseWriter, r *http.Request, sess session.Session, ten *store.Tenant, in newEscrowKey) ([]string, bool) {
 	fail := func(status int, msg string) ([]string, bool) {
 		writeErr(w, status, msg)
 		return nil, false
@@ -180,7 +196,10 @@ func (a *API) storeEscrowKey(w http.ResponseWriter, r *http.Request, ten *store.
 			return fail(http.StatusBadRequest, "invalid share")
 		}
 		before := *u
-		setEscrowShares(u, append(escrowShares(u), escrowShare{Key: pub, K: in.K, N: n, Sealed: sealed}))
+		setEscrowShares(u, append(escrowShares(u), escrowShare{
+			Key: pub, K: in.K, N: n, Sealed: sealed,
+			Waiting: u.ID != sess.UserID, By: sess.Username, Prev: ten.EscrowPublicKey,
+		}))
 		holders = append(holders, holder{before, *u})
 		names = append(names, u.Username)
 	}
@@ -195,6 +214,12 @@ func (a *API) storeEscrowKey(w http.ResponseWriter, r *http.Request, ten *store.
 	if err := a.App.Vault.UpdateTenant(r.Context(), before, *ten); err != nil {
 		return fail(http.StatusInternalServerError, err.Error())
 	}
+	for _, h := range holders {
+		if h.after.ID != sess.UserID {
+			a.mailRecovery(h.after, "TeamVault: Sie sollen einen Escrow-Share verwahren",
+				sess.Username+" hat Sie als Verwahrer für den Escrow-Schlüssel ausgewählt. Bitte melden Sie sich in TeamVault an und nehmen Sie an oder lehnen Sie ab. Der Schlüssel gilt erst, wenn alle Verwahrer angenommen haben.")
+		}
+	}
 	return names, true
 }
 
@@ -203,6 +228,9 @@ func (a *API) pruneEscrowShares(ctx context.Context, ten *store.Tenant) error {
 	users, err := a.tenantUsers(ctx, ten.ID)
 	if err != nil {
 		return err
+	}
+	if len(custodiansOf(users, ten.EscrowPublicKey).Waiting) > 0 {
+		return nil // the former key may come back
 	}
 	needed := map[string]bool{string(ten.EscrowPublicKey): true}
 	for _, u := range users {
@@ -272,7 +300,7 @@ func (a *API) handleEscrowPubKey(w http.ResponseWriter, r *http.Request) {
 	if !a.confirmAdmin(w, r, sess, body.reauthProof, "Der Escrow-Schlüssel wird gespeichert.") {
 		return
 	}
-	names, ok := a.storeEscrowKey(w, r, ten, body.newEscrowKey)
+	names, ok := a.storeEscrowKey(w, r, sess, ten, body.newEscrowKey)
 	if !ok || !a.appendAuditStrict(w, r, a.escrowAudit(r, sess, "escrow.pubkey_set", map[string]any{"custodians": names, "k": body.K})) {
 		return
 	}
@@ -333,7 +361,9 @@ func (a *API) handleEscrowState(w http.ResponseWriter, r *http.Request) {
 		"recovery_mode": ten.RecoveryMode, "has_key": len(ten.EscrowPublicKey) > 0,
 		"legacy": len(ten.EscrowPublicKey) > 0 && c.K == 0, "k": c.K, "n": c.N,
 		"custodians": userNames(c.Holders), "lost": userNames(c.Lost), "outdated": outdated,
-		"replace": nil,
+		"waiting": userNames(c.Waiting), "by": c.By, "has_former_key": len(c.Prev) > 0,
+		"public_key_b64": base64.StdEncoding.EncodeToString(ten.EscrowPublicKey),
+		"replace":        nil,
 	}
 	if p := a.replacePending(sess.TenantID); p != nil {
 		rep := map[string]any{
@@ -399,6 +429,10 @@ func (a *API) handleEscrowReplaceBegin(w http.ResponseWriter, r *http.Request) {
 	users, err := a.tenantUsers(r.Context(), sess.TenantID)
 	if err != nil {
 		writeInternal(w, err)
+		return
+	}
+	if len(custodiansOf(users, ten.EscrowPublicKey).Waiting) > 0 {
+		writeErr(w, http.StatusConflict, "Es haben noch nicht alle Verwahrer angenommen. Bitte warten oder den neuen Schlüssel zurückziehen.")
 		return
 	}
 	challenge := make([]byte, 32)
@@ -473,7 +507,7 @@ func (a *API) handleEscrowReplaceFinish(w http.ResponseWriter, r *http.Request) 
 		writeInternal(w, err)
 		return
 	}
-	names, ok := a.storeEscrowKey(w, r, ten, body.newEscrowKey)
+	names, ok := a.storeEscrowKey(w, r, sess, ten, body.newEscrowKey)
 	if !ok {
 		return
 	}
@@ -539,7 +573,12 @@ func (a *API) handleOwnShares(w http.ResponseWriter, r *http.Request) {
 	enc := base64.StdEncoding.EncodeToString
 	shares, cases := []map[string]any{}, []map[string]any{}
 	for _, s := range escrowShares(u) {
-		shares = append(shares, map[string]any{"escrow_public_key_b64": enc(s.Key), "sealed_b64": enc(s.Sealed)})
+		out := map[string]any{"escrow_public_key_b64": enc(s.Key), "sealed_b64": enc(s.Sealed)}
+		if s.Waiting && string(s.Key) == string(ten.EscrowPublicKey) {
+			out["waiting"], out["by"], out["k"] = true, s.By, s.K
+			out["custodians"] = custodianNames(users, s.Key)
+		}
+		shares = append(shares, out)
 	}
 	for _, c := range a.shareCases(ten, users, u) {
 		cases = append(cases, map[string]any{
@@ -644,7 +683,7 @@ func (a *API) handleEscrowDeposit(w http.ResponseWriter, r *http.Request) {
 	}
 	a.recoveryMu.Lock()
 	defer a.recoveryMu.Unlock()
-	ten, e1 := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	ten, e1 := a.tenantWithActiveKey(r.Context(), sess.TenantID)
 	u, e2 := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if e1 != nil || e2 != nil {
 		writeErr(w, http.StatusInternalServerError, "user missing")

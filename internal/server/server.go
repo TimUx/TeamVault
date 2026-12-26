@@ -52,7 +52,7 @@ type API struct {
 	ssoLinkMu      sync.Mutex // makes "is it free, then link or create" one step
 	leaks          *breach.List
 	secretEditMu   sync.Mutex // makes "compare revision, then write" one step
-	tenantStatusMu sync.Mutex // "own tenant is active, then change another" is one step
+	tenantStatusMu sync.Mutex // "another platform admin stays, then lock out this one" is one step; before ldapRightsMu
 	ldapRightsMu   sync.Mutex // "no platform admin uses this LDAP, then change it" is one step
 	recoveryMu     sync.Mutex // one change to a recovery request at a time
 
@@ -1012,6 +1012,9 @@ func (a *API) handleMe(w http.ResponseWriter, r *http.Request) {
 	if sess.FailedLogins > 0 {
 		out["failed_logins"] = map[string]any{"count": sess.FailedLogins, "last_at": sess.LastFailedAt}
 	}
+	if u.AccessResetAt != nil && time.Since(*u.AccessResetAt) < 30*24*time.Hour {
+		out["access_reset_at"] = u.AccessResetAt.UTC()
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -1115,6 +1118,19 @@ func (a *API) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 	if ten != nil {
 		out["recovery_mode"] = ten.RecoveryMode
 		out["escrow_allowed"] = ten.EscrowAllowed
+		if len(ten.EscrowPublicKey) > 0 {
+			users, err := a.tenantUsers(r.Context(), sess.TenantID)
+			if err != nil {
+				writeInternal(w, err)
+				return
+			}
+			c := custodiansOf(users, ten.EscrowPublicKey)
+			if len(c.Waiting) > 0 {
+				ten.EscrowPublicKey = nil // not to be used yet
+			} else {
+				out["escrow_k"], out["escrow_custodians"] = c.K, custodianNames(users, ten.EscrowPublicKey)
+			}
+		}
 		out["has_escrow_pubkey"] = len(ten.EscrowPublicKey) > 0
 		out["escrow_public_key_b64"] = base64.StdEncoding.EncodeToString(ten.EscrowPublicKey)
 		out["escrow_deposit_needed"] = ten.RecoveryMode == "admin_escrow" && len(ten.EscrowPublicKey) == 32 && u.OnboardedAt != nil && !escrowCurrent(u, ten)
@@ -1151,7 +1167,7 @@ func (a *API) handleVaultOnboard(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "already onboarded")
 		return
 	}
-	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	ten, err := a.tenantWithActiveKey(r.Context(), sess.TenantID)
 	if err != nil {
 		writeInternal(w, err)
 		return
@@ -1358,7 +1374,7 @@ func (a *API) handleChangeMaster(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, err)
 		return
 	}
-	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	ten, err := a.tenantWithActiveKey(r.Context(), sess.TenantID)
 	if err != nil {
 		writeInternal(w, err)
 		return
@@ -1553,6 +1569,9 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, "cannot change recovery mode while tenant has secrets (including the trash)")
 			return
 		}
+	}
+	if !a.confirmRequest(w, r, sess, "Der Recovery-Modus wird geändert.") {
+		return
 	}
 	before := *ten
 	ten.RecoveryMode = body.RecoveryMode

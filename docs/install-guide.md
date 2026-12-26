@@ -134,7 +134,7 @@ docker compose pull && docker compose up -d
 | `TEAMVAULT_PULL_POLICY` | Compose-Pull, Default `missing`: Updates nur mit `docker compose pull` |
 | `TEAMVAULT_MASTER_UNLOCK_KEY_FILE` | Pfad für den Go-Prozess (`.env` sourcen) |
 | `TEAMVAULT_ADDR` / `TEAMVAULT_DATA_DIR` | Bind-Adresse / Datenverzeichnis (Go) |
-| `TEAMVAULT_BASE_PATH` / `TEAMVAULT_TRUST_FORWARDED` | Optional: Unterpfad / Proxy-Header (überschreibt Admin-UI); siehe [Admin Guide §6.3](admin-guide.md#63-unterpfad-domain--reverse-proxy) |
+| `TEAMVAULT_PUBLIC_URL` / `TEAMVAULT_BASE_PATH` / `TEAMVAULT_TRUST_FORWARDED` | Optional: öffentliche URL / Unterpfad / Proxy-Header (überschreibt Admin-UI); siehe [Admin Guide §6.3](admin-guide.md#63-unterpfad-domain--reverse-proxy) |
 
 TeamVault spricht selbst nur HTTP. Der Container veröffentlicht den Port deshalb nur auf `127.0.0.1`; davor gehört ein Reverse Proxy mit HTTPS auf demselben Rechner, z. B. Caddy mit interner CA:
 

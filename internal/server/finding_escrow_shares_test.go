@@ -86,13 +86,13 @@ func TestEscrowCustodians(t *testing.T) {
 		}
 		const set = "/api/admin/tenant/escrow-pubkey"
 		_, bad := newKey(1, admin, bob)
-		do("one share is enough", admin, http.MethodPost, set, bad, http.StatusBadRequest)
+		do("one share is enough", berta, http.MethodPost, set, bad, http.StatusBadRequest)
 		_, bad = newKey(2, bob, bob)
-		do("two shares for one person", admin, http.MethodPost, set, bad, http.StatusBadRequest)
+		do("two shares for one person", berta, http.MethodPost, set, bad, http.StatusBadRequest)
 		_, bad = newKey(3, admin, bob)
-		do("more shares needed than there are", admin, http.MethodPost, set, bad, http.StatusBadRequest)
+		do("more shares needed than there are", berta, http.MethodPost, set, bad, http.StatusBadRequest)
 		_, bad = newKey(2, admin, policyUser{id: bob.id, pub: carl.pub})
-		do("foreign key", admin, http.MethodPost, set, bad, http.StatusConflict)
+		do("foreign key", berta, http.MethodPost, set, bad, http.StatusConflict)
 		_, bad = newKey(2, admin, bob)
 		delete(bad, "reauth_password")
 		do("without proof", admin, http.MethodPost, set, bad, http.StatusForbidden)
@@ -100,6 +100,37 @@ func TestEscrowCustodians(t *testing.T) {
 		escrow, body := newKey(2, admin, bob, carl)
 		do("member sets the key", bob, http.MethodPost, set, body, http.StatusForbidden)
 		do("set", admin, http.MethodPost, set, body, http.StatusOK)
+		const accept, pending = "/api/vault/escrow-shares/accept", "/api/admin/tenant/escrow/pending"
+		answer := func(u policyUser, kp *cryptocore.KeyPair, yes bool, want int) {
+			t.Helper()
+			do("answer", u, http.MethodPost, accept, map[string]any{"escrow_public_key_b64": enc(kp.Public[:]), "accept": yes, "reauth_password": pw}, want)
+		}
+		// Audit S-03: the key counts only once every custodian has accepted.
+		unused := func(what string) {
+			t.Helper()
+			if st := do("status", alice, http.MethodGet, "/api/vault/status", nil, http.StatusOK); st["has_escrow_pubkey"] != false || st["escrow_public_key_b64"] != "" || st["escrow_deposit_needed"] != false {
+				t.Fatalf("%s: %v", what, st)
+			}
+			do(what, alice, http.MethodPost, "/api/vault/escrow-envelope", map[string]any{
+				"escrow_public_key_b64": enc(escrow.Public[:]), "escrow_envelope_b64": seal(sks[alice.id], escrow.Public[:]),
+			}, http.StatusConflict)
+		}
+		unused("nobody accepted")
+		do("accept without proof", bob, http.MethodPost, accept, map[string]any{"escrow_public_key_b64": enc(escrow.Public[:]), "accept": true}, http.StatusForbidden)
+		answer(berta, escrow, true, http.StatusConflict)
+		answer(bob, escrow, true, http.StatusOK)
+		unused("one still missing")
+		answer(carl, escrow, false, http.StatusOK)
+		if st := do("state", berta, http.MethodGet, "/api/admin/tenant/escrow", nil, http.StatusOK); st["has_key"] != false {
+			t.Fatalf("refused key is still there: %v", st)
+		}
+		do("nothing to give up", berta, http.MethodDelete, pending, nil, http.StatusConflict)
+		escrow, body = newKey(2, admin, bob, carl)
+		do("set once more", berta, http.MethodPost, set, body, http.StatusOK)
+		answer(admin, escrow, true, http.StatusOK) // berta created it this time
+		answer(bob, escrow, true, http.StatusOK)
+		answer(carl, escrow, true, http.StatusOK)
+		do("a key in use", berta, http.MethodDelete, pending, nil, http.StatusConflict)
 		_, again := newKey(2, admin, berta)
 		do("set again", admin, http.MethodPost, set, again, http.StatusConflict)
 
@@ -118,7 +149,7 @@ func TestEscrowCustodians(t *testing.T) {
 				"escrow_public_key_b64": enc(kp.Public[:]), "escrow_envelope_b64": seal(sks[u.id], kp.Public[:]),
 			}, want)
 		}
-		if st := do("status", alice, http.MethodGet, "/api/vault/status", nil, http.StatusOK); st["escrow_deposit_needed"] != true {
+		if st := do("status", alice, http.MethodGet, "/api/vault/status", nil, http.StatusOK); st["escrow_deposit_needed"] != true || st["escrow_k"] != 2.0 || len(st["escrow_custodians"].([]any)) != 3 {
 			t.Fatalf("status: %v", st)
 		}
 		stranger, _ := newKey(2, admin, bob)
@@ -202,6 +233,27 @@ func TestEscrowCustodians(t *testing.T) {
 		finish["challenge_b64"] = enc(proof)
 		do("somebody else finishes", berta, http.MethodPost, replace+"/finish", finish, http.StatusConflict)
 
+		// Giving up the new key brings the former one back, with its shares.
+		ceremony := func() {
+			begin := do("begin again", admin, http.MethodPost, replace+"/begin", map[string]any{"reauth_password": pw}, http.StatusOK)
+			ch = begin["challenge"].(map[string]any)
+			proof, err := cryptocore.OpenDataKeyEnvelope(cryptocore.Envelope{EphemeralPub: part("ephemeral_pub_b64"), Nonce: part("nonce_b64"), Ciphertext: part("wrapped_dk_b64")}, escrow.Private[:])
+			if err != nil {
+				t.Fatal(err)
+			}
+			finish["challenge_b64"] = enc(proof)
+		}
+		do("finish", admin, http.MethodPost, replace+"/finish", finish, http.StatusOK)
+		do("replace while waiting", admin, http.MethodPost, replace+"/begin", map[string]any{"reauth_password": pw}, http.StatusConflict)
+		do("give up", admin, http.MethodDelete, pending, nil, http.StatusOK)
+		if st := do("status", alice, http.MethodGet, "/api/vault/status", nil, http.StatusOK); st["escrow_public_key_b64"] != enc(escrow.Public[:]) || st["escrow_deposit_needed"] != false {
+			t.Fatalf("former key did not come back: %v", st)
+		}
+		if len(own(admin)) != 1 || len(own(bob)) != 1 || len(own(berta)) != 0 {
+			t.Fatal("wrong shares after giving up the new key")
+		}
+		ceremony()
+
 		// berta receives her share while her new master password is still uploading.
 		_, _, change := identity()
 		change["reauth_password"], change["escrow_envelope_b64"], change["escrow_public_key_b64"] = pw, seal(sks[berta.id], next.Public[:]), enc(next.Public[:])
@@ -224,6 +276,9 @@ func TestEscrowCustodians(t *testing.T) {
 		_, _ = upload.Write(raw[:1])
 		time.Sleep(300 * time.Millisecond)
 		do("finish", admin, http.MethodPost, replace+"/finish", finish, http.StatusOK)
+		for _, u := range []policyUser{berta, bob, carl} {
+			answer(u, next, true, http.StatusOK)
+		}
 		_, _ = upload.Write(raw[1:])
 		_ = upload.Close()
 		if code := <-changed; code != http.StatusOK {

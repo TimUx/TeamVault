@@ -91,10 +91,14 @@ func (a *API) handleLDAPSync(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	disabled := 0
+	disabled, kept := 0, ""
 	for _, u := range missing {
 		gone, err := a.disableLDAPUser(r.Context(), sess.TenantID, u.ID)
 		if errors.Is(err, errNothingToDo) || errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if errors.Is(err, errLastPlatformAdmin) {
+			kept = u.Username
 			continue
 		}
 		if err != nil {
@@ -111,7 +115,7 @@ func (a *API) handleLDAPSync(w http.ResponseWriter, r *http.Request) {
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool { b.LastLDAPSyncAt = &now; return true }) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"checked": checked, "disabled": disabled})
+	writeJSON(w, http.StatusOK, map[string]any{"checked": checked, "disabled": disabled, "kept_last_admin": kept})
 }
 
 func (a *API) ldapSyncLoop() {
@@ -171,6 +175,11 @@ func (a *API) autoSyncTenant(ctx context.Context, tenant store.TenantID, cfg lda
 	}
 	for _, u := range missing {
 		gone, err := a.disableLDAPUser(ctx, tenant, u.ID)
+		if errors.Is(err, errLastPlatformAdmin) {
+			log.Printf("ldap sync: tenant %s: last platform admin %s is not in the directory, but stays enabled", tenant, u.ID)
+			audit("admin.ldap.sync_kept", "user", string(u.ID), map[string]string{"target_username": u.Username})
+			continue
+		}
 		if err != nil {
 			if !errors.Is(err, errNothingToDo) {
 				log.Printf("ldap sync: disable user %s: %v", u.ID, err)

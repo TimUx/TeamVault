@@ -460,7 +460,7 @@ paths:
       summary: Onboarding / recovery status
       responses:
         '200':
-          description: onboarded, recovery_mode, has_escrow_pubkey
+          description: "onboarded, recovery_mode, has_escrow_pubkey (false until all custodians have accepted), escrow_k, escrow_custodians"
   /api/vault/crypto-params:
     get:
       tags: [vault]
@@ -596,7 +596,7 @@ paths:
       summary: Own admin recovery request (mode admin_escrow)
       responses:
         '200':
-          description: "status: none, requested, approved or ready; when ready also the sealed one-time key and transfer_b64"
+          description: "status: none, requested, approved or ready; when ready also the sealed one-time key and transfer_b64; not_before if a request has to wait"
     post:
       tags: [vault]
       summary: Ask for admin recovery with a one-time key sealed under the new master password; replaces an open request
@@ -606,7 +606,7 @@ paths:
         '403':
           description: "Proof of identity required (`code: reauth_required`)"
         '409':
-          description: No escrow copy of the private key for this account
+          description: "No escrow copy of the private key for this account, or an administrator reset password, 2FA or passkeys less than 48 hours ago (`code: recovery_wait`, `not_before`)"
     delete:
       tags: [vault]
       summary: Withdraw the own request
@@ -730,11 +730,12 @@ paths:
       summary: State of the escrow key, its custodians and a running replacement (no API keys)
       responses:
         '200':
-          description: "has_key, legacy, k, n, custodians, lost, outdated, replace; challenge and released shares only for the admin replacing the key"
+          description: "has_key, public_key_b64, legacy, k, n, custodians, waiting (have not accepted yet), by, has_former_key, lost, outdated, replace; challenge and released shares only for the admin replacing the key"
   /api/admin/tenant/escrow-pubkey:
     post:
       tags: [admin]
       summary: Set the first escrow key; one share sealed for each custodian (mode admin_escrow, no API keys)
+      description: The key is not used before every custodian has accepted, see `/api/vault/escrow-shares/accept`.
       responses:
         '200':
           description: Stored
@@ -744,6 +745,15 @@ paths:
           description: "Proof of identity required (`code: reauth_required`)"
         '409':
           description: Key already set, wrong mode or a custodian's key has changed
+  /api/admin/tenant/escrow/pending:
+    delete:
+      tags: [admin]
+      summary: Give up a new escrow key some custodians have not accepted yet (no API keys)
+      responses:
+        '200':
+          description: The former key is back in place, or there is none
+        '409':
+          description: All custodians have accepted, the key can only be replaced
   /api/admin/tenant/escrow/replace:
     delete:
       tags: [admin]
@@ -770,13 +780,14 @@ paths:
         '403':
           description: "Identity not confirmed (`code: reauth_required`)"
         '409':
-          description: "No key yet, or another administrator is replacing it"
+          description: "No key yet, custodians still have to accept it, or another administrator is replacing it"
   /api/admin/tenant/escrow/replace/finish:
     post:
       tags: [admin]
       summary: "Store the new escrow key (tenant_admin or platform_admin, no API keys)"
       description: |
         Takes the solved challenge as `challenge_b64` and the new key with its shares as for `/api/admin/tenant/escrow-pubkey`.
+        The former key stays in use until every custodian has accepted.
       requestBody:
         required: true
         content:
@@ -804,7 +815,30 @@ paths:
       summary: The caller's sealed escrow shares and the cases they are needed for (no API keys)
       responses:
         '200':
-          description: shares and cases
+          description: "shares and cases; a share with `waiting: true` has not been accepted yet and names by, k and custodians"
+  /api/vault/escrow-shares/accept:
+    post:
+      tags: [vault]
+      summary: Accept or refuse to be a custodian of the new escrow key; a refusal gives the key up (no API keys)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [escrow_public_key_b64, accept]
+              properties:
+                escrow_public_key_b64: { type: string, format: byte }
+                accept: { type: boolean }
+                reauth_code: { type: string }
+                reauth_password: { type: string }
+      responses:
+        '200':
+          description: "status: accepted or declined"
+        '403':
+          description: "Proof of identity required (`code: reauth_required`)"
+        '409':
+          description: Nothing to answer, or the key has changed
   /api/vault/escrow-shares/release:
     post:
       tags: [vault]
@@ -1232,6 +1266,9 @@ paths:
     put:
       tags: [admin]
       summary: "Replace these settings; takes effect at once (platform_admin)"
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         required: true
         content:
@@ -1242,8 +1279,13 @@ paths:
                 base_path: { type: string }
                 public_url: { type: string }
                 trust_forwarded: { type: boolean, description: "Trust X-Forwarded-* of the reverse proxy" }
+                confirm_host: { type: string, description: "Host of public_url, if it is not the one in use" }
                 use_forwarded_prefix: { type: boolean, description: "Take the path prefix from X-Forwarded-Prefix" }
       responses:
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
+        '409':
+          description: "`code: public_url_other_host`: only `host` would be accepted afterwards, which is not the address in use"
         '200':
           description: "Settings now in effect"
           content:
@@ -1544,12 +1586,17 @@ paths:
     put:
       tags: [admin]
       summary: "Replace these texts (platform_admin)"
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/MailTemplates' }
       responses:
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
         '200':
           description: "Saved"
           content:
@@ -1704,20 +1751,28 @@ paths:
       summary: Block all logins of a tenant and end its sessions (platform_admin); data is kept
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: Tenant disabled
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
         '409':
-          description: The caller's own tenant cannot be disabled
+          description: The caller's own tenant, or the one with the last platform admin
   /api/admin/tenants/{id}/enable:
     post:
       tags: [admin]
       summary: Allow logins of a disabled tenant again (platform_admin)
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: Tenant active
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/tenant/settings:
     get:
       tags: [admin]
@@ -1756,6 +1811,9 @@ paths:
       summary: "Set how forgotten master passwords are recovered (tenant_admin or platform_admin)"
       description: |
         A change of the mode removes the vault keys of all users of the tenant, the escrow key and the key directory.
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         required: true
         content:
@@ -1772,6 +1830,8 @@ paths:
           description: "`re_onboarded`: accounts that have to set up their vault again"
         '400':
           description: "Invalid mode, or confirm missing"
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
         '409':
           description: "The tenant still has secrets, the trash included"
   /api/admin/storage:
@@ -2011,19 +2071,25 @@ paths:
           description: "Only platform_admin may change or appoint one, or identity not confirmed (`code: reauth_required`)"
         '404':
           description: "Unknown user"
+        '409':
+          description: "Last active platform admin"
   /api/admin/users/{id}/disable:
     post:
       tags: [admin]
       summary: "Disable an account and end its sessions (tenant_admin or platform_admin)"
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: "Disabled"
         '403':
-          description: "Target not allowed"
+          description: "Target not allowed, or identity not confirmed (`code: reauth_required`; not asked of API keys)"
         '404':
           description: "Unknown user"
+        '409':
+          description: "Own account, or the last active platform admin"
   /api/admin/users/{id}/enable:
     post:
       tags: [admin]

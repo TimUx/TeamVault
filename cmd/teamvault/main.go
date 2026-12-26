@@ -63,6 +63,11 @@ func main() {
 	if bp := os.Getenv("TEAMVAULT_BASE_PATH"); strings.TrimSpace(bp) != "" && strings.TrimSpace(bp) != "/" {
 		fmt.Printf("public base path: %s (set behind reverse proxy without URI strip)\n", strings.TrimSuffix(strings.TrimSpace(bp), "/"))
 	}
+	if u, err := server.EnvPublicURL(); err != nil {
+		log.Println("WARN: TEAMVAULT_PUBLIC_URL is ignored, it must be a full address such as https://vault.example.com")
+	} else if u != "" {
+		fmt.Printf("public URL: %s (TEAMVAULT_PUBLIC_URL)\n", u)
+	}
 	if server.TrustForwardedEnabled() {
 		log.Println("WARN: TEAMVAULT_TRUST_FORWARDED is enabled — only use behind a trusted reverse proxy")
 	}

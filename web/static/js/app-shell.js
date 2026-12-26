@@ -123,6 +123,7 @@ function appShellHTML() {
               </div>
               <div id="escrowRecovery" hidden>
                 <div id="escrowNone" hidden><p class="hint">Für Ihr Konto ist keine Wiederherstellung hinterlegt. Bitte wenden Sie sich an Ihre Administration.</p></div>
+                <div id="escrowBlocked" hidden><p class="hint" id="escrowBlockedText"></p></div>
                 <div id="escrowAsk" hidden>
                   <p class="hint">Master-Passwort vergessen? Wählen Sie ein neues und stellen Sie einen Antrag. Die Administration und die Verwahrer der Escrow-Shares müssen zustimmen.</p>
                   <label for="escrowMpw">Neues Master-Passwort (${MASTER_PASSWORD_POLICY})</label><input id="escrowMpw" type="password" data-strength autocomplete="new-password" />
@@ -993,6 +994,10 @@ function appShellHTML() {
                       <div class="row"><button class="btn-ghost btn-sm" type="button" id="escrow_confirm" hidden></button></div>
                     </div>
                     <div class="ok" id="escrow_out" role="status" hidden></div>
+                    <div class="row" id="escrowWaiting" hidden>
+                      <button class="btn-ghost btn-sm" type="button" id="escrow_waiting_reload">Stand aktualisieren</button>
+                      <button class="btn-ghost btn-sm" type="button" id="escrow_discard">Neuen Schlüssel zurückziehen</button>
+                    </div>
                     <div id="escrowPending" hidden>
                       <p id="escrowPendingText"></p>
                       <code id="escrowPendingCode" class="fingerprint"></code>
@@ -1005,7 +1010,7 @@ function appShellHTML() {
                     <div id="escrowForm" hidden>
                       <fieldset class="role-fieldset">
                         <legend>Neue Verwahrer</legend>
-                        <p class="hint">Wählen Sie mehr Personen, als Shares nötig sind, sonst scheitert die Wiederherstellung, sobald eine ausfällt. Empfohlen: 3 von 5. Wer sein eigenes Master-Passwort vergisst, kann den eigenen Share nicht freigeben.</p>
+                        <p class="hint">Wählen Sie mehr Personen, als Shares nötig sind, sonst scheitert die Wiederherstellung, sobald eine ausfällt. Empfohlen: 3 von 5. Jede ausgewählte Person muss nach dem Entsperren selbst annehmen, erst dann gilt der Schlüssel. Alle Benutzer sehen die Namen der Verwahrer. Wer sein eigenes Master-Passwort vergisst, kann den eigenen Share nicht freigeben.</p>
                         <div id="escrowCustodians"></div>
                         <p class="hint" id="escrowFewPeople" hidden>Es müssen mindestens zwei Personen ihren Vault eingerichtet haben.</p>
                       </fieldset>

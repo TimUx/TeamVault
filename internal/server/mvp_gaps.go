@@ -197,10 +197,13 @@ func (a *API) handlePutMailTemplates(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	sess, _ := a.sessionFrom(r)
+	if !a.confirmRequest(w, r, sess, "Die Mailvorlagen werden geändert.") {
+		return
+	}
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool { b.MailTemplates = t; return true }) {
 		return
 	}
-	sess, _ := a.sessionFrom(r)
 	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "admin.mail.templates", "mail", "templates")) {
 		return
 	}
@@ -247,6 +250,7 @@ func (a *API) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	u.AuthBackend = "local"
 	u.LocalPasswordHash = hash
 	u.MustChangePassword = u.ID != sess.UserID
+	markAccessReset(sess, u)
 	if !a.saveUser(w, r, before, u) {
 		return
 	}
@@ -259,6 +263,7 @@ func (a *API) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "admin.user.password_reset", *u, nil)) {
 		return
 	}
+	a.mailAccessReset(sess, before, "das Login-Passwort")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -298,6 +303,7 @@ func (a *API) handleResetTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	before := *u
 	u.TotpEnabled, u.TotpSecretEnc = false, nil
+	markAccessReset(sess, u)
 	if !a.saveUser(w, r, before, u) {
 		return
 	}
@@ -306,6 +312,7 @@ func (a *API) handleResetTOTP(w http.ResponseWriter, r *http.Request) {
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "admin.user.totp_reset", *u, nil)) {
 		return
 	}
+	a.mailAccessReset(sess, before, "die 2FA")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -417,6 +424,13 @@ type rateLimiter struct {
 
 func newRateLimiter() *rateLimiter {
 	return &rateLimiter{hits: map[string][]time.Time{}}
+}
+
+// reset forgets the attempts after a successful one, so that only wrong ones count.
+func (rl *rateLimiter) reset(key string) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	delete(rl.hits, key)
 }
 
 func (rl *rateLimiter) allow(key string, max int, window time.Duration) bool {

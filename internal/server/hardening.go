@@ -187,35 +187,33 @@ func (a *API) originOK(r *http.Request) bool {
 	if ah := r.Header.Get("Authorization"); strings.HasPrefix(strings.ToLower(ah), "bearer ") {
 		return true
 	}
-	origin := r.Header.Get("Origin")
-	if origin == "" {
+	if r.Header.Get("Origin") == "" {
 		if _, err := r.Cookie("tv_session"); err != nil {
 			return true // no cookie session (e.g. unauthenticated) — other checks apply
 		}
-		ref := r.Header.Get("Referer")
-		if ref == "" {
-			return false // cookie + mutating without Origin/Referer
-		}
-		return a.sameHost(r, ref)
 	}
-	return a.sameHost(r, origin)
+	host := requestOriginHost(r) // "" for cookie + mutating without Origin/Referer
+	return host != "" && strings.EqualFold(host, hostFor(a.publicURL(), r))
 }
 
-func (a *API) sameHost(r *http.Request, raw string) bool {
+// requestOriginHost is the host of the page that sent the request, or "".
+func requestOriginHost(r *http.Request) string {
+	raw := r.Header.Get("Origin")
+	if raw == "" {
+		raw = r.Header.Get("Referer")
+	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return false
+	if err != nil {
+		return ""
 	}
-	return strings.EqualFold(u.Host, a.csrfHost(r))
+	return u.Host
 }
 
-// csrfHost is the host used for Origin/Referer CSRF checks.
-// Prefer configured PublicURL; never trust client X-Forwarded-Host for CSRF.
-func (a *API) csrfHost(r *http.Request) string {
-	if pub := strings.TrimSpace(a.bundle().PublicAccess.PublicURL); pub != "" {
-		if u, err := url.Parse(pub); err == nil && u.Host != "" {
-			return u.Host
-		}
+// hostFor is the only host whose pages may send changes, given the public URL.
+// Never trust client X-Forwarded-Host for this.
+func hostFor(publicURL string, r *http.Request) string {
+	if u, err := url.Parse(publicURL); err == nil && u.Host != "" {
+		return u.Host
 	}
 	return r.Host
 }
