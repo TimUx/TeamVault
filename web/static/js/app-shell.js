@@ -833,6 +833,7 @@ function appShellHTML() {
                   <p class="hint" id="ldap_trust_hint"></p>
                   <label class="inline"><input id="ldap_skip_tls" type="checkbox" /> TLS-Zertifikatsfehler ignorieren</label>
                   ${hintBox("Unsicher: Signatur und Hostname werden nicht geprüft. Nur wenn keine Firmen-CA hinterlegt werden kann. Anschließend Test-Bind nutzen.")}
+                  ${hintBox("Im Modus Admin-Escrow: Wer Server, Port, Verschlüsselung, Base DN oder Filter ändert, kann 30 Tage lang keine Wiederherstellung von LDAP-Konten ohne TeamVault-2FA freigeben. Das muss dann ein anderer Admin tun.")}
                   <div class="row">
                     <button class="btn-accent" type="button" id="ldap_save">LDAP speichern</button>
                     <button class="btn-ghost" type="button" id="ldap_test">Test-Bind</button>

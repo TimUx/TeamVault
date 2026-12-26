@@ -467,6 +467,7 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		raw, _ := json.Marshal(body.Roles)
 		u.RolesJSON = string(raw)
+		noteAppointment(sess, before, u)
 	}
 	if !a.ldapServerConfirmed(w, before, u, body.LDAPServer) {
 		return
