@@ -273,7 +273,7 @@ Sidebar **Administration → SMTP**:
 ![SMTP](images/admin-smtp.png)
 
 - Outbound-Mail (Einladungen/Hinweise je nach Ausbau)
-- Host, Port, From, Credentials
+- Host, Port, From, Credentials. Wer Host, Port oder Benutzername ändert oder TLS ausschaltet, muss das Passwort neu eingeben. So lässt sich das gespeicherte Passwort nicht an einen fremden Server leiten.
 - **SMTP testen** schickt eine Testmail an die eigene E-Mail-Adresse, mit denselben Einstellungen wie echte Mails. Schlagen TLS, Anmeldung oder Versand fehl, erscheint die Fehlermeldung des Mailservers. Zuerst speichern; der Test geht auch, solange der Versand noch ausgeschaltet ist.
 - SMTP-TLS nutzt dieselbe Firmen-CA
 - Mit aktiviertem TLS muss der Mailserver STARTTLS anbieten, sonst wird nichts gesendet (bis 1.5.42 ging die Mail dann unverschlüsselt hinaus)

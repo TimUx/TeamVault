@@ -594,7 +594,7 @@ function setupAdmin(ui) {
       });
       n.querySelector("#mail_pw").value = "";
       await refreshAdmin();
-    } catch (e) { err.hidden = false; err.textContent = e.message; }
+    } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
   };
   n.querySelector("#mail_test").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;

@@ -1447,12 +1447,14 @@ paths:
                 host: { type: string }
                 port: { type: integer }
                 username: { type: string }
-                password: { type: string }
+                password: { type: string, description: "Empty or \"***\" keeps the stored one for the same host, port and username" }
                 from: { type: string }
                 use_tls: { type: boolean }
       responses:
         '200':
           description: "Saved"
+        '400':
+          description: "Password needed again"
   /api/admin/mail/test:
     post:
       tags: [admin]
