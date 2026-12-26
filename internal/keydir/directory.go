@@ -9,6 +9,9 @@ import (
 
 const directoryDomain = "teamvault/key-directory/v1"
 
+// EscrowID stands for the tenant's escrow key in the signatures.
+const EscrowID = "@escrow"
+
 // Directory holds the vault keys an admin has signed for a tenant. The private
 // signing key exists only in the vaults of admins.
 type Directory struct {

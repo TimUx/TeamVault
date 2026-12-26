@@ -233,6 +233,23 @@ func TestEscrowCustodians(t *testing.T) {
 			t.Fatal("share lost with a simultaneous change of the master password")
 		}
 
+		// Without a new envelope the present one stays: the user may not have confirmed the key.
+		envelope := func(id string) (store.UserRecord, bool) {
+			ten, _ := e.app.Vault.GetTenantBySlug(t.Context(), "tenant")
+			u, err := e.app.Vault.GetUser(t.Context(), ten.ID, store.UserID(id))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return *u, len(u.EscrowEnvelope) > 0
+		}
+		before, _ := envelope(berta.id)
+		_, _, keep := identity()
+		keep["reauth_password"] = pw
+		do("change without an envelope", berta, http.MethodPost, "/api/vault/change-master", keep, http.StatusOK)
+		if after, ok := envelope(berta.id); !ok || !bytes.Equal(after.EscrowEnvelope, before.EscrowEnvelope) || !bytes.Equal(after.EscrowEnvelopeKey, before.EscrowEnvelopeKey) {
+			t.Fatal("the escrow envelope did not survive a change of the master password")
+		}
+
 		// A page from before the update does not say which key it sealed for.
 		_, _, stale := identity()
 		stale["reauth_password"], stale["escrow_envelope_b64"] = pw, seal(sks[alice.id], escrow.Public[:])

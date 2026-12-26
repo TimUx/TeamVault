@@ -110,6 +110,7 @@ func (a *API) registerPhase5(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/users", a.requireAuth(a.requireAdmin(a.handleCreateUser)))
 	mux.HandleFunc("PUT /api/admin/users/{id}", a.requireAuth(a.requireAdmin(a.handleUpdateUser)))
 	mux.HandleFunc("POST /api/admin/users/{id}/disable", a.requireAuth(a.requireAdmin(a.handleDisableUser)))
+	mux.HandleFunc("POST /api/admin/users/{id}/enable", a.requireAuth(a.requireAdmin(a.handleEnableUser)))
 	mux.HandleFunc("GET /api/admin/users/{id}/accessible-secrets", a.requireAuth(a.requireAdmin(a.handleUserAccessibleSecrets)))
 	mux.HandleFunc("GET /api/admin/groups", a.requireAuth(a.requireAdmin(a.handleListGroups)))
 	mux.HandleFunc("POST /api/admin/groups", a.requireAuth(a.requireAdmin(a.handleCreateGroup)))
@@ -216,6 +217,14 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "username required")
 		return
 	}
+	if u, err := a.App.Vault.GetUserByUsername(r.Context(), sess.TenantID, strings.TrimSpace(body.Username)); err == nil {
+		msg := "Diesen Benutzernamen gibt es schon."
+		if u.Status == "disabled" {
+			msg += " Das Konto ist gesperrt und lässt sich in der Benutzerliste wieder aktivieren."
+		}
+		writeErr(w, http.StatusConflict, msg)
+		return
+	}
 	backend := body.AuthBackend
 	if backend == "" {
 		backend = "local"
@@ -281,6 +290,56 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	a.maybeMailInvite(u, sess.TenantID)
 	writeJSON(w, http.StatusOK, map[string]string{"id": string(u.ID)})
+}
+
+// handleEnableUser lifts the lock of an account. The user signs in again with
+// the same login and master password.
+func (a *API) handleEnableUser(w http.ResponseWriter, r *http.Request) {
+	sess, _ := a.sessionFrom(r)
+	var body struct{ reauthProof }
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	id := store.UserID(r.PathValue("id"))
+	target, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if !actorMayModifyUser(sess.Roles, *target) {
+		writeErr(w, http.StatusForbidden, "cannot modify platform_admin")
+		return
+	}
+	if target.Status != "disabled" {
+		writeErr(w, http.StatusConflict, "Der Benutzer ist nicht deaktiviert.")
+		return
+	}
+	if !a.confirmAdmin(w, r, sess, body.reauthProof, "Ein gesperrter Benutzer wird wieder aktiviert.") {
+		return
+	}
+	errForbidden := errors.New("cannot modify platform_admin")
+	u, err := a.changeUser(r.Context(), sess.TenantID, id, func(u *store.UserRecord) error {
+		if !actorMayModifyUser(sess.Roles, *u) {
+			return errForbidden
+		}
+		u.Status = "active"
+		if u.OnboardedAt == nil {
+			u.Status = "pending_onboarding"
+		}
+		return nil
+	})
+	if errors.Is(err, errForbidden) {
+		writeErr(w, http.StatusForbidden, err.Error())
+		return
+	}
+	if !a.storeOK(w, err) {
+		return
+	}
+	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "admin.user.enable", *u, nil)) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": u.Status})
 }
 
 func (a *API) handleDisableUser(w http.ResponseWriter, r *http.Request) {
@@ -1316,6 +1375,14 @@ func (a *API) secretSharedWithGroup(r *http.Request, tenant store.TenantID, secr
 	return false
 }
 
+const errLowerRights = "Rechte anderer kürzen darf nur, wer das Secret verwalten darf."
+
+// lowersRights reports whether a share would take rights away that were
+// granted before.
+func lowersRights(before, after string) bool {
+	return store.CapRank(store.SharedCapability(before)) > store.CapRank(store.SharedCapability(after))
+}
+
 func (a *API) handleShareSecret(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := store.SecretID(r.PathValue("id"))
@@ -1346,6 +1413,15 @@ func (a *API) handleShareSecret(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "secret not found")
 		return
 	}
+	existing, err := a.App.Vault.ListSecretDirectShares(r.Context(), sess.TenantID, id)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	granted := map[store.UserID]string{}
+	for _, sh := range existing {
+		granted[sh.UserID] = sh.Capability
+	}
 	var envs []store.KeyEnvelope
 	var directs []store.SecretDirectShare
 	for _, e := range body.Envelopes {
@@ -1371,9 +1447,19 @@ func (a *API) handleShareSecret(w http.ResponseWriter, r *http.Request) {
 			KeyVersion: kv, WrappedDK: packed,
 		})
 		if e.UserID != string(sess.UserID) {
+			grant := cap
+			if before, ok := granted[store.UserID(e.UserID)]; ok && lowersRights(before, cap) {
+				if body.Capability != "" && !store.CapAtLeast(have, store.CapAdmin) {
+					writeErr(w, http.StatusForbidden, errLowerRights)
+					return
+				}
+				if body.Capability == "" { // sharing again without naming rights keeps them
+					grant = before
+				}
+			}
 			directs = append(directs, store.SecretDirectShare{
 				TenantID: sess.TenantID, SecretID: id, UserID: store.UserID(e.UserID),
-				Capability: cap,
+				Capability: grant,
 			})
 		}
 	}

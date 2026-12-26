@@ -160,6 +160,9 @@ func (a *API) handlePutLDAP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if !a.confirmRequest(w, r, sess, "Die LDAP-Verbindung wird geändert.") {
+		return
+	}
 	if hasRole(sess.Roles, "platform_admin") {
 		a.putGlobalLDAP(w, r, sess, cfg)
 		return
@@ -264,6 +267,9 @@ func (a *API) handlePutTrust(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := tlsutil.ValidatePEM(body.CACertPEM); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !a.confirmRequest(w, r, sess, "Die Firmen-CA wird geändert.") {
 		return
 	}
 	pem := strings.TrimSpace(body.CACertPEM)
@@ -420,6 +426,9 @@ func (a *API) handlePutMail(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if !a.confirmRequest(w, r, sess, "Die Mail-Einstellungen werden geändert.") {
+		return
+	}
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
 		if !keepMailPassword(w, &cfg, b.Mail) {
 			return false
@@ -543,6 +552,9 @@ func (a *API) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.EscrowShamirN < p.EscrowShamirK {
 		p.EscrowShamirN = 5
+	}
+	if !a.confirmRequest(w, r, sess, "Die Richtlinien werden geändert.") {
+		return
 	}
 	var err error
 	p, err = a.savePolicy(p)
@@ -682,6 +694,9 @@ func (a *API) handlePutTenantSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "platform policy requires totp")
 		return
 	}
+	if !a.confirmRequest(w, r, sess, "Die Sicherheitsvorgaben der Organisation werden geändert.") {
+		return
+	}
 	tenantTOTP := body.TOTPRequired || platformTOTP
 	if err := a.App.Vault.SetTenantSecurityPolicy(r.Context(), t.ID, tenantTOTP, body.OfflineKeyRequirement); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
@@ -809,6 +824,9 @@ func (a *API) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "expires_in_days must be between 0 (never) and 3650")
 		return
 	}
+	if !a.confirmRequest(w, r, sess, "Ein API-Key wird angelegt.") {
+		return
+	}
 	plain, rec, err := instcfg.NewAPIKey(body.Name, scopes, string(sess.UserID), string(sess.TenantID))
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
@@ -888,6 +906,9 @@ func (a *API) handleMigrateStorage(w http.ResponseWriter, r *http.Request) {
 		} else {
 			body.DSN = filepath.Join(a.App.DataDir, "vault-migrated.json")
 		}
+	}
+	if !a.confirmRequest(w, r, sess, "Der Speicher der Instanz wird umgezogen.") {
+		return
 	}
 	defer a.lockVault()()
 	// Export all ciphertext + metadata (never plaintext vault secrets).

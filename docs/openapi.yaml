@@ -25,6 +25,17 @@ security:
   - sessionCookie: []
   - bearerAPIKey: []
 components:
+  parameters:
+    ReauthCode:
+      name: X-Reauth-Code
+      in: header
+      description: Current 2FA code. This or X-Reauth-Password confirms the identity
+      schema: { type: string }
+    ReauthPassword:
+      name: X-Reauth-Password
+      in: header
+      description: Login password, percent-encoded as UTF-8
+      schema: { type: string }
   securitySchemes:
     sessionCookie:
       type: apiKey
@@ -852,7 +863,7 @@ paths:
               type: object
               required: [signatures]
               properties:
-                signatures: { type: object, additionalProperties: { type: string } }
+                signatures: { type: object, additionalProperties: { type: string }, description: "By user ID; `@escrow` signs the tenant's escrow key" }
       responses:
         '200': { description: Stored }
         '409': { description: No directory, or a signature does not fit the present key }
@@ -964,6 +975,9 @@ paths:
     post:
       tags: [secrets]
       summary: Add per-user envelopes (same DK)
+      description: |
+        An envelope that already exists for the current key version is kept.
+        Omitting `capability` keeps the rights of users who already have a share.
       parameters:
         - name: id
           in: path
@@ -985,6 +999,8 @@ paths:
       responses:
         '200':
           description: ok
+        '403':
+          description: "No access, no share capability, more rights than the own, or fewer rights than granted before without admin capability"
   /api/secrets/{id}/share-group:
     post:
       tags: [secrets]
@@ -1011,7 +1027,7 @@ paths:
         '400':
           description: "Recipient not in the group or not onboarded, or outdated key_version"
         '403':
-          description: "No access, no share capability, or more rights than the own"
+          description: "No access, no share capability, more rights than the own, or fewer rights than granted before without admin capability"
         '404':
           description: "Unknown secret"
         '409':
@@ -1186,9 +1202,14 @@ paths:
     put:
       tags: [admin]
       summary: Replace instance company-root CA bundle
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: Saved PEM (empty clears)
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/public-access:
     get:
       tags: [admin]
@@ -1300,17 +1321,27 @@ paths:
     put:
       tags: [admin]
       summary: Save the settings; client_secret "***" keeps the stored one for the same issuer and client_id
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         "200":
           description: Saved settings
         "400":
           description: Invalid settings
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
     delete:
       tags: [admin]
       summary: Remove the settings
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         "200":
           description: Removed
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/oidc/test:
     post:
       tags: [admin]
@@ -1330,9 +1361,14 @@ paths:
     put:
       tags: [admin]
       summary: Update LDAP config
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: Saved (password redacted)
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/ldap/test:
     post:
       tags: [admin]
@@ -1359,6 +1395,9 @@ paths:
     post:
       tags: [admin]
       summary: "Create a connection, or replace the one with the given id (tenant_admin or platform_admin)"
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         required: true
         content:
@@ -1373,27 +1412,39 @@ paths:
         '400':
           description: "Invalid TLS settings, or bind password needed again"
         '403':
-          description: "Connection of another tenant"
+          description: "Connection of another tenant. Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/ldap/connections/{id}:
     delete:
       tags: [admin]
       summary: "Remove a connection (tenant_admin or platform_admin)"
       parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
         - { in: path, name: id, required: true, schema: { type: string } }
       responses:
         '200':
           description: "Removed"
         '403':
-          description: "Connection of another tenant"
+          description: "Connection of another tenant. Identity not confirmed (`code: reauth_required`), or used with an API key"
         '404':
           description: "Unknown connection"
   /api/admin/ldap/sync:
     post:
       tags: [admin]
       summary: "Disable accounts of the own tenant that are gone from the directory (tenant_admin or platform_admin)"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dry_run: { type: boolean, description: "Only list `missing` usernames" }
+                confirm: { type: array, items: { type: string }, description: "Usernames to disable, needed when suspiciously many are missing" }
       responses:
         '200':
-          description: "`checked` and `disabled` counts"
+          description: "`checked` and `disabled` counts; with dry_run `checked`, `missing` and `suspicious`"
+        '409':
+          description: "Suspiciously many accounts are missing, nobody was disabled (`code: ldap_sync_suspicious`, `missing`)"
         '400':
           description: "LDAP disabled or not reachable"
   /api/admin/ldap/users:
@@ -1436,6 +1487,9 @@ paths:
     put:
       tags: [admin]
       summary: "Replace the mail server settings (platform_admin)"
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         required: true
         content:
@@ -1455,6 +1509,8 @@ paths:
           description: "Saved"
         '400':
           description: "Password needed again"
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/mail/test:
     post:
       tags: [admin]
@@ -1500,6 +1556,9 @@ paths:
     put:
       tags: [admin]
       summary: Update platform policy; omitted client policies keep their stored value
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         content:
           application/json:
@@ -1535,6 +1594,8 @@ paths:
           description: Updated policy
         '400':
           description: Value out of range
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/api-keys:
     get:
       tags: [admin]
@@ -1549,6 +1610,9 @@ paths:
       summary: Create API key (token shown once)
       description: |
         Body: `{ "name": string, "scopes": ["read"|"vault"|"admin", ...] }` — scopes required.
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         required: true
         content:
@@ -1575,6 +1639,8 @@ paths:
           description: id + token
         '400':
           description: missing/invalid scopes
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/api-keys/{id}/revoke:
     post:
       tags: [admin]
@@ -1653,6 +1719,9 @@ paths:
     put:
       tags: [admin]
       summary: "Change policies of the own tenant; it can only be stricter than the platform (tenant_admin or platform_admin)"
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         required: true
         content:
@@ -1668,6 +1737,8 @@ paths:
           description: "Policies in effect"
         '400':
           description: "Unknown offline_key_requirement"
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
         '409':
           description: "The platform requires 2FA"
   /api/admin/tenant/recovery:
@@ -1705,9 +1776,14 @@ paths:
     post:
       tags: [admin]
       summary: Migrate vault store (ciphertext only); confirm=MIGRATE
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: New storage config
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/audit:
     get:
       tags: [admin]
@@ -1731,14 +1807,21 @@ paths:
     get:
       tags: [admin]
       summary: Download an encrypted instance backup (platform_admin)
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: Binary `.tvsnap` file, encrypted with a key derived from the unlock key
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`); API keys need no confirmation"
   /api/admin/backup/restore:
     post:
       tags: [admin]
       summary: Replace vault store from an encrypted backup
       parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
         - name: confirm
           in: query
           required: true
@@ -1753,6 +1836,8 @@ paths:
           description: Restore applied and every session ended; `previous_state` names the server backup of the replaced data
         '400':
           description: confirm missing, or `code` is `backup_invalid`, `backup_wrong_key` or `backup_not_encrypted`
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/backups:
     get:
       tags: [admin]
@@ -1771,6 +1856,8 @@ paths:
       tags: [admin]
       summary: Download a stored snapshot (platform_admin)
       parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
         - name: name
           in: path
           required: true
@@ -1778,6 +1865,8 @@ paths:
       responses:
         '200':
           description: Binary `.tvsnap` file, or the plain JSON of a version up to 1.6.11
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`); API keys need no confirmation"
         '404':
           description: Unknown backup
   /api/admin/backups/{name}/restore:
@@ -1785,6 +1874,8 @@ paths:
       tags: [admin]
       summary: Replace vault store from a stored snapshot; confirm=RESTORE (platform_admin)
       parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
         - name: name
           in: path
           required: true
@@ -1794,6 +1885,8 @@ paths:
           description: Restore applied and every session ended; `previous_state` names the server backup of the replaced data
         '400':
           description: confirm missing or snapshot invalid
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
   /api/admin/users:
     get:
       tags: [admin]
@@ -1922,6 +2015,29 @@ paths:
           description: "Target not allowed"
         '404':
           description: "Unknown user"
+  /api/admin/users/{id}/enable:
+    post:
+      tags: [admin]
+      summary: "Lift the lock of an account (tenant_admin or platform_admin)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reauth_code: { type: string }
+                reauth_password: { type: string }
+      responses:
+        '200':
+          description: "Enabled"
+        '403':
+          description: "Target not allowed, or proof of identity required (`code: reauth_required`)"
+        '404':
+          description: "Unknown user"
+        '409':
+          description: "Account is not disabled"
   /api/admin/users/{id}/accessible-secrets:
     get:
       tags: [admin]

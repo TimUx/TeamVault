@@ -736,7 +736,7 @@ function appShellHTML() {
                       <div id="glist" class="groups-grid"></div>
                     </div>
                   </div>
-                  <div class="row"><button class="btn-ghost" type="button" id="ldap_sync">LDAP-Sync (Disable fehlende)</button></div>
+                  <div class="row"><button class="btn-ghost" type="button" id="ldap_sync">Mit LDAP abgleichen</button></div>
                 </div>
                 <div id="userCreateModal" class="admin-modal" hidden role="dialog" aria-modal="true" aria-labelledby="userCreateTitle">
                   <div class="admin-modal-backdrop" id="userCreateBackdrop"></div>
@@ -981,6 +981,12 @@ function appShellHTML() {
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="escrow" hidden>
                     ${hintBox("Der Escrow-Schlüssel öffnet die hinterlegten Vault-Schlüssel, wenn jemand das Master-Passwort vergisst. Er entsteht im Browser und wird sofort in Shares geteilt. Jeder Share liegt verschlüsselt im Vault einer Person, des Verwahrers. Angezeigt oder als Datei gespeichert wird nichts.")}
                     <p id="escrowState"></p>
+                    <div id="escrowKey" hidden>
+                      <p class="hint">Fingerabdruck des Escrow-Schlüssels. Geben Sie ihn persönlich, am Telefon oder als Aushang weiter, nicht über TeamVault.</p>
+                      <code id="escrowFingerprint" class="fingerprint"></code>
+                      <p class="error" id="escrowKeyWarn" hidden></p>
+                      <div class="row"><button class="btn-ghost btn-sm" type="button" id="escrow_confirm" hidden></button></div>
+                    </div>
                     <div class="ok" id="escrow_out" role="status" hidden></div>
                     <div id="escrowPending" hidden>
                       <p id="escrowPendingText"></p>

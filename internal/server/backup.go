@@ -17,6 +17,10 @@ const backupRestoreMaxBytes = 64 << 20 // 64 MiB ciphertext snapshot
 
 func (a *API) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
+	// Scripts may fetch backups with an API key.
+	if !isAPIKeySession(sess) && !a.confirmRequest(w, r, sess, "Ein Backup aller Daten wird heruntergeladen.") {
+		return
+	}
 	snap, err := a.exportSnapshot(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "export: "+err.Error())
@@ -76,6 +80,9 @@ func (a *API) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 func (a *API) restoreSnapshot(w http.ResponseWriter, r *http.Request, sess session.Session, snap store.StoreSnapshot, verified bool) {
 	if _, err := snap.OpenFor(store.ImportReplace); err != nil {
 		writeErr(w, http.StatusBadRequest, "nothing changed: "+err.Error())
+		return
+	}
+	if !a.confirmRequest(w, r, sess, "Alle Daten der Instanz werden durch das Backup ersetzt.") {
 		return
 	}
 	// Finish, including the audit entry, even if the client hangs up.

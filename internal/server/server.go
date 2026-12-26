@@ -143,66 +143,6 @@ func (a *API) saveTOTPCounters() error {
 	return nil
 }
 
-func (a *API) ldapSyncLoop() {
-	ticker := time.NewTicker(time.Hour)
-	defer ticker.Stop()
-	for range ticker.C {
-		a.ldapSyncDue()
-	}
-}
-
-func (a *API) ldapSyncDue() {
-	a.vaultGate.RLock()
-	defer a.vaultGate.RUnlock()
-	b := a.bundle()
-	if b.Policy.LDAPSyncHours <= 0 {
-		return
-	}
-	if b.LastLDAPSyncAt != nil && time.Since(*b.LastLDAPSyncAt) < time.Duration(b.Policy.LDAPSyncHours)*time.Hour {
-		return
-	}
-	tenants, err := a.App.Vault.ListTenants(context.Background())
-	if err != nil {
-		return
-	}
-	for _, t := range tenants {
-		cfg := a.ldapConfigFor(t.ID)
-		if !cfg.Enabled {
-			continue
-		}
-		users, err := a.App.Vault.ListUsers(context.Background(), t.ID, store.UserQuery{Limit: 5000})
-		if err != nil {
-			continue
-		}
-		for _, u := range users {
-			if u.AuthBackend != "ldap" || u.Status == "disabled" {
-				continue
-			}
-			ok, err := ldapauth.UserExists(cfg, u.Username)
-			if err != nil || ok {
-				continue
-			}
-			gone, err := a.disableLDAPUser(context.Background(), t.ID, u.ID)
-			if err != nil {
-				if !errors.Is(err, errNothingToDo) {
-					log.Printf("ldap sync: disable user %s: %v", u.ID, err)
-				}
-				continue
-			}
-			meta, _ := json.Marshal(map[string]string{"actor_username": "LDAP-Sync", "target_username": u.Username})
-			_ = a.App.Vault.AppendAudit(context.Background(), store.AuditEvent{
-				ID: newID("aud"), TenantID: t.ID, ActorID: "system", Action: "admin.ldap.sync_disable",
-				ResourceType: "user", ResourceID: string(u.ID), Metadata: meta, CreatedAt: time.Now().UTC(),
-			})
-			a.maybeMailDisabled(*gone, t.ID)
-		}
-	}
-	now := time.Now().UTC()
-	if _, err := a.changeBundle(func(b *instcfg.Bundle) bool { b.LastLDAPSyncAt = &now; return true }); err != nil {
-		log.Printf("ldap sync: save time: %v", err)
-	}
-}
-
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", a.handleHealth)
@@ -1339,9 +1279,13 @@ func (a *API) handlePersistKDFParams(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "stored": true})
 }
 
-// setEscrowEnvelope takes over the private key sealed for the escrow key. While
-// the tenant has none yet, the client deposits it later.
+// setEscrowEnvelope takes over the private key sealed for the escrow key. A
+// client leaves it out while there is no key or its user has not confirmed it;
+// it then deposits the envelope later, and until then a present one stays.
 func setEscrowEnvelope(w http.ResponseWriter, u *store.UserRecord, ten *store.Tenant, req onboardReq) bool {
+	if req.EscrowKey == "" && req.EscrowEnvelope == "" {
+		return true
+	}
 	// A page from before the update does not name the key; its envelope may be
 	// sealed for a former one.
 	if req.EscrowKey != base64.StdEncoding.EncodeToString(ten.EscrowPublicKey) {

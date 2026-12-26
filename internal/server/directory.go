@@ -137,6 +137,16 @@ func (a *API) handleDirectorySign(w http.ResponseWriter, r *http.Request) {
 	a.changeDirectory(w, r, "directory.sign", func(sess session.Session, d *keyDirectory) (map[string]any, bool) {
 		signed := keydir.Directory{TenantID: string(sess.TenantID), PublicKeyB64: d.PublicKey, Signatures: body.Signatures}
 		names := []string{}
+		if sig, ok := body.Signatures[keydir.EscrowID]; ok {
+			t, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+			if err != nil || !signed.Valid(keydir.Key{UserID: keydir.EscrowID, PublicKeyB64: base64.StdEncoding.EncodeToString(t.EscrowPublicKey)}) {
+				writeErr(w, http.StatusConflict, "Die Signatur passt nicht zum Escrow-Schlüssel. Bitte die Seite neu laden.")
+				return nil, false
+			}
+			d.Signatures[keydir.EscrowID] = sig
+			names = append(names, "Escrow-Schlüssel")
+			delete(body.Signatures, keydir.EscrowID)
+		}
 		for id, sig := range body.Signatures {
 			u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, store.UserID(id))
 			if err != nil || !canHoldShare(u) {
