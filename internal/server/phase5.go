@@ -466,6 +466,7 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		raw, _ := json.Marshal(body.Roles)
 		u.RolesJSON = string(raw)
+		noteAppointment(sess, before, u)
 	}
 	// Warnings about a reset go to the address, and others recognise a person by
 	// the name, so neither changes without a proof.

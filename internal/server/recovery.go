@@ -19,7 +19,8 @@ import (
 //
 //  1. The user, signed in but locked, creates a one-time key pair. Its private
 //     half is sealed with the new master password in the browser.
-//  2. An admin compares the check code with the user and approves.
+//  2. An admin compares the check code with the user and approves. Whoever
+//     reset the user's sign-in recently cannot, see recovery_involved.go.
 //  3. Custodians compare it too and release their escrow shares to that admin,
 //     who joins them in the browser, opens the escrow envelope and seals the
 //     user's private key for the one-time key. With a legacy escrow key a
@@ -242,14 +243,20 @@ func (a *API) handleRecoveryList(w http.ResponseWriter, r *http.Request) {
 		c := custodiansOf(users, u.EscrowEnvelopeKey)
 		have := c.available(q.ApprovedBy, q.Releases)
 		mine := q.ApprovedBy == sess.UserID
-		items = append(items, map[string]any{
+		open := q.status() == "requested" && u.ID != sess.UserID
+		until := involvedUntil(users, u, sess.UserID)
+		item := map[string]any{
 			"legacy": c.K == 0, "have": have, "need": c.K, "custodians": userNames(c.Holders),
 			"user_id": u.ID, "username": u.Username, "display_name": u.DisplayName,
 			"status": q.status(), "requested_at": q.RequestedAt, "expires_at": q.ExpiresAt,
 			"approved_by": q.ApprovedByName, "public_key_b64": base64.StdEncoding.EncodeToString(q.PublicKey),
-			"can_approve": q.status() == "requested" && u.ID != sess.UserID,
+			"can_approve": open && until.IsZero(),
 			"can_open":    q.status() == "approved" && u.ID != sess.UserID && ((c.K == 0 && !mine) || (c.K > 0 && mine && have >= c.K)),
-		})
+		}
+		if open && !until.IsZero() {
+			item["involved_until"], item["independent_admins"] = until.UTC(), independentAdmins(users, u, c.K > 0)
+		}
+		items = append(items, item)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
@@ -349,17 +356,27 @@ func (a *API) handleRecoveryApprove(w http.ResponseWriter, r *http.Request) {
 	a.recoveryMu.Lock()
 	defer a.recoveryMu.Unlock()
 	u, q, body := a.recoveryCase(w, r, "requested")
-	if u == nil || !a.confirmAdmin(w, r, sess, body.reauthProof, "Die Wiederherstellung wird freigegeben.") {
-		return
-	}
-	admin, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
-	if err != nil {
-		writeErr(w, http.StatusUnauthorized, "user missing")
+	if u == nil {
 		return
 	}
 	users, err := a.tenantUsers(r.Context(), sess.TenantID)
 	if err != nil {
 		writeInternal(w, err)
+		return
+	}
+	if !involvedUntil(users, u, sess.UserID).IsZero() {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"code":  "recovery_involved",
+			"error": "Die Anmeldung dieser Person wurde vor Kurzem von Ihnen oder einem mit Ihnen verbundenen Konto zurückgesetzt oder auf einen anderen LDAP-Server umgestellt. Eine unbeteiligte Person aus der Administration muss den Antrag freigeben.",
+		})
+		return
+	}
+	if !a.confirmAdmin(w, r, sess, body.reauthProof, "Die Wiederherstellung wird freigegeben.") {
+		return
+	}
+	admin, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
+	if err != nil {
+		writeErr(w, http.StatusUnauthorized, "user missing")
 		return
 	}
 	c := custodiansOf(users, u.EscrowEnvelopeKey)

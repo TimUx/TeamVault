@@ -100,7 +100,7 @@ func (a *API) handlePutLDAPConn(w http.ResponseWriter, r *http.Request) {
 	if !a.mayChangeTenantLDAP(w, r, sess) || !a.confirmRequest(w, r, sess, "Die LDAP-Verbindung wird geändert.") {
 		return
 	}
-	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+	if !a.editLDAP(w, r, sess, func(b *instcfg.Bundle) bool {
 		if body.ID == "" {
 			body.ID = newID("ldap")
 		}
@@ -157,7 +157,7 @@ func (a *API) handleDeleteLDAPConn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var removed ldapauth.Config
-	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+	if !a.editLDAP(w, r, sess, func(b *instcfg.Bundle) bool {
 		next := b.LDAPConnections[:0]
 		found := false
 		for _, c := range b.LDAPConnections {
@@ -364,6 +364,7 @@ func (a *API) handleSetRoles(w http.ResponseWriter, r *http.Request) {
 	before := *u
 	raw, _ := json.Marshal(body.Roles)
 	u.RolesJSON = string(raw)
+	noteAppointment(sess, before, u)
 	if !a.saveUserRoles(w, r, before, u) {
 		return
 	}

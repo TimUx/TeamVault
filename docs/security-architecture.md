@@ -368,6 +368,10 @@ Zum Ersetzen des Escrow-Schlüssels muss der Client eine an den bisherigen Schl�
 
 Setzt ein Admin Login-Passwort, 2FA oder Passkeys eines anderen Kontos zurück, nimmt der Server für dieses Konto 48 Stunden lang keinen Antrag an (`access_reset_at`). Sonst könnte der Admin sich sofort als diese Person anmelden und den Antrag selbst stellen. Name und E-Mail-Adresse eines Kontos ändert ein Admin nur mit erneuter Bestätigung. Die Nachricht darüber geht an die bisherige Adresse, damit sich die Warnung vor einem Reset nicht unbemerkt umleiten lässt.
 
+Zusätzlich lehnt der Server 30 Tage lang die Freigabe durch jeden ab, der mit dem Reset zusammenhängt (`recovery_involved`). Je Konto speichert er, welcher Admin die Anmeldung zurückgesetzt oder das Konto zum Admin gemacht hat (`handled_json`). Ein Admin gilt als beteiligt, wenn er und der zurücksetzende Admin auf dasselbe Konto zurückgehen, auch über mehrere Schritte. Ein selbst ernanntes Zweitkonto reicht deshalb nicht.
+
+Eine geänderte LDAP-Verbindung zählt für die Freigabe wie ein Reset aller LDAP-Konten ohne TeamVault-2FA, denn der neue Server entscheidet, welches Passwort gilt. Die Wartezeit von 48 Stunden löst sie nicht aus. Bei SSO ist das nicht nötig: Die Verknüpfung enthält den geprüften Issuer, ein anderer Anbieter öffnet kein bestehendes Konto.
+
 1. Der Browser des angemeldeten Benutzers erzeugt ein Einmal-Schlüsselpaar und versiegelt dessen privaten Teil mit dem neuen Master-Passwort. Der Server speichert Public Key und Hülle (7 Tage gültig).
 2. Ein Admin vergleicht den Prüfcode (80 Bit des SHA-256 über den Einmal-Public-Key) außerhalb von TeamVault mit dem Benutzer und gibt frei.
 3. Die Verwahrer vergleichen den Code ebenfalls und versiegeln ihren Share für diesen Admin. Dessen Browser setzt `k` Shares zusammen, prüft das Ergebnis gegen den Escrow-Public-Key, öffnet die Escrow-Hülle, prüft den SK gegen den Public Key des Benutzers und versiegelt ihn per NaCl-box für den Einmal-Schlüssel.
@@ -377,7 +381,7 @@ Der Server sieht weder SK noch Shares im Klartext. Weil `k` mindestens 2 ist, ö
 
 **Grenzen und Betrieb:**
 
-- Ein Admin kann Konten anlegen und so selbst mehrere Verwahrer stellen. Dagegen helfen nur die sichtbaren Namen der Verwahrer, das Audit-Log und die Wartezeit nach einem Reset. Diese greift nicht, wenn sich jemand über ein verändertes LDAP-Verzeichnis oder SSO als die Person anmeldet, und sie gilt nicht gegenüber Personen mit Zugriff auf Server oder Datenbank.
+- Ein Admin kann Konten anlegen und so selbst mehrere Verwahrer stellen. Dagegen helfen die sichtbaren Namen der Verwahrer, das Audit-Log, die Wartezeit nach einem Reset und die Freigabe durch Unbeteiligte. Wartezeit und Freigaberegel greifen nicht gegenüber Personen, die das LDAP-Verzeichnis oder den SSO-Anbieter selbst verwalten, die eine eigene Firmen-CA hinterlegen und den Netzwerkverkehr umleiten können, oder die Zugriff auf Server oder Datenbank haben. Ein Zweitkonto, das vor mehr als 30 Tagen zum Admin ernannt wurde, gilt als unbeteiligt.
 - Ausreichend viele Shares sind kryptografisch gleichwertig zum Escrow-Private-Key. Wer den Schlüssel mit manipulierter Software erzeugt, kann ihn behalten.
 - Die Wiederherstellung läuft nur über die Web-App. `tvcli` und Desktop-App bieten sie nicht an.
 - Wer genug Shares und eine Kopie der Datenbank hat, braucht den Ablauf nicht. Das gilt auch, wenn sich genug Verwahrer absprechen.

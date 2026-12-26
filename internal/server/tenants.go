@@ -278,7 +278,7 @@ func (a *API) handleShareLDAP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cut := false // members lose their login
-	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+	if !a.editLDAP(w, r, sess, func(b *instcfg.Bundle) bool {
 		cut = !*body.Allowed && !b.HasOwnLDAP(string(id))
 		if cut && id == sess.TenantID && slices.ContainsFunc(users, func(u store.UserRecord) bool { return u.ID == sess.UserID && u.AuthBackend == "ldap" }) {
 			writeErr(w, http.StatusConflict, "Sie melden sich selbst über diese Verbindung an und würden sich aussperren.")

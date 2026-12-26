@@ -248,6 +248,7 @@ Sidebar **Administration → LDAP**:
 - **Plattform-Admins** möglichst als lokale Konten mit 2FA führen. Meldet sich einer über LDAP an, kann der Tenant-Admin dieser Organisation die LDAP-Verbindung nicht mehr ändern. Prüfen Sie die Verbindung, bevor Sie einem LDAP-Konto diese Rolle geben: Wer den LDAP-Server betreibt, kann sich als dieses Konto anmelden.
 - TLS-Vertrauen über die zentrale Firmen-CA (nicht hier hochladen); Hinweis zeigt, ob eine CA hinterlegt ist
 - **TLS-Zertifikatsfehler ignorieren:** unsichere Notlösung, wenn keine CA hinterlegt werden kann (Hostname und Signatur werden nicht geprüft).
+- **Folge für Admin-Escrow:** Wer Server, Port, Verschlüsselung, Base DN oder Filter ändert oder LDAP wieder einschaltet, kann 30 Tage lang keine Wiederherstellung von LDAP-Konten ohne TeamVault-2FA freigeben. Das muss ein anderer Admin tun. Bind-Konto und Name der Verbindung sind davon nicht betroffen.
 - Test-Bind (nutzt die aktuellen Formularwerte, auch ungespeicherte), Speichern, LDAP-Sync (fehlende → lokal disabled)
 - **Kein Passwort-Reuse gegen fremde Hosts:** Weicht Host, Port oder Bind-DN vom gespeicherten Stand ab oder wird TLS oder die Zertifikatsprüfung abgeschaltet, muss das Bind-Passwort beim Test **und beim Speichern** neu eingegeben werden. Leer oder `***` fällt dann nicht auf das gespeicherte Passwort zurück. Tenant-LDAP-Save übernimmt nicht das globale Bind-Passwort.
 - **Vorab-Import:** Unter **Benutzer** → Block *LDAP-Verzeichnis* Verzeichnis durchsuchen (`GET /api/admin/ldap/users`) und ausgewählte Accounts importieren (`POST /api/admin/ldap/users/import`) — Gruppenzuweisung ohne vorherigen JIT-Login
@@ -400,6 +401,8 @@ Alte Shares bleiben in den Vaults der bisherigen Verwahrer, bis kein Konto sie m
 #### Vergessenes Master-Passwort wiederherstellen (Admin-Escrow)
 
 Beteiligt sind die betroffene Person, **ein Admin** und so viele **Verwahrer**, wie Shares nötig sind. Der Admin darf selbst Verwahrer sein. Den eigenen Antrag kann niemand bearbeiten: Ein Admin, der sein Master-Passwort vergisst, braucht also einen zweiten Admin.
+
+**Freigabe nur durch Unbeteiligte:** Wer bei der Person in den letzten 30 Tagen Login-Passwort, 2FA oder Passkeys zurückgesetzt hat, kann ihren Antrag nicht freigeben. Das gilt auch für Admins, die diese Person in dieser Zeit selbst zum Admin gemacht oder deren Anmeldung sie zurückgesetzt hat, und umgekehrt. Bei LDAP-Konten ohne TeamVault-2FA zählt auch eine Änderung der LDAP-Verbindung als Reset (§3.6). TeamVault nennt unter **Anträge**, wer freigeben darf. Als Verwahrer dürfen Beteiligte ihren Share weiterhin beisteuern. Planen Sie deshalb **mindestens zwei Admins** je Organisation ein und ernennen Sie den zweiten rechtzeitig: Hat jemand Login- **und** Master-Passwort vergessen und der einzige Admin setzt das Login-Passwort zurück, ist die Freigabe erst nach 30 Tagen möglich.
 
 1. Die Person meldet sich an, öffnet im Entsperrbildschirm **Recovery-Optionen anzeigen**, wählt ein neues Master-Passwort und stellt den Antrag. TeamVault zeigt ihr einen Prüfcode und die Namen der Verwahrer.
 2. **Admin:** **Recovery & Escrow → Anträge → Freigeben**. Den Prüfcode persönlich oder am Telefon erfragen und eingeben. Stimmt er nicht, nicht freigeben: Der Antrag könnte von jemandem stammen, der nur das Login-Passwort kennt.
