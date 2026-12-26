@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/teamvault/teamvault/internal/bootstrap"
@@ -141,7 +142,7 @@ func TestFindingStage2ScopesOriginShareGroup(t *testing.T) {
 		"name": "full", "scopes": []string{"vault", "admin"},
 	}, adminJar)
 	fullTok, _ := fullKey["token"].(string)
-	reqBearer, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/admin/tenant/recovery", bytes.NewReader(b2))
+	reqBearer, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/admin/groups", strings.NewReader(`{"name":"per API-Key"}`))
 	reqBearer.Header.Set("Content-Type", "application/json")
 	reqBearer.Header.Set("Authorization", "Bearer "+fullTok)
 	resBearer, err := http.DefaultClient.Do(reqBearer)

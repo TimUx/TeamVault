@@ -114,6 +114,8 @@ var germanErrors = map[string]string{
 	"already onboarded":                  "Der Vault dieses Kontos ist schon eingerichtet.",
 	"auth_backend must be local or ldap": "Die Anmeldeart muss lokal oder LDAP sein.",
 	"cannot change recovery mode while tenant has secrets (including the trash)": "Der Recovery-Modus lässt sich nur ändern, solange es keine Secrets gibt, auch nicht im Papierkorb.",
+	"cannot disable your own account":                                            "Das eigene Konto lässt sich nicht deaktivieren. Das muss ein anderer Administrator tun.",
+	"last platform admin":                                                        "Das ist der letzte aktive Plattform-Administrator. Bitte zuerst einen weiteren ernennen, der sich schon einmal angemeldet hat.",
 	"cannot disable your own tenant":                                             "Die eigene Organisation lässt sich nicht deaktivieren.",
 	"confirm must be REONBOARD when changing recovery mode":                      "Zum Bestätigen bitte genau REONBOARD eingeben.",
 	"directory user already has an account":                                      "Für diese Person im Verzeichnis gibt es schon ein Konto.",

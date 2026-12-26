@@ -316,7 +316,7 @@ function setupUsers(ui) {
   function userActionButtons(u) {
     return `<div class="row user-row-actions">
       <button class="btn-ghost btn-icon btn-icon-sm" data-edit-user="${ui.escHtml(u.id)}" type="button" title="Benutzer bearbeiten" aria-label="Benutzer bearbeiten">${icon("edit")}</button>
-      ${u.status !== "disabled" ? `<button class="btn-ghost btn-icon btn-icon-sm" data-dis="${ui.escHtml(u.id)}" type="button" title="Benutzer deaktivieren" aria-label="Benutzer deaktivieren">${icon("lock")}</button>` : `<button class="btn-ghost btn-sm" data-enable="${ui.escHtml(u.id)}" type="button" aria-label="${ui.escHtml(u.username)} wieder aktivieren">Aktivieren</button>`}
+      ${u.status !== "disabled" ? u.id === vault.me?.user_id ? "" : `<button class="btn-ghost btn-icon btn-icon-sm" data-dis="${ui.escHtml(u.id)}" type="button" title="Benutzer deaktivieren" aria-label="${ui.escHtml(u.username)} deaktivieren">${icon("lock")}</button>` : `<button class="btn-ghost btn-sm" data-enable="${ui.escHtml(u.id)}" type="button" aria-label="${ui.escHtml(u.username)} wieder aktivieren">Aktivieren</button>`}
       ${u.totp_enabled && u.id !== vault.me?.user_id ? `<button class="btn-ghost btn-sm" data-reset-totp="${ui.escHtml(u.id)}" type="button" aria-label="2FA von ${ui.escHtml(u.username)} zurücksetzen">2FA zurücksetzen</button>` : ""}
       ${u.has_passkey && u.id !== vault.me?.user_id ? `<button class="btn-ghost btn-sm" data-reset-passkeys="${ui.escHtml(u.id)}" type="button" aria-label="Passkeys von ${ui.escHtml(u.username)} zurücksetzen">Passkeys zurücksetzen</button>` : ""}
     </div>`;
@@ -386,8 +386,16 @@ function setupUsers(ui) {
     container.querySelectorAll("[data-dis]").forEach((btn) => {
       btn.onclick = async () => {
         const uid = btn.dataset.dis;
-        await api("/api/admin/users/" + uid + "/disable", { method: "POST", body: "{}" });
+        const name = users.find((x) => x.id === uid)?.username || "Benutzer";
         const hint = n.querySelector("#udisable_hint");
+        if (!confirm(`${name} deaktivieren?\n\nDie Person wird sofort abgemeldet und kann sich nicht mehr anmelden, bis das Konto wieder aktiviert wird.`)) return;
+        try {
+          await apiConfirmed("/api/admin/users/" + uid + "/disable", { method: "POST", body: "{}" });
+        } catch (e) {
+          hint.textContent = e.message;
+          hint.hidden = false;
+          return;
+        }
         try {
           const secrets = await api("/api/admin/users/" + uid + "/accessible-secrets");
           hint.hidden = false;
