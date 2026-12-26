@@ -200,7 +200,7 @@ func serveManifest(w http.ResponseWriter, base string) {
 	body, _ := json.Marshal(map[string]any{
 		"name":             "TeamVault",
 		"short_name":       "TeamVault",
-		"description":      "Interner Zero-Knowledge Passwortmanager",
+		"description":      "Interner Passwortmanager",
 		"start_url":        start,
 		"scope":            scope,
 		"display":          "standalone",

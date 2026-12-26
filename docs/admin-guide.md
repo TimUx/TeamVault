@@ -473,6 +473,20 @@ Damit eine offene oder übernommene Sitzung nicht reicht, verlangt TeamVault den
 
 **API-Keys** können diese Aktionen nicht mehr ausführen. Ausnahmen: Backups herunterladen und Benutzer deaktivieren, damit Skripte zum Sichern und für ausgeschiedene Personen weiter laufen. Skripte, die Einstellungen per API-Key ändern, müssen Sie nach dem Update ersetzen.
 
+### 3.13 Besonders schützenswerte Konten
+
+Wer den TeamVault-Server übernimmt, kann eine veränderte Web-App ausliefern und beim Entsperren Master-Passwörter mitlesen. Technisch lässt sich das in der Web-App nicht verhindern. Legen Sie deshalb fest, wer besonders wichtige Zugänge verwaltet (Domänen-Admins, Backup, Firewall, Notfallkonten), und schreiben Sie für diese Personen vor:
+
+1. **Nur die Desktop-App** für den täglichen Zugriff. Das Master-Passwort nicht in der Web-App eingeben.
+2. **App und Updates aus geprüfter Quelle.** Die IT lädt die Datei vom [GitHub-Release](https://github.com/TimUx/TeamVault/releases), prüft die Signatur auf einem Rechner mit Internetzugang ([Anleitung](release-verification.md)) und verteilt sie über Softwareverteilung oder ein schreibgeschütztes Netzlaufwerk. Nicht aus **Konto → Clients** oder `/downloads/` installieren und nicht dem Update-Link in der App folgen: Beides führt zum TeamVault-Server, ebenso die Prüfsummen dort.
+3. **Getrennte Konten.** Recovery, Escrow und Schlüsselverzeichnis gibt es nur in der Web-App, und Admins müssen dafür den Vault im Browser entsperren. Das Admin-Konto sollte deshalb keine wichtigen Secrets enthalten. Diese gehören in ein persönliches Konto ohne Admin-Rolle mit eigenem Master-Passwort.
+4. **Anmeldung mit Passwort und 2FA.** Die Desktop-App kennt weder Passkeys noch SSO. Diese Konten brauchen ein Login-Passwort und dürfen nicht unter die Passkey-Pflicht fallen.
+5. **Geteilte Secrets** nur mit Personen teilen, für die dieselbe Vorgabe gilt.
+
+Was bleibt: Die Einrichtung des Vaults, ein neues Master-Passwort und das Erneuern der Schlüssel gehen nur im Browser. Erledigen Sie das möglichst selten und nur, wenn der Server unauffällig ist, am besten direkt nach der Installation oder einem Update mit geprüftem Image.
+
+TeamVault kann diese Vorgabe nicht erzwingen. Bei Verdacht auf einen übernommenen Server gilt [Abschnitt 17 der Sicherheitsdokumentation](security-architecture.md#17-vorgehen-bei-verlust-oder-kompromittierung).
+
 ## 4. Docker & Package
 
 Siehe [Installationsanleitung](install-guide.md) und Root-[README](../README.md#docker). Compose nutzt `.env` und mountet:

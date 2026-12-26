@@ -1,7 +1,7 @@
 # TeamVault
 
-Self-hosted, **Zero-Knowledge** Passwortmanager für Firmennetze (Multi-Tenant).  
-Secrets und Titel werden nur im Browser entschlüsselt — Server und Storage sehen ausschließlich Ciphertext.
+Self-hosted Passwortmanager für Firmennetze (Multi-Tenant) mit Ende-zu-Ende-Verschlüsselung.  
+Secrets und Titel werden nur auf dem Gerät der Benutzer entschlüsselt, der Server speichert ausschließlich Ciphertext. **Grenze:** Die Web-App kommt vom Server. Wer ihn übernimmt, kann eine veränderte Web-App ausliefern und beim Entsperren mitlesen ([Einzelheiten](docs/security-architecture.md#11-was-zero-knowledge-hier-bedeutet)).
 
 ![Login](docs/images/login.png)
 
@@ -24,7 +24,7 @@ Secrets und Titel werden nur im Browser entschlüsselt — Server und Storage se
 
 ## Sicherheitsprinzipien (kurz)
 
-1. Zero-Knowledge — kein Klartext-Secret auf dem Server ([Grenzen](docs/security-architecture.md#11-was-zero-knowledge-hier-bedeutet))  
+1. Zero-Knowledge für gespeicherte Daten — kein Klartext-Secret auf dem Server; kein Schutz der Web-App vor einem übernommenen Server ([Grenzen](docs/security-architecture.md#11-was-zero-knowledge-hier-bedeutet))  
 2. Client-Crypto — WebCrypto / NaCl / Argon2id  
 3. Hybrid-Auth — LDAP nur Login, Rechte immer lokal  
 4. Ein externes Bootstrap-Secret: Unlock-Keyfile (≥32 Byte Entropie)
@@ -177,7 +177,7 @@ Vorlage: [`.env.example`](.env.example). Der Key entsperrt nur die **verschlüss
 
 ## Überblick
 
-TeamVault umfasst Setup-Wizard, Zero-Knowledge-Vault, Sharing mit Envelope-Rotation, Import/Export und verschlüsselte Sicherung, Admin (User/LDAP/SMTP/Policy/Escrow/API-Keys/Instanz-Backup), Passkeys (nur Login), OpenAPI, CLI und Desktop-App.
+TeamVault umfasst Setup-Wizard, clientseitig verschlüsselten Vault, Sharing mit Envelope-Rotation, Import/Export und verschlüsselte Sicherung, Admin (User/LDAP/SMTP/Policy/Escrow/API-Keys/Instanz-Backup), Passkeys (nur Login), OpenAPI, CLI und Desktop-App.
 
 Betriebs-Checkliste: [`SECURITY-REVIEW-CHECKLIST.md`](SECURITY-REVIEW-CHECKLIST.md) · Installation: [`docs/install-guide.md`](docs/install-guide.md)
 

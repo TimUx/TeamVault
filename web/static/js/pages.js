@@ -20,7 +20,7 @@ function stepView(repaint) {
     const n = el(`<div>
       <h1>Willkommen bei TeamVault</h1>
       ${insecureConnectionHtml()}
-      ${hintBox("Zero-Knowledge Passwortmanager. Secrets werden nur clientseitig entschlüsselt. Genau ein Bootstrap-Secret entsperrt die Config.")}
+      ${hintBox("Secrets werden nur auf den Geräten der Benutzer entschlüsselt, der Server speichert sie verschlüsselt. Schützen Sie den Server trotzdem gut: Wer ihn übernimmt, kann eine veränderte Web-App ausliefern. Genau ein Bootstrap-Secret entsperrt die Config.")}
       ${hintBox("Der erste Admin ist immer lokal authentifiziert (Schutz vor LDAP-Aussperrung).")}
       <div class="row"><button class="btn-accent" type="button">Weiter</button></div>
     </div>`);

@@ -12,6 +12,8 @@ Desktop-Downloads enthalten die jeweilige Build-/Release-Version im angebotenen 
 
 ![Hilfe → Desktop-App](images/help-desktop-download.png)
 
+> **Besonders wichtige Konten:** Der Download von der TeamVault-Instanz ist nur so vertrauenswürdig wie der Server. Soll die App auch vor einem übernommenen Server schützen, müssen App und Updates aus einer geprüften Quelle kommen; siehe [Admin Guide 3.13](admin-guide.md#313-besonders-schützenswerte-konten).
+
 ## Was die App kann
 
 | Bereich | Funktion |
