@@ -316,6 +316,8 @@ Bestätigte Fingerprints liegen lokal: in der WebUI in `localStorage` (`tv_keydi
 - Neue Gruppenmitglieder bekommen Envelopes nur nach Bestätigung durch eine Person mit dem Recht `share`. Auch eine Rotation bezieht Mitglieder ohne bisherigen Zugriff nicht ein.
 - Den eigenen Fingerprint und den des Verzeichnisses zeigt die WebUI unter **Passwörter & 2FA → Schlüssel**.
 
+Dieselbe Prüfung gilt für den Escrow-Schlüssel des Tenants (7.2).
+
 **Schlüsselverzeichnis:** Ein Admin legt es unter **Recovery & Escrow → Schlüsselverzeichnis** an. Der Ed25519-Signaturschlüssel entsteht im Browser und wird für die Vault-Schlüssel der berechtigten Admins versiegelt. Der Server speichert nur diese versiegelten Kopien, den öffentlichen Schlüssel und die Signaturen; er kann selbst nichts signieren. Anlegen und Ersetzen verlangen 2FA-Code oder Login-Passwort. Anlegen, Signieren und Berechtigen stehen im Audit-Log.
 
 **Grenzen:**
@@ -348,7 +350,7 @@ Im Modus `admin_escrow` wird der Benutzer-SK zusätzlich per NaCl-box an den Ten
 
 Der Escrow-Private-Key wird im Browser eines Admins erzeugt und sofort in `k` aus `n` Shamir-Shares aufgeteilt (`secrets.js`). Der Browser versiegelt jeden Share per NaCl-box zusammen mit dem zugehörigen Escrow-Public-Key für den Vault-Schlüssel eines Verwahrers und verwirft den Private Key. Der Server speichert die versiegelten Shares beim jeweiligen Benutzer. Erneuert ein Verwahrer sein Schlüsselpaar, versiegelt sein Browser den Share im selben Schritt neu. Der Fingerabdruck der Verwahrer wird wie beim Teilen gegen den zuletzt bekannten geprüft.
 
-Ohne Escrow-Schlüssel ist Onboarding möglich. Fehlt die Escrow-Hülle eines Benutzers oder gehört sie zu einem früheren Schlüssel, hinterlegt sein Browser sie beim nächsten Entsperren neu und zeigt das an. Eine aktuelle Hülle lässt sich auf diesem Weg nicht überschreiben.
+Ohne Escrow-Schlüssel ist Onboarding möglich. Fehlt die Escrow-Hülle eines Benutzers oder gehört sie zu einem früheren Schlüssel, bietet sein Browser nach dem Entsperren an, sie neu zu hinterlegen. Den Escrow-Public-Key nennt der Server. Der Browser versiegelt den SK deshalb nur, wenn der Benutzer den Fingerprint dieses Schlüssels auf dem Gerät bestätigt oder das bestätigte Schlüsselverzeichnis ihn signiert hat (6.3). Das gilt auch beim Erneuern der Schlüssel und beim Ändern des Master-Passworts; ohne Bestätigung bleibt dort die bisherige Hülle, und nach dem Erneuern gibt es bis zur Bestätigung keine. Eine aktuelle Hülle lässt sich auf diesem Weg nicht überschreiben.
 
 Zum Ersetzen des Escrow-Schlüssels muss der Client eine an den bisherigen Schlüssel verschlüsselte Challenge öffnen (Zeremonie, 24 Stunden). Dafür versiegeln die Verwahrer ihren Share für den Admin, der ersetzt. Schlüssel aus Versionen bis 1.6.6 haben keine gespeicherten Shares; dort werden die alten Shares eingetippt.
 
@@ -357,7 +359,7 @@ Zum Ersetzen des Escrow-Schlüssels muss der Client eine an den bisherigen Schl�
 1. Der Browser des angemeldeten Benutzers erzeugt ein Einmal-Schlüsselpaar und versiegelt dessen privaten Teil mit dem neuen Master-Passwort. Der Server speichert Public Key und Hülle (7 Tage gültig).
 2. Ein Admin vergleicht den Prüfcode (80 Bit des SHA-256 über den Einmal-Public-Key) außerhalb von TeamVault mit dem Benutzer und gibt frei.
 3. Die Verwahrer vergleichen den Code ebenfalls und versiegeln ihren Share für diesen Admin. Dessen Browser setzt `k` Shares zusammen, prüft das Ergebnis gegen den Escrow-Public-Key, öffnet die Escrow-Hülle, prüft den SK gegen den Public Key des Benutzers und versiegelt ihn per NaCl-box für den Einmal-Schlüssel.
-4. Der Browser des Benutzers öffnet beides, prüft den SK erneut, versiegelt ihn mit dem neuen Master-Passwort und erneuert die Escrow-Hülle.
+4. Der Browser des Benutzers öffnet beides, prüft den SK erneut, versiegelt ihn mit dem neuen Master-Passwort. Die Escrow-Hülle bleibt.
 
 Der Server sieht weder SK noch Shares im Klartext. Weil `k` mindestens 2 ist, kann ein Admin allein die Hülle nicht öffnen; das erzwingt die Kryptografie, nicht nur der Server. Bei Escrow-Schlüsseln bis 1.6.6 gibt stattdessen ein zweiter Admin die alten Shares ein, dort erzwingt nur der Server zwei Personen. Der Server schließt API-Keys aus, bindet jeden Schritt an den verglichenen Einmal-Schlüssel und protokolliert ihn. Beim Öffnen liegen Escrow-Private-Key und Benutzer-SK kurz im Speicher des Admin-Browsers; diesem Gerät und der Person muss vertraut werden. Wer den Verdacht hat, dass dort etwas abgegriffen wurde, ersetzt den Escrow-Schlüssel.
 

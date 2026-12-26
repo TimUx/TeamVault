@@ -507,6 +507,9 @@ func (a *API) readOIDC(w http.ResponseWriter, r *http.Request, sess session.Sess
 }
 
 func (a *API) saveOIDC(w http.ResponseWriter, r *http.Request, sess session.Session, cfg *oidc.Config, action string) bool {
+	if !a.confirmRequest(w, r, sess, "Die SSO-Einstellungen werden geändert.") {
+		return false
+	}
 	e := store.AuditEvent{TenantID: sess.TenantID, ActorID: string(sess.UserID), Action: action, ResourceType: "config", ResourceID: "oidc"}
 	if cfg != nil {
 		e.Metadata, _ = json.Marshal(map[string]any{"issuer": cfg.Issuer, "enabled": cfg.Enabled, "auto_provision": cfg.AutoProvision})

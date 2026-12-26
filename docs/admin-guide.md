@@ -167,6 +167,8 @@ Topbar-Theme nutzt flache Inline-SVG-Icons (kein externes Icon-CDN). Jeder Unter
 ![LDAP-User importieren](images/admin-ldap-import.png)
 
 - Disable statt Löschen (LDAP-Sync deaktiviert fehlende Accounts)
+- **Aktivieren** hebt die Sperre wieder auf, nach Bestätigung mit 2FA-Code oder Login-Passwort. Die Person meldet sich mit den bisherigen Passwörtern an. Secrets, die während der Sperre neu verschlüsselt wurden, müssen neu geteilt werden.
+- **Mit LDAP abgleichen** zeigt vor dem Deaktivieren, wer im Verzeichnis fehlt. Fehlen alle oder mindestens drei und mehr als ein Fünftel, sind meist Base DN oder Filter falsch: Der automatische Abgleich sperrt dann niemanden und schreibt `admin.ldap.sync_refused` ins Audit-Log. Sind die Personen wirklich ausgeschieden, den Abgleich von Hand bestätigen.
 - **Geteilte Secrets bleiben erhalten**, auch wenn ihr Ersteller gesperrt oder gelöscht wird. Empfänger können sie weiter lesen, bearbeiten und teilen; Admins mit eigenem Schlüssel können sie auch verwalten und löschen. Private Secrets kann ohne Recovery niemand sonst öffnen.
 - Nach dem Deaktivieren nennt ein Hinweis die Secrets, auf die der Benutzer Zugriff hatte (Titel nur bei eigenem Zugriff, sonst die Kennung). Dort bitte die Freigabe entfernen und das Passwort ändern; automatisch geht das wegen der Zero-Knowledge-Verschlüsselung nicht.
 
@@ -365,7 +367,10 @@ Im Recovery-Modus **Admin-Escrow** (im Wizard gewählt oder später umgeschaltet
 
 1. Zuerst richten die künftigen Verwahrer ihren Vault ein. Das geht auch ohne Escrow-Schlüssel, eine Wiederherstellung ist bis dahin aber nicht möglich.
 2. **Recovery & Escrow → Escrow-Schlüssel:** Verwahrer auswählen und festlegen, wie viele Shares nötig sind (mindestens 2, Vorgabe aus der Plattform-Policy). Verwahrer müssen keine Admins sein.
-3. **Escrow-Schlüssel erzeugen.** Alle Vaults werden beim nächsten Entsperren in der Web-App für diesen Schlüssel hinterlegt. Die Ansicht zeigt, wie viele noch fehlen.
+3. **Escrow-Schlüssel erzeugen.** Die Ansicht zeigt den Fingerabdruck des Schlüssels und wie viele Vaults noch nicht dafür hinterlegt sind.
+4. **Fingerabdruck weitergeben**, persönlich, am Telefon oder als Aushang, nicht über TeamVault. Nach dem Entsperren in der Web-App bittet TeamVault jede Person, ihn einmal je Gerät zu vergleichen. Erst danach wird ihr Vault hinterlegt. Führt die Organisation ein Schlüsselverzeichnis, signiert ein Admin mit Signierrecht den Escrow-Schlüssel mit (beim Erzeugen automatisch, sonst **Vergleichen und signieren**). Wer das Verzeichnis bestätigt hat, wird dann nicht mehr gefragt.
+
+- **Meldet sich jemand wegen dieser Frage, ohne dass Sie einen Schlüssel erzeugt haben, nicht bestätigen lassen** und das Audit-Log sowie den Zugriff auf Server und Datenbank prüfen.
 
 - **Mehr Verwahrer als nötige Shares wählen**, zum Beispiel 3 von 5. Vergisst ein Verwahrer selbst das Master-Passwort oder wird das Konto deaktiviert, fällt dessen Share aus. Sind zu wenige übrig, lässt sich niemand mehr wiederherstellen und der Schlüssel auch nicht mehr ersetzen. TeamVault warnt vorher.
 - Vor dem Deaktivieren oder Löschen eines Verwahrers den Escrow-Schlüssel ersetzen.
@@ -448,6 +453,16 @@ Vor dem ersten Teilen muss jede Person den Fingerabdruck der anderen vergleichen
 - **Tenant deaktivieren:** Meldet alle Benutzer dieses Tenants ab und sperrt ihre Anmeldung; die Daten bleiben erhalten. Zur Bestätigung ist der Slug einzugeben. **Aktivieren** hebt die Sperre auf, danach melden sich die Benutzer neu an. Der eigene Tenant lässt sich nicht deaktivieren (API: 409), damit immer ein Plattform-Admin Zugang behält.
 - Migration SQLite ↔ JSON: nur Ciphertext; Bestätigung `MIGRATE`
 - **Instanz-Backup** herunterladen / wiederherstellen (`GET /api/admin/backup`, `POST /api/admin/backup/restore` mit `confirm=RESTORE`) — siehe §5
+
+### 3.12 Erneute Bestätigung
+
+Damit eine offene oder übernommene Sitzung nicht reicht, verlangt TeamVault den aktuellen 2FA-Code oder das Login-Passwort, bei reinen SSO-Konten eine neue Anmeldung beim Anbieter, vor:
+
+- Backup herunterladen oder wiederherstellen, Speicher umziehen
+- API-Key anlegen
+- LDAP, SSO, Mail, Firmen-CA, Richtlinien und Sicherheitsvorgaben der Organisation speichern
+
+**API-Keys** können diese Aktionen nicht mehr ausführen. Ausnahme: Backups herunterladen, damit Sicherungsskripte weiter laufen. Skripte, die Einstellungen per API-Key ändern, müssen Sie nach dem Update ersetzen.
 
 ## 4. Docker & Package
 

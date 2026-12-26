@@ -169,6 +169,10 @@ func setTestOrigin(req *http.Request) {
 		scheme = "http"
 	}
 	req.Header.Set("Origin", scheme+"://"+u.Host)
+	// Admin changes to the instance need a proof of identity.
+	if strings.HasPrefix(u.Path, "/api/admin/") && req.Header.Get("X-Reauth-Password") == "" {
+		req.Header.Set("X-Reauth-Password", testPW)
+	}
 }
 
 func attachSetupTokenIfNeeded(t *testing.T, req *http.Request, body any) {
