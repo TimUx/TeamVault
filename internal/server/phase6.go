@@ -173,7 +173,7 @@ func (a *API) handlePutLDAP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) putGlobalLDAP(w http.ResponseWriter, r *http.Request, sess session.Session, cfg ldapauth.Config) {
-	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+	if !a.editLDAP(w, r, sess, func(b *instcfg.Bundle) bool {
 		if !keepBindPassword(w, &cfg, b.LDAP) {
 			return false
 		}
@@ -236,7 +236,7 @@ func (a *API) putTenantLDAP(w http.ResponseWriter, r *http.Request, sess session
 	if !a.mayChangeTenantLDAP(w, r, sess) {
 		return
 	}
-	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
+	if !a.editLDAP(w, r, sess, func(b *instcfg.Bundle) bool {
 		tid := string(sess.TenantID)
 		var connID string
 		var stored ldapauth.Config

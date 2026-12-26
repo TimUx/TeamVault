@@ -324,7 +324,7 @@ function setupRecovery(ui) {
     const others = it.independent_admins.length
       ? `Bitten Sie eine dieser Personen: ${it.independent_admins.join(", ")}.`
       : `Zurzeit gibt es niemanden, der das darf. Sie selbst können ab ${ui.formatTime(it.involved_until)} freigeben.`;
-    return `Die Anmeldung dieser Person wurde vor Kurzem von Ihnen oder einem mit Ihnen verbundenen Konto zurückgesetzt. Freigeben muss jemand Unbeteiligtes. ${others}`;
+    return `Die Anmeldung dieser Person wurde vor Kurzem von Ihnen oder einem mit Ihnen verbundenen Konto zurückgesetzt oder auf einen anderen LDAP-Server umgestellt. Freigeben muss jemand Unbeteiligtes. ${others}`;
   }
 
   /** Lists the open requests for admins and announces them. */

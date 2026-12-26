@@ -258,6 +258,25 @@ func TestSSONeverTakesOverAccounts(t *testing.T) {
 	})
 }
 
+// Another provider cannot open accounts linked to the old one, even if it names
+// the same person. So a change of the provider is no reset of the sign-in.
+func TestSSOOtherProviderOpensNoAccount(t *testing.T) {
+	eachSSOBackend(t, func(t *testing.T, e *policyEnv, p *fakeIdP) {
+		e.setSSO(p.config(nil))
+		if got := e.browser().sso(""); got != "/onboard" {
+			t.Fatalf("first login: %s", got)
+		}
+		e.setSSO(newIdP(t).config(nil)) // same subject, name and address
+		b := e.browser()
+		if got := b.sso(""); got != "/login?sso_error=name_taken" {
+			t.Fatalf("other provider: %s", got)
+		}
+		if code, _ := b.send(http.MethodGet, "/api/me", nil); code != http.StatusUnauthorized {
+			t.Fatal("got a session")
+		}
+	})
+}
+
 func TestSSORejectsForgedTokens(t *testing.T) {
 	e, _ := newPolicyEnv(t, "json")
 	p := newIdP(t)

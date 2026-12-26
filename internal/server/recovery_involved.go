@@ -23,7 +23,8 @@ const involvedFor = 30 * 24 * time.Hour
 type handling struct {
 	By store.UserID `json:"by"`
 	At time.Time    `json:"at"`
-	// Reset: of login password, 2FA or passkeys. Otherwise By made it an admin.
+	// Reset: of login password, 2FA or passkeys, or of what checks the
+	// LDAP password, see signin_change.go. Otherwise By made it an admin.
 	Reset bool `json:"reset,omitempty"`
 }
 

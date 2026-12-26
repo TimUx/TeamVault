@@ -367,7 +367,7 @@ func (a *API) handleRecoveryApprove(w http.ResponseWriter, r *http.Request) {
 	if !involvedUntil(users, u, sess.UserID).IsZero() {
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"code":  "recovery_involved",
-			"error": "Die Anmeldung dieser Person wurde vor Kurzem von Ihnen oder einem mit Ihnen verbundenen Konto zurückgesetzt. Eine unbeteiligte Person aus der Administration muss den Antrag freigeben.",
+			"error": "Die Anmeldung dieser Person wurde vor Kurzem von Ihnen oder einem mit Ihnen verbundenen Konto zurückgesetzt oder auf einen anderen LDAP-Server umgestellt. Eine unbeteiligte Person aus der Administration muss den Antrag freigeben.",
 		})
 		return
 	}

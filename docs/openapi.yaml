@@ -619,7 +619,7 @@ paths:
       summary: Open recovery requests of the tenant (no API keys)
       responses:
         '200':
-          description: "items: user, status, one-time public key, can_approve, can_open; involved_until and independent_admins if the caller cannot approve because of a recent reset"
+          description: "items: user, status, one-time public key, can_approve, can_open; involved_until and independent_admins if the caller cannot approve because of a recent reset or change of LDAP"
   /api/admin/recovery/{id}/approve:
     post:
       tags: [admin]
@@ -644,7 +644,7 @@ paths:
         '200':
           description: "New status"
         '403':
-          description: "Own request, identity not confirmed (`code: reauth_required`), or the caller or a connected account reset the sign-in of the person in the last 30 days (`code: recovery_involved`)"
+          description: "Own request, identity not confirmed (`code: reauth_required`), or the caller or a connected account reset the sign-in of the person or changed its LDAP server in the last 30 days (`code: recovery_involved`)"
         '404':
           description: "Unknown user or no open request"
         '409':
