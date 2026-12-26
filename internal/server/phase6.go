@@ -441,6 +441,26 @@ func (a *API) handleGetMail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, instcfg.RedactMail(a.bundle().Mail))
 }
 
+// keepMailPassword fills in the stored password if the form left it out, but
+// never for another server or a less protected connection: the password would
+// be sent there with the next mail.
+func keepMailPassword(w http.ResponseWriter, cfg *instcfg.MailConfig, stored instcfg.MailConfig) bool {
+	if cfg.Password != "" && cfg.Password != "***" {
+		return true
+	}
+	cfg.Password = ""
+	if stored.Password == "" || strings.TrimSpace(cfg.Username) == "" {
+		return true // nothing stored, or no login at the mail server
+	}
+	if !strings.EqualFold(strings.TrimSpace(cfg.Host), strings.TrimSpace(stored.Host)) || cfg.Port != stored.Port ||
+		cfg.Username != stored.Username || stored.UseTLS && !cfg.UseTLS {
+		writeErr(w, http.StatusBadRequest, "Host, Port, Benutzername oder TLS-Einstellung wurden geändert. Bitte das Passwort neu eingeben.")
+		return false
+	}
+	cfg.Password = stored.Password
+	return true
+}
+
 func (a *API) handlePutMail(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	var cfg instcfg.MailConfig
@@ -452,8 +472,8 @@ func (a *API) handlePutMail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.editBundle(w, func(b *instcfg.Bundle) bool {
-		if cfg.Password == "***" || cfg.Password == "" {
-			cfg.Password = b.Mail.Password
+		if !keepMailPassword(w, &cfg, b.Mail) {
+			return false
 		}
 		b.Mail = cfg
 		return true
