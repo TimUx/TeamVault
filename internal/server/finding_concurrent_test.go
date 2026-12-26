@@ -167,7 +167,7 @@ func TestFindingLDAPSyncKeepsChangesMadeMeanwhile(t *testing.T) {
 			}
 		}
 		during.Store(&f)
-		if res := postJSONCookie(t, e.url+"/api/admin/ldap/sync", map[string]any{}, e.admin); res["disabled"] != 1.0 {
+		if res := postJSONCookie(t, e.url+"/api/admin/ldap/sync", map[string]any{"confirm": []string{"anna"}}, e.admin); res["disabled"] != 1.0 {
 			t.Fatalf("sync %v", res)
 		}
 		if k := getJSONListCookie(t, e.url+"/api/admin/api-keys", e.admin)[0]; k["revoked"] != true {

@@ -1391,9 +1391,19 @@ paths:
     post:
       tags: [admin]
       summary: "Disable accounts of the own tenant that are gone from the directory (tenant_admin or platform_admin)"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dry_run: { type: boolean, description: "Only list `missing` usernames" }
+                confirm: { type: array, items: { type: string }, description: "Usernames to disable, needed when suspiciously many are missing" }
       responses:
         '200':
-          description: "`checked` and `disabled` counts"
+          description: "`checked` and `disabled` counts; with dry_run `checked`, `missing` and `suspicious`"
+        '409':
+          description: "Suspiciously many accounts are missing, nobody was disabled (`code: ldap_sync_suspicious`, `missing`)"
         '400':
           description: "LDAP disabled or not reachable"
   /api/admin/ldap/users:
@@ -1920,6 +1930,29 @@ paths:
           description: "Target not allowed"
         '404':
           description: "Unknown user"
+  /api/admin/users/{id}/enable:
+    post:
+      tags: [admin]
+      summary: "Lift the lock of an account (tenant_admin or platform_admin)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reauth_code: { type: string }
+                reauth_password: { type: string }
+      responses:
+        '200':
+          description: "Enabled"
+        '403':
+          description: "Target not allowed, or proof of identity required (`code: reauth_required`)"
+        '404':
+          description: "Unknown user"
+        '409':
+          description: "Account is not disabled"
   /api/admin/users/{id}/accessible-secrets:
     get:
       tags: [admin]

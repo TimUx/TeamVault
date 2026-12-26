@@ -167,6 +167,8 @@ Topbar-Theme nutzt flache Inline-SVG-Icons (kein externes Icon-CDN). Jeder Unter
 ![LDAP-User importieren](images/admin-ldap-import.png)
 
 - Disable statt Löschen (LDAP-Sync deaktiviert fehlende Accounts)
+- **Aktivieren** hebt die Sperre wieder auf, nach Bestätigung mit 2FA-Code oder Login-Passwort. Die Person meldet sich mit den bisherigen Passwörtern an. Secrets, die während der Sperre neu verschlüsselt wurden, müssen neu geteilt werden.
+- **Mit LDAP abgleichen** zeigt vor dem Deaktivieren, wer im Verzeichnis fehlt. Fehlen alle oder mindestens drei und mehr als ein Fünftel, sind meist Base DN oder Filter falsch: Der automatische Abgleich sperrt dann niemanden und schreibt `admin.ldap.sync_refused` ins Audit-Log. Sind die Personen wirklich ausgeschieden, den Abgleich von Hand bestätigen.
 - **Geteilte Secrets bleiben erhalten**, auch wenn ihr Ersteller gesperrt oder gelöscht wird. Empfänger können sie weiter lesen, bearbeiten und teilen; Admins mit eigenem Schlüssel können sie auch verwalten und löschen. Private Secrets kann ohne Recovery niemand sonst öffnen.
 - Nach dem Deaktivieren nennt ein Hinweis die Secrets, auf die der Benutzer Zugriff hatte (Titel nur bei eigenem Zugriff, sonst die Kennung). Dort bitte die Freigabe entfernen und das Passwort ändern; automatisch geht das wegen der Zero-Knowledge-Verschlüsselung nicht.
 

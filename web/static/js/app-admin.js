@@ -391,6 +391,7 @@ function setupAdmin(ui) {
       case "account.reauth_failed": return `${actor}: Bestätigung der Identität fehlgeschlagen${from}.`;
       case "admin.ldap.connection_save": return `${actor} hat die LDAP-Verbindung zu ${meta.host || "—"} gespeichert.`;
       case "admin.ldap.connection_delete": return `${actor} hat die LDAP-Verbindung zu ${meta.host || "—"} gelöscht.`;
+      case "admin.ldap.sync_refused": return `LDAP-Sync abgebrochen: ${meta.missing || "Benutzer"} nicht im Verzeichnis gefunden (${meta.checked || "?"} geprüft). Niemand wurde gesperrt. Bitte Base DN und Benutzer-Filter prüfen.`;
       case "admin.ldap.sync_disable": return `LDAP-Sync hat Benutzer ${target} gesperrt.`;
       case "setup.commit": return `${actor} hat TeamVault eingerichtet.`;
       case "secret.create": return `${actor} hat ${secret} angelegt.`;
@@ -443,6 +444,7 @@ function setupAdmin(ui) {
       case "admin.apikey.revoke": return `${actor} hat einen API-Key widerrufen.`;
       case "admin.user.create": return `${actor} hat Benutzer ${target} angelegt.`;
       case "admin.user.update": return `${actor} hat Benutzer ${target} bearbeitet.`;
+      case "admin.user.enable": return `${actor} hat Benutzer ${target} wieder aktiviert.`;
       case "admin.user.disable": return `${actor} hat Benutzer ${target} gesperrt.`;
       case "admin.user.password_reset": return `${actor} hat das Login-Passwort von ${target} zurückgesetzt.`;
       case "admin.user.roles": return `${actor} hat die Rollen von ${target} geändert: ${roles(meta.old_roles)} → ${roles(meta.roles)}.`;
@@ -777,7 +779,14 @@ function setupAdmin(ui) {
   n.querySelector("#ldap_sync").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
-      const res = await api("/api/admin/ldap/sync", { method: "POST", body: "{}" });
+      const sync = (body) => api("/api/admin/ldap/sync", { method: "POST", body: JSON.stringify(body) });
+      const plan = await sync({ dry_run: true });
+      if (plan.missing.length) {
+        const shown = plan.missing.slice(0, 20).join(", ") + (plan.missing.length > 20 ? ` und ${plan.missing.length - 20} weitere` : "");
+        const warn = plan.suspicious ? "ACHTUNG: Es fehlen auffällig viele. Wahrscheinlich stimmen Base DN oder Benutzer-Filter nicht. Brechen Sie dann ab und prüfen Sie die Einstellungen.\n\n" : "";
+        if (!confirm(`${warn}${plan.missing.length} von ${plan.checked} LDAP-Benutzern fehlen im Verzeichnis und werden deaktiviert:\n${shown}`)) return;
+      }
+      const res = plan.missing.length ? await sync({ confirm: plan.missing }) : { checked: plan.checked, disabled: 0 };
       err.hidden = false; err.style.color = "var(--color-ok)";
       err.textContent = `LDAP-Sync: geprüft ${res.checked}, deaktiviert ${res.disabled}`;
       await refreshAdmin();

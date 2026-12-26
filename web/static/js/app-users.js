@@ -316,7 +316,7 @@ function setupUsers(ui) {
   function userActionButtons(u) {
     return `<div class="row user-row-actions">
       <button class="btn-ghost btn-icon btn-icon-sm" data-edit-user="${ui.escHtml(u.id)}" type="button" title="Benutzer bearbeiten" aria-label="Benutzer bearbeiten">${icon("edit")}</button>
-      ${u.status !== "disabled" ? `<button class="btn-ghost btn-icon btn-icon-sm" data-dis="${ui.escHtml(u.id)}" type="button" title="Benutzer deaktivieren" aria-label="Benutzer deaktivieren">${icon("lock")}</button>` : ""}
+      ${u.status !== "disabled" ? `<button class="btn-ghost btn-icon btn-icon-sm" data-dis="${ui.escHtml(u.id)}" type="button" title="Benutzer deaktivieren" aria-label="Benutzer deaktivieren">${icon("lock")}</button>` : `<button class="btn-ghost btn-sm" data-enable="${ui.escHtml(u.id)}" type="button" aria-label="${ui.escHtml(u.username)} wieder aktivieren">Aktivieren</button>`}
       ${u.totp_enabled && u.id !== vault.me?.user_id ? `<button class="btn-ghost btn-sm" data-reset-totp="${ui.escHtml(u.id)}" type="button" aria-label="2FA von ${ui.escHtml(u.username)} zurücksetzen">2FA zurücksetzen</button>` : ""}
       ${u.has_passkey && u.id !== vault.me?.user_id ? `<button class="btn-ghost btn-sm" data-reset-passkeys="${ui.escHtml(u.id)}" type="button" aria-label="Passkeys von ${ui.escHtml(u.username)} zurücksetzen">Passkeys zurücksetzen</button>` : ""}
     </div>`;
@@ -361,6 +361,22 @@ function setupUsers(ui) {
           await postConfirmed(`/api/admin/users/${u.id}/passkeys/reset`, {});
           await ui.refreshAdmin();
           hint.textContent = `Passkeys von ${u.username} entfernt.`;
+        } catch (e) {
+          hint.textContent = e.message;
+        }
+        hint.hidden = false;
+      };
+    });
+    container.querySelectorAll("[data-enable]").forEach((btn) => {
+      btn.onclick = async () => {
+        const u = users.find((x) => x.id === btn.dataset.enable);
+        const hint = n.querySelector("#udisable_hint");
+        if (!u || !confirm(`${u.username} wieder aktivieren?\n\nDie Person kann sich danach mit den bisherigen Passwörtern anmelden und hat wieder Zugriff auf alle Secrets, bei denen die Freigabe noch besteht.`)) return;
+        try {
+          await postConfirmed(`/api/admin/users/${u.id}/enable`, {});
+          await ui.refreshAdmin();
+          hint.textContent = `${u.username} ist wieder aktiv. Secrets, die inzwischen neu verschlüsselt wurden, müssen neu geteilt werden.` +
+            (u.auth_backend === "ldap" ? " Fehlt die Person weiter im LDAP-Verzeichnis, sperrt sie der nächste Abgleich wieder." : "");
         } catch (e) {
           hint.textContent = e.message;
         }
