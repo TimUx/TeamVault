@@ -205,7 +205,7 @@ func (a *API) runMaintenance(ctx context.Context, now time.Time) {
 func (a *API) handleListBackups(w http.ResponseWriter, r *http.Request) {
 	files, err := a.listBackups()
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	a.backupMu.Lock()
@@ -218,7 +218,7 @@ func (a *API) handleRunBackup(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	name, err := a.writeBackup(r.Context(), a.bundle().Policy.AutoBackupKeepValue())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "backup: "+err.Error())
+		writeFailure(w, "Das Backup konnte nicht erstellt werden.", err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "admin.backup.create", "storage", name)) {
@@ -281,7 +281,7 @@ func (a *API) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	raw, err := io.ReadAll(f)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	c, err := backup.Open(a.App.ConfigStore, raw)

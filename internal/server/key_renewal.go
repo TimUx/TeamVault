@@ -25,7 +25,7 @@ func (a *API) handleListOwnEnvelopes(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	envs, err := a.App.Vault.ListUserKeyEnvelopes(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type item struct {
@@ -71,12 +71,12 @@ func (a *API) handleRenewKeys(w http.ResponseWriter, r *http.Request) {
 	defer a.recoveryMu.Unlock()
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.confirmIdentity(w, r, u, req.Code, req.Password, "Ihre Vault-Schlüssel werden erneuert.") {
@@ -146,7 +146,7 @@ func (a *API) handleRenewKeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	// Other sessions still hold the old private key.

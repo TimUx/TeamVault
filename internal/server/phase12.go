@@ -74,7 +74,7 @@ func (a *API) handleGroupMemberKeysForShare(w http.ResponseWriter, r *http.Reque
 	if isAdmin := hasRole(sess.Roles, "tenant_admin") || hasRole(sess.Roles, "platform_admin"); !isAdmin {
 		memberOf, err := a.App.Vault.ListUserGroups(r.Context(), sess.TenantID, sess.UserID)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		allowed := false
@@ -112,7 +112,7 @@ func (a *API) handleSecretGroupMemberKeys(w http.ResponseWriter, r *http.Request
 	if a.secretSharedWithGroup(r, sess.TenantID, id, groupID) {
 		envs, err := a.App.Vault.ListKeyEnvelopes(r.Context(), sess.TenantID, id)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		hasAccess := map[store.UserID]bool{}
@@ -133,7 +133,7 @@ func (a *API) handleSecretGroupMemberKeys(w http.ResponseWriter, r *http.Request
 func (a *API) writeGroupMemberPublicKeys(w http.ResponseWriter, r *http.Request, tenant store.TenantID, gid store.GroupID, include func(store.UserID) bool) {
 	members, err := a.App.Vault.ListGroupMembers(r.Context(), tenant, gid)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type pk struct {
@@ -177,7 +177,7 @@ func (a *API) handleGroupShareGaps(w http.ResponseWriter, r *http.Request) {
 		shares, err = a.App.Vault.ListSecretGroupSharesByTenant(r.Context(), sess.TenantID)
 	}
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if len(shares) == 0 {
@@ -187,7 +187,7 @@ func (a *API) handleGroupShareGaps(w http.ResponseWriter, r *http.Request) {
 
 	allEnvs, err := a.App.Vault.ListKeyEnvelopesByTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	envsBySecret := map[store.SecretID][]store.KeyEnvelope{}
@@ -197,7 +197,7 @@ func (a *API) handleGroupShareGaps(w http.ResponseWriter, r *http.Request) {
 	}
 	versions, err := a.App.Vault.ListSecretKeyVersions(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 
@@ -221,7 +221,7 @@ func (a *API) handleGroupShareGaps(w http.ResponseWriter, r *http.Request) {
 
 	live, err := a.liveSecrets(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	membersCache := map[store.GroupID][]store.UserID{}
@@ -230,7 +230,7 @@ func (a *API) handleGroupShareGaps(w http.ResponseWriter, r *http.Request) {
 	groupNames := map[store.GroupID]string{}
 	groups, err := a.App.Vault.ListGroups(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	for _, g := range groups {
@@ -340,7 +340,7 @@ func (a *API) handleShareGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	shares, err := a.App.Vault.ListSecretGroupShares(r.Context(), sess.TenantID, id)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	alreadyShared, current := false, ""
@@ -368,7 +368,7 @@ func (a *API) handleShareGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	members, err := a.App.Vault.ListGroupMembers(r.Context(), sess.TenantID, gid)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	allowed := map[string]bool{}
@@ -439,11 +439,11 @@ func (a *API) handleShareGroup(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, "cannot revive revoked envelope")
 			return
 		}
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if err := a.syncSecretVisibility(r.Context(), sess.TenantID, id, true); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "shared": len(body.Envelopes)})

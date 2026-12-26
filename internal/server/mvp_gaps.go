@@ -239,7 +239,7 @@ func (a *API) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	hash, err := password.Hash(body.Password, password.Default)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	// An account created by single sign-on becomes a local one that stays linked.

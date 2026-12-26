@@ -491,7 +491,7 @@ function renderLogin(app) {
       await finishAuth(res);
     } catch (e) {
       // The server does not tell whether the account has a passkey.
-      setLoginErr(e.name === "NotAllowedError" || e.message === "passkey verification failed"
+      setLoginErr(e.name === "NotAllowedError" || e.code === "passkey_verification_failed"
         ? "Passkey-Anmeldung abgebrochen, oder für dieses Konto gibt es auf diesem Gerät keinen Passkey. Sie können sich mit dem Login-Passwort anmelden."
         : e.message);
     }

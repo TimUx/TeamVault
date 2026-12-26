@@ -37,7 +37,7 @@ func (a *API) handleDirectory(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	t, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	d := loadDirectory(t)
@@ -59,7 +59,7 @@ func (a *API) changeDirectory(w http.ResponseWriter, r *http.Request, action str
 	defer a.recoveryMu.Unlock()
 	t, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	d := loadDirectory(t)

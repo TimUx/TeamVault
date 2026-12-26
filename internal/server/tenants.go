@@ -19,7 +19,7 @@ func (a *API) handleListTenants(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	list, err := a.App.Vault.ListTenants(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type row struct {
@@ -38,7 +38,7 @@ func (a *API) handleListTenants(w http.ResponseWriter, r *http.Request) {
 	for _, t := range list {
 		admin, err := a.hasTenantAdmin(r.Context(), t.ID)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		out = append(out, row{
@@ -102,12 +102,12 @@ func (a *API) handleCreateTenant(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "Diesen Slug gibt es schon.")
 		return
 	} else if !errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	// Before the new tenant exists, otherwise it would count as an old one.
 	if err := a.fixLDAPTenants(); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	t := store.Tenant{
@@ -115,7 +115,7 @@ func (a *API) handleCreateTenant(w http.ResponseWriter, r *http.Request) {
 		RecoveryMode: body.RecoveryMode, EscrowAllowed: body.RecoveryMode == "admin_escrow", Status: "active",
 	}
 	if err := a.App.Vault.PutTenant(r.Context(), t); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, store.AuditEvent{
@@ -160,7 +160,7 @@ func (a *API) handleCreateTenantAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	exists, err := a.hasTenantAdmin(r.Context(), t.ID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if exists {
@@ -180,7 +180,7 @@ func (a *API) createTenantAdmin(w http.ResponseWriter, r *http.Request, sess ses
 	username := strings.TrimSpace(in.Username)
 	old, err := a.App.Vault.GetUserByUsername(r.Context(), t.ID, username)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return nil, false
 	}
 	if err == nil && (!unusedAccount(*old) || !hasRole(rolesFromJSON(old.RolesJSON), "tenant_admin")) {
@@ -190,7 +190,7 @@ func (a *API) createTenantAdmin(w http.ResponseWriter, r *http.Request, sess ses
 	pw := password.Generate()
 	hash, err := password.Hash(pw, password.Default)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return nil, false
 	}
 	u := store.UserRecord{
@@ -207,7 +207,7 @@ func (a *API) createTenantAdmin(w http.ResponseWriter, r *http.Request, sess ses
 		}
 		a.Sessions.DeleteByUser(u.ID)
 	} else if err := a.App.Vault.UpsertUser(r.Context(), u); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return nil, false
 	}
 	// In both logs: whoever takes over the tenant should see where the account came from.
@@ -264,11 +264,11 @@ func (a *API) handleShareLDAP(w http.ResponseWriter, r *http.Request) {
 	}
 	users, err := a.tenantUsers(r.Context(), id)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if err := a.fixLDAPTenants(); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	cut := false // members lose their login

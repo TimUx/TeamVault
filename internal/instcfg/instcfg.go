@@ -210,7 +210,7 @@ func (p *Policy) NormalizeMinClientVersion(server string) error {
 			return errors.New("min_client_version must be empty, \"server\" or a version such as 1.5.42")
 		}
 		if current, ok := versioncheck.Core(server); ok && !versioncheck.AtLeast(current, core) {
-			return fmt.Errorf("min_client_version %s is newer than this server (%s)", core, current)
+			return fmt.Errorf("Die Mindestversion %s ist neuer als dieser Server (%s).", core, current)
 		}
 		v = core
 	}
@@ -248,7 +248,7 @@ func (p Policy) WithDefaults() Policy {
 func (p Policy) ValidateClientPolicy() error {
 	check := func(name string, v, lo, hi int) error {
 		if v < lo || v > hi {
-			return fmt.Errorf("%s must be between %d and %d", name, lo, hi)
+			return fmt.Errorf("%s muss zwischen %d und %d liegen.", name, lo, hi)
 		}
 		return nil
 	}

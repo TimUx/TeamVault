@@ -23,12 +23,12 @@ func (a *API) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 	}
 	snap, err := a.exportSnapshot(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "export: "+err.Error())
+		writeFailure(w, "Das Backup konnte nicht erstellt werden.", err)
 		return
 	}
 	raw, err := a.sealSnapshot(snap)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "export: "+err.Error())
+		writeFailure(w, "Das Backup konnte nicht erstellt werden.", err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "admin.backup.export", "storage", "snapshot")) {
@@ -79,7 +79,7 @@ func (a *API) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 // restored could be the oldest. verified tells whether its origin is certain.
 func (a *API) restoreSnapshot(w http.ResponseWriter, r *http.Request, sess session.Session, snap store.StoreSnapshot, verified bool) {
 	if _, err := snap.OpenFor(store.ImportReplace); err != nil {
-		writeErr(w, http.StatusBadRequest, "nothing changed: "+err.Error())
+		writeErr(w, http.StatusBadRequest, "Es wurde nichts geändert. Das Backup ist nicht lesbar: "+err.Error())
 		return
 	}
 	if !a.confirmRequest(w, r, sess, "Alle Daten der Instanz werden durch das Backup ersetzt.") {
@@ -97,11 +97,11 @@ func (a *API) restoreSnapshot(w http.ResponseWriter, r *http.Request, sess sessi
 		saved, err = a.saveBackupLocked(current)
 	}
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "nothing changed, current state could not be backed up: "+err.Error())
+		writeFailure(w, "Es wurde nichts geändert: Der jetzige Stand ließ sich nicht sichern.", err)
 		return
 	}
 	if err := a.App.Vault.ImportSnapshot(r.Context(), snap, store.ImportReplace); err != nil {
-		writeErr(w, http.StatusInternalServerError, "nothing changed, import failed: "+err.Error())
+		writeFailure(w, "Es wurde nichts geändert: Das Backup ließ sich nicht einspielen.", err)
 		return
 	}
 	a.bindTOTPSecrets(true)

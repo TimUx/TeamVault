@@ -27,7 +27,7 @@ func (a *API) changeBundle(change func(b *instcfg.Bundle) bool) (bool, error) {
 func (a *API) editBundle(w http.ResponseWriter, change func(b *instcfg.Bundle) bool) bool {
 	ok, err := a.changeBundle(change)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return false
 	}
 	return ok
@@ -54,7 +54,7 @@ func (a *API) storeOK(w http.ResponseWriter, err error) bool {
 	case errors.Is(err, store.ErrConflict):
 		writeErr(w, http.StatusConflict, "Die Daten wurden gleichzeitig an anderer Stelle geändert. Es wurde nichts gespeichert; bitte die Seite neu laden und noch einmal versuchen.")
 	default:
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 	}
 	return false
 }

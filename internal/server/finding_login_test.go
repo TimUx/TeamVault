@@ -180,7 +180,7 @@ func TestUnknownNamesLookLikeKnownOnes(t *testing.T) {
 	}
 	for _, name := range []string{"admin", "sso", "niemand"} {
 		code, out := postJSONCookieStatus(t, e.url+"/api/webauthn/login/finish", map[string]any{"tenant_slug": "tenant", "username": name, "challenge_key": "login:x", "credential": map[string]any{}}, &cookieJar{m: map[string]string{}})
-		if code != http.StatusUnauthorized || out["error"] != "passkey verification failed" {
+		if code != http.StatusUnauthorized || out["code"] != "passkey_verification_failed" {
 			t.Errorf("finish %s: %d %v", name, code, out)
 		}
 	}

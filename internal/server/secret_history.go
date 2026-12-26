@@ -63,7 +63,7 @@ func (a *API) handleListVersions(w http.ResponseWriter, r *http.Request) {
 	}
 	versions, err := a.App.Vault.ListSecretVersions(r.Context(), sess.TenantID, id)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if len(versions) > 0 {
@@ -87,7 +87,7 @@ func (a *API) handleListVersions(w http.ResponseWriter, r *http.Request) {
 	for _, v := range versions {
 		env, err := a.App.Vault.GetArchivedKeyEnvelope(r.Context(), sess.TenantID, id, sess.UserID, v.KeyVersion)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		out = append(out, item{
@@ -106,7 +106,7 @@ func (a *API) trashedFor(w http.ResponseWriter, r *http.Request, sess session.Se
 	id := store.SecretID(r.PathValue("id"))
 	trash, err := a.App.Vault.ListTrashedSecrets(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return store.TrashedSecret{}, false
 	}
 	for _, t := range trash {
@@ -126,7 +126,7 @@ func (a *API) handleListTrash(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	trash, err := a.App.Vault.ListTrashedSecrets(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type item struct {
@@ -149,7 +149,7 @@ func (a *API) handleListTrash(w http.ResponseWriter, r *http.Request) {
 		}
 		envs, err := a.App.Vault.ListKeyEnvelopes(r.Context(), sess.TenantID, t.Meta.ID)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		it := item{
@@ -177,7 +177,7 @@ func (a *API) handleRestoreSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	audit := a.mutationAudit(r, sess, "secret.restore", "secret", string(t.Meta.ID))
 	if err := a.App.Vault.RestoreSecret(r.Context(), sess.TenantID, t.Meta.ID, &audit); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "restored"})
@@ -192,7 +192,7 @@ func (a *API) handlePurgeSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.App.Vault.DeleteSecret(r.Context(), sess.TenantID, t.Meta.ID); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.mutationAudit(r, sess, "secret.purge", "secret", string(t.Meta.ID))) {

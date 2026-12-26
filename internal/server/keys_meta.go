@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -37,7 +38,7 @@ func newKeyParams(p cryptocore.Argon2Params) cryptocore.Argon2Params {
 // checkSealParams answers the request if a key was sealed with too little work.
 func checkSealParams(w http.ResponseWriter, p cryptocore.Argon2Params) bool {
 	if err := p.CheckNew(); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("Die Argon2-Werte sind zu schwach. Mindestens nötig: Speicher %d KiB, Zeit %d, 1 Thread.", cryptocore.MinArgon2Memory, cryptocore.MinArgon2Time))
 		return false
 	}
 	return true

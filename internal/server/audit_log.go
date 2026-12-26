@@ -61,7 +61,7 @@ func (a *API) auditSecretRead(r *http.Request, sess session.Session, action stri
 func (a *API) handleVerifyAudit(w http.ResponseWriter, r *http.Request) {
 	st, err := store.VerifyAudit(r.Context(), a.App.Vault, a.auditChain())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	out := map[string]any{"ok": st.OK, "since": st.Since, "problem": st.Problem}

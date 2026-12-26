@@ -22,7 +22,7 @@ func (a *API) appendAuditStrict(w http.ResponseWriter, r *http.Request, e store.
 		e.CreatedAt = time.Now().UTC()
 	}
 	if err := a.App.Vault.AppendAudit(r.Context(), e); err != nil {
-		writeErr(w, http.StatusInternalServerError, "audit: "+err.Error())
+		writeFailure(w, "Das Audit-Log konnte nicht geschrieben werden.", err)
 		return false
 	}
 	return true

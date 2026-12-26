@@ -162,12 +162,12 @@ func (a *API) handleResetPasskeys(w http.ResponseWriter, r *http.Request) {
 	}
 	creds, err := a.App.Vault.ListWebAuthnCredentials(r.Context(), u.TenantID, u.ID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	for _, c := range creds {
 		if err := a.App.Vault.DeleteWebAuthnCredential(r.Context(), u.TenantID, c.ID); err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 	}

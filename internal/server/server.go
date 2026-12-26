@@ -361,7 +361,7 @@ func normalizeAPIKeyScopes(in []string) ([]string, error) {
 				out = append(out, s)
 			}
 		default:
-			return nil, errors.New("invalid scope: " + s + " (allowed: read, vault, admin)")
+			return nil, errors.New("Unbekannter Scope " + s + ". Erlaubt sind read, vault und admin.")
 		}
 	}
 	return out, nil
@@ -439,7 +439,7 @@ func (a *API) handleAuthOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := a.App.Vault.ListTenants(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	type row struct {
@@ -1104,7 +1104,7 @@ func (a *API) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	ten, _ := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
@@ -1144,7 +1144,7 @@ func (a *API) handleVaultOnboard(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if u.OnboardedAt != nil {
@@ -1153,7 +1153,7 @@ func (a *API) handleVaultOnboard(w http.ResponseWriter, r *http.Request) {
 	}
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	var req onboardReq
@@ -1236,7 +1236,7 @@ func (a *API) handleVaultKeys(w http.ResponseWriter, r *http.Request) {
 	}
 	ten, terr := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if terr != nil {
-		writeErr(w, http.StatusInternalServerError, terr.Error())
+		writeInternal(w, terr)
 		return
 	}
 	if ten != nil && (ten.RecoveryMode == "" || ten.RecoveryMode == "user_kit") &&
@@ -1253,7 +1253,7 @@ func (a *API) handlePersistKDFParams(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if u.KdfParamsJSON != "" {
@@ -1355,12 +1355,12 @@ func (a *API) handleChangeMaster(w http.ResponseWriter, r *http.Request) {
 	defer a.recoveryMu.Unlock()
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.confirmIdentity(w, r, u, req.Code, req.Password, "Das Master-Passwort wird geändert.") {
@@ -1423,7 +1423,7 @@ func (a *API) handleChangeLoginPassword(w http.ResponseWriter, r *http.Request) 
 	}
 	hash, err := password.Hash(body.NewPassword, password.Default)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	before := *u
@@ -1444,7 +1444,7 @@ func (a *API) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if u.TotpEnabled && !a.confirmTOTPReplacement(w, r, u) {
@@ -1452,7 +1452,7 @@ func (a *API) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	key, err := totp.GenerateSecret("TeamVault", u.Username)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	// The stored secret stays in force until the new one is confirmed.
@@ -1480,7 +1480,7 @@ func (a *API) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	sec, ok := a.pendingTOTPSetup(u)
@@ -1495,7 +1495,7 @@ func (a *API) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
 	}
 	sealed, err := a.sealTOTP(u, sec)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	before := *u
@@ -1526,7 +1526,7 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 	}
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if body.RecoveryMode != "user_kit" && body.RecoveryMode != "admin_escrow" {
@@ -1541,12 +1541,12 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 	if modeChanged {
 		metas, err := a.App.Vault.ListSecretMetas(r.Context(), ten.ID)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		trash, err := a.App.Vault.ListTrashedSecrets(r.Context(), ten.ID)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		if len(metas)+len(trash) > 0 {
@@ -1574,7 +1574,7 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 	if modeChanged {
 		users, err := a.App.Vault.ListUsers(r.Context(), ten.ID, store.UserQuery{Limit: 10000})
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeInternal(w, err)
 			return
 		}
 		for _, u := range users {
@@ -1588,7 +1588,7 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 				u.RecoveryRequestJSON = ""
 				return nil
 			}); err != nil {
-				writeErr(w, http.StatusInternalServerError, "re-onboard user: "+err.Error())
+				writeFailure(w, "Ein Benutzer konnte nicht zurückgesetzt werden.", err)
 				return
 			}
 			reOnboarded++
@@ -1709,7 +1709,10 @@ func readJSONUpTo(r *http.Request, dst any, limit int64) error {
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(b, dst)
+	if err := json.Unmarshal(b, dst); err != nil {
+		return badRequest(err)
+	}
+	return nil
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -1717,8 +1720,4 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
-}
-
-func writeErr(w http.ResponseWriter, code int, msg string) {
-	writeJSON(w, code, map[string]string{"error": msg})
 }

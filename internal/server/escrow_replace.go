@@ -258,7 +258,7 @@ func (a *API) handleEscrowPubKey(w http.ResponseWriter, r *http.Request) {
 	defer a.recoveryMu.Unlock()
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if ten.RecoveryMode != "admin_escrow" {
@@ -314,12 +314,12 @@ func (a *API) handleEscrowState(w http.ResponseWriter, r *http.Request) {
 	defer a.recoveryMu.Unlock()
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	users, err := a.tenantUsers(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	c := custodiansOf(users, ten.EscrowPublicKey)
@@ -343,7 +343,7 @@ func (a *API) handleEscrowState(w http.ResponseWriter, r *http.Request) {
 		if p.By == sess.UserID {
 			env, err := cryptocore.SealDataKeyForRecipient(p.Challenge, ten.EscrowPublicKey, 1)
 			if err != nil {
-				writeErr(w, http.StatusInternalServerError, err.Error())
+				writeInternal(w, err)
 				return
 			}
 			rep["challenge"] = challengeOut(env)
@@ -377,7 +377,7 @@ func (a *API) handleEscrowReplaceBegin(w http.ResponseWriter, r *http.Request) {
 	defer a.recoveryMu.Unlock()
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if len(ten.EscrowPublicKey) != 32 {
@@ -398,7 +398,7 @@ func (a *API) handleEscrowReplaceBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	users, err := a.tenantUsers(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	challenge := make([]byte, 32)
@@ -408,7 +408,7 @@ func (a *API) handleEscrowReplaceBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	env, err := cryptocore.SealDataKeyForRecipient(challenge, ten.EscrowPublicKey, 1)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	p := escrowReplacePending{
@@ -470,7 +470,7 @@ func (a *API) handleEscrowReplaceFinish(w http.ResponseWriter, r *http.Request) 
 	}
 	ten, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	names, ok := a.storeEscrowKey(w, r, ten, body.newEscrowKey)
@@ -479,7 +479,7 @@ func (a *API) handleEscrowReplaceFinish(w http.ResponseWriter, r *http.Request) 
 	}
 	delete(a.escrowReplace, sess.TenantID)
 	if err := a.pruneEscrowShares(r.Context(), ten); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.escrowAudit(r, sess, "escrow.pubkey_replaced", map[string]any{"custodians": names, "k": body.K})) {
@@ -661,7 +661,7 @@ func (a *API) handleEscrowDeposit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.pruneEscrowShares(r.Context(), ten); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeInternal(w, err)
 		return
 	}
 	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "escrow.deposit", *u, nil)) {
