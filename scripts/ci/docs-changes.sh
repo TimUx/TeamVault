@@ -16,6 +16,7 @@ docs_md_changed=false
 while IFS= read -r f; do
   [[ -z "$f" ]] && continue
   case "$f" in
+    web/static/help/img/*) ;; # output of the screenshot run, must not start another
     web/static/help/*) help_changed=true ;;
     web/static/*) ui_changed=true ;;
     docs/*.md|docs/planning/*.md) docs_md_changed=true ;;

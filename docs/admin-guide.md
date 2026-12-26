@@ -774,11 +774,12 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 
 | Auslöser | Verhalten |
 |----------|-----------|
-| Push auf `main` mit Änderungen unter `web/static/` (auch Online-Hilfe) | Screenshots neu erzeugen und committen |
+| Push auf `main` mit Änderungen unter `web/static/` (auch Online-Hilfe) | Screenshots neu erzeugen und im Branch `docs/screenshots` ablegen |
+| Nur Bilder unter `web/static/help/img/` | Keine neuen Screenshots |
 | Nur `docs/*.md` (Markdown-Guides) | Keine neuen Screenshots |
 | `workflow_dispatch` | Manuell: Screenshots ja/nein |
 
-Nach erfolgreichem Lauf auf GitHub: Commit `docs: refresh screenshots… [skip ci]`, falls sich Bilder geändert haben.
+Der Workflow schreibt nicht auf `main`. Haben sich Bilder geändert, liegt danach ein Commit im Branch `docs/screenshots`; der Link zum Anlegen des Pull Requests steht in der Zusammenfassung des Laufs. Den PR legt ein Mensch an, damit die Prüfungen laufen. Ist schon einer offen, wird sein Branch überschrieben: den PR einmal schließen und wieder öffnen, damit die Prüfungen für den neuen Stand starten.
 
 **Releases** entstehen nur von Hand: Auf GitHub ein Release mit neuem Tag `vX.Y.Z` auf `main` veröffentlichen. Der Workflow [`release.yml`](../.github/workflows/release.yml) baut und signiert dann Downloads und Container-Image. Der Doku-Workflow legt keine Tags an.
 
