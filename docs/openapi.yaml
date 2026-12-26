@@ -13,7 +13,8 @@ info:
 
     Fehler: `{"error": "...", "code": "..."}`. `error` ist ein deutscher Text für Menschen und kann sich ändern,
     Programme werten `code` aus (z. B. `invalid_credentials`, `secret_not_found`). Bei `code: internal` stehen
-    die Einzelheiten unter der Kennnummer `ref` im Server-Log.
+    die Einzelheiten unter der Kennnummer `ref` im Server-Log. Meldungen zu falschen Eingaben haben oft keinen
+    `code`; dann zählt der HTTP-Status.
 
     Instanz-Backup: `GET /api/admin/backup`, `POST /api/admin/backup/restore` (platform_admin, encrypted with the unlock key).
 servers:
@@ -44,8 +45,11 @@ components:
   schemas:
     Error:
       type: object
+      required: [error]
       properties:
-        error: { type: string }
+        error: { type: string, description: "German text for people, may change" }
+        code: { type: string, description: "Fixed value for programs. Optional: without it, go by the HTTP status" }
+        ref: { type: string, description: "Only with code internal: reference to the server log" }
     Argon2Params:
       type: object
       properties:
