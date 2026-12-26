@@ -162,7 +162,7 @@ func TestFindingLDAPSyncKeepsChangesMadeMeanwhile(t *testing.T) {
 			if code := e.post("/api/admin/api-keys/"+key+"/revoke", map[string]any{}, e.admin); code != http.StatusOK {
 				t.Errorf("revoke: HTTP %d", code)
 			}
-			if code, res := putJSONCookieStatus(t, e.url+"/api/admin/users/"+anna, map[string]any{"display_name": "Anna A.", "email": ""}, e.admin); code != http.StatusOK {
+			if code, res := putJSONCookieStatus(t, e.url+"/api/admin/users/"+anna, map[string]any{"reauth_password": testPW, "display_name": "Anna A.", "email": ""}, e.admin); code != http.StatusOK {
 				t.Errorf("rename: HTTP %d %v", code, res)
 			}
 		}

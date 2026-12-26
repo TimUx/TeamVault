@@ -1718,9 +1718,14 @@ paths:
     post:
       tags: [admin]
       summary: "Create a tenant (platform_admin); name, slug, optional recovery_mode and admin (username, display_name, email)"
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: "id and slug; with admin also its one-time password, which is shown only here"
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
         '409':
           description: Slug already in use
   /api/admin/tenants/{id}/admin:
@@ -1740,9 +1745,13 @@ paths:
       summary: "Allow or forbid the instance-wide LDAP connection for a tenant (platform_admin); allowed: boolean"
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       responses:
         '200':
           description: Saved; forbidding ends the sessions of the tenant's LDAP users
+        '403':
+          description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
         '409':
           description: The caller would lock themselves out
   /api/admin/tenants/{id}/disable:
@@ -1968,7 +1977,10 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/User' } }
     post:
       tags: [admin]
-      summary: "Create an account with the role member (tenant_admin or platform_admin)"
+      summary: "Create an account with the role member (tenant_admin or platform_admin); API keys need no confirmation"
+      parameters:
+        - $ref: '#/components/parameters/ReauthCode'
+        - $ref: '#/components/parameters/ReauthPassword'
       requestBody:
         required: true
         content:
@@ -1992,7 +2004,7 @@ paths:
   /api/admin/users/{id}:
     put:
       tags: [admin]
-      summary: "Change an account (tenant_admin or platform_admin); name and address are replaced, password and roles only if given"
+      summary: "Change an account (tenant_admin or platform_admin); name and address are replaced, password and roles only if given. Every change needs a confirmation"
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
       requestBody:

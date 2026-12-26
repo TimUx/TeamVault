@@ -42,6 +42,13 @@ func (a *API) mailAccessReset(sess session.Session, before store.UserRecord, wha
 		sess.Username+" hat "+what+" für Ihr Konto zurückgesetzt. Haben Sie das nicht veranlasst, informieren Sie bitte sofort eine andere Person aus der Administration.")
 }
 
+// mailAddressChanged tells the old address, the only one that is surely the
+// person's own, that messages go elsewhere from now on.
+func (a *API) mailAddressChanged(sess session.Session, before store.UserRecord) {
+	a.mailRecovery(before, "TeamVault: Ihre Mailadresse wurde geändert",
+		sess.Username+" hat die Mailadresse Ihres Kontos geändert. Nachrichten von TeamVault kommen ab jetzt nicht mehr hier an. Haben Sie das nicht veranlasst, informieren Sie bitte sofort eine andere Person aus der Administration.")
+}
+
 // tenantWithActiveKey leaves the escrow key out while custodians still have to
 // accept it. The result is for reading only.
 func (a *API) tenantWithActiveKey(ctx context.Context, id store.TenantID) (*store.Tenant, error) {

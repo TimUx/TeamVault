@@ -183,7 +183,7 @@ function setupAdmin(ui) {
         if (!confirm(t.shared_ldap
           ? `Zentrales LDAP für „${t.name}“ sperren? Benutzer, die sich dort über LDAP anmelden, werden abgemeldet und kommen nicht mehr hinein.`
           : `Zentrales LDAP für „${t.name}“ erlauben? Jede Person aus dem Verzeichnis kann sich dann bei diesem Tenant anmelden und wird dort Mitglied.`)) return;
-        await api(`/api/admin/tenants/${encodeURIComponent(t.id)}/ldap`, { method: "PUT", body: JSON.stringify({ allowed: !t.shared_ldap }) });
+        await apiConfirmed(`/api/admin/tenants/${encodeURIComponent(t.id)}/ldap`, { method: "PUT", body: JSON.stringify({ allowed: !t.shared_ldap }) });
         await refreshAdmin();
       });
       tenantAction("data-tenant-admin", async (t) => {
@@ -446,7 +446,8 @@ function setupAdmin(ui) {
       case "admin.apikey.create": return `${actor} hat einen API-Key erzeugt.`;
       case "admin.apikey.revoke": return `${actor} hat einen API-Key widerrufen.`;
       case "admin.user.create": return `${actor} hat Benutzer ${target} angelegt.`;
-      case "admin.user.update": return `${actor} hat Benutzer ${target} bearbeitet.`;
+      case "admin.user.update": return `${actor} hat Benutzer ${target} bearbeitet.` +
+        (meta.email === undefined ? "" : ` Mailadresse: ${meta.old_email || "keine"} → ${meta.email || "keine"}.`);
       case "admin.user.enable": return `${actor} hat Benutzer ${target} wieder aktiviert.`;
       case "admin.user.disable": return `${actor} hat Benutzer ${target} gesperrt.`;
       case "admin.user.password_reset": return `${actor} hat das Login-Passwort von ${target} zurückgesetzt.`;
@@ -844,7 +845,7 @@ function setupAdmin(ui) {
       const value = (id) => n.querySelector(id).value.trim();
       if (!value("#tadmin")) throw new Error("Bitte einen Benutzernamen für den ersten Administrator angeben.");
       const name = value("#tname");
-      const res = await api("/api/admin/tenants", {
+      const res = await apiConfirmed("/api/admin/tenants", {
         method: "POST",
         body: JSON.stringify({ name, slug: value("#tslug"), recovery_mode: value("#trecovery"), admin: { username: value("#tadmin"), email: value("#tadminmail") } }),
       });

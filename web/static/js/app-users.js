@@ -664,7 +664,7 @@ function setupUsers(ui) {
         if (pwErr) throw new Error(pwErr);
         body.password = pw;
       }
-      await api("/api/admin/users", { method: "POST", body: JSON.stringify(body) });
+      await apiConfirmed("/api/admin/users", { method: "POST", body: JSON.stringify(body) });
       closeUserCreateModal();
       await ui.refreshAdmin();
     } catch (e) {

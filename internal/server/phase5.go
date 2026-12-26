@@ -246,6 +246,11 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// API keys may still do this, for scripts that set up new people. The account
+	// is a mere member, and more roles need a confirmation.
+	if !isAPIKeySession(sess) && !a.confirmRequest(w, r, sess, "Ein Benutzer wird angelegt.") {
+		return
+	}
 	username := strings.TrimSpace(body.Username)
 	display := strings.TrimSpace(body.DisplayName)
 	email := strings.TrimSpace(body.Email)
@@ -466,8 +471,16 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	if !a.ldapServerConfirmed(w, before, u, body.LDAPServer) {
 		return
 	}
-	if (body.Password != "" || body.Roles != nil && !sameRoles(oldRoles, body.Roles)) &&
-		!a.confirmAdmin(w, r, sess, body.reauthProof, "Login-Passwort oder Rollen eines Benutzers werden geändert.") {
+	// Warnings about a reset go to the address, and others recognise a person by
+	// the name, so neither changes without a proof.
+	reason := ""
+	switch {
+	case body.Password != "" || body.Roles != nil && !sameRoles(oldRoles, body.Roles):
+		reason = "Login-Passwort oder Rollen eines Benutzers werden geändert."
+	case u.Email != before.Email || u.DisplayName != before.DisplayName:
+		reason = "Name oder Mailadresse eines Benutzers werden geändert."
+	}
+	if reason != "" && !a.confirmAdmin(w, r, sess, body.reauthProof, reason) {
 		return
 	}
 	if !a.saveUserRoles(w, r, before, u, body.LDAPServer) {
@@ -485,7 +498,11 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 			a.setSessionCookie(w, r, fresh)
 		}
 	}
-	events := []store.AuditEvent{a.userAudit(r, sess, "admin.user.update", *u, nil)}
+	var changed map[string]any
+	if u.Email != before.Email {
+		changed = map[string]any{"old_email": before.Email, "email": u.Email}
+	}
+	events := []store.AuditEvent{a.userAudit(r, sess, "admin.user.update", *u, changed)}
 	if body.Password != "" {
 		events = append(events, a.userAudit(r, sess, "admin.user.password_reset", *u, nil))
 	}
@@ -499,6 +516,9 @@ func (a *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Password != "" {
 		a.mailAccessReset(sess, before, "das Login-Passwort")
+	}
+	if u.Email != before.Email {
+		a.mailAddressChanged(sess, before)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
@@ -1418,20 +1438,24 @@ func lowersRights(before, after string) bool {
 func (a *API) handleShareSecret(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	id := store.SecretID(r.PathValue("id"))
-	if !a.callerHasEnvelope(r, sess.TenantID, id, sess.UserID) {
-		writeErr(w, http.StatusForbidden, "no access envelope")
-		return
-	}
-	if !a.requireSecretCap(r, sess.TenantID, id, sess.UserID, store.CapShare) {
-		writeErr(w, http.StatusForbidden, "share capability required")
-		return
-	}
 	var body struct {
 		Envelopes  []envelopeIn `json:"envelopes"`
 		Capability string       `json:"capability"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// From the checks until it is stored: a new key in between would leave the
+	// recipient with an envelope for the old one.
+	a.secretEditMu.Lock()
+	defer a.secretEditMu.Unlock()
+	if !a.callerHasEnvelope(r, sess.TenantID, id, sess.UserID) {
+		writeErr(w, http.StatusForbidden, "no access envelope")
+		return
+	}
+	if !a.requireSecretCap(r, sess.TenantID, id, sess.UserID, store.CapShare) {
+		writeErr(w, http.StatusForbidden, "share capability required")
 		return
 	}
 	cap := store.RequestedCapability(body.Capability, a.bundle().Policy.ReadOnlySharesEnabled())
