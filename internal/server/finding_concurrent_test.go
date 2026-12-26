@@ -66,7 +66,7 @@ func TestFindingSimultaneousChangesAllSurvive(t *testing.T) {
 				}
 			})
 		}
-		const n = 12
+		const n = 8 // each needs a proof of identity, and those are limited per minute
 		for i := range n {
 			send("POST", "/api/admin/api-keys", map[string]any{"name": fmt.Sprint("key", i), "scopes": []string{"read"}}, e.admin)
 		}

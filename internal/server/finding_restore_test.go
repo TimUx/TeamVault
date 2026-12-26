@@ -29,7 +29,7 @@ func (e *policyEnv) send(method, path string, body []byte) (int, []byte) {
 	e.t.Helper()
 	req, _ := http.NewRequest(method, e.url+path, bytes.NewReader(body))
 	req.AddCookie(&http.Cookie{Name: "tv_session", Value: e.admin.m["tv_session"]})
-	req.Header.Set("Origin", e.url)
+	setTestOrigin(req)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		e.t.Fatal(err)

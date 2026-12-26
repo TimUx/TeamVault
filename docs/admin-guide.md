@@ -447,6 +447,16 @@ Vor dem ersten Teilen muss jede Person den Fingerabdruck der anderen vergleichen
 - Migration SQLite ↔ JSON: nur Ciphertext; Bestätigung `MIGRATE`
 - **Instanz-Backup** herunterladen / wiederherstellen (`GET /api/admin/backup`, `POST /api/admin/backup/restore` mit `confirm=RESTORE`) — siehe §5
 
+### 3.12 Erneute Bestätigung
+
+Damit eine offene oder übernommene Sitzung nicht reicht, verlangt TeamVault den aktuellen 2FA-Code oder das Login-Passwort, bei reinen SSO-Konten eine neue Anmeldung beim Anbieter, vor:
+
+- Backup herunterladen oder wiederherstellen, Speicher umziehen
+- API-Key anlegen
+- LDAP, SSO, Mail, Firmen-CA, Richtlinien und Sicherheitsvorgaben der Organisation speichern
+
+**API-Keys** können diese Aktionen nicht mehr ausführen. Ausnahme: Backups herunterladen, damit Sicherungsskripte weiter laufen. Skripte, die Einstellungen per API-Key ändern, müssen Sie nach dem Update ersetzen.
+
 ## 4. Docker & Package
 
 Siehe [Installationsanleitung](install-guide.md) und Root-[README](../README.md#docker). Compose nutzt `.env` und mountet:
