@@ -1,4 +1,5 @@
-# Go tests + optional Playwright screenshots; commits PNG updates for docs/help.
+# Go tests + optional Playwright screenshots. New PNGs for docs/help go to the
+# branch docs/screenshots; they reach main through a pull request like any change.
 # Creates no tags or releases; the version comes from publishing a GitHub release.
 # Manual: Actions → Docs & Screenshots → Run workflow
 name: Docs & Screenshots
@@ -130,8 +131,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # for the rebase below
 
       # The archive holds docs/images and web/static/help/img. Unpacked aside,
       # so that nothing else in it can reach the repository.
@@ -141,8 +140,9 @@ jobs:
           name: docs-screenshots
           path: ${{ runner.temp }}/shots
 
-      - name: Commit and push
+      - name: Commit and push to the side branch
         env:
+          BRANCH: docs/screenshots
           SHOTS: ${{ runner.temp }}/shots
         run: |
           set -euo pipefail
@@ -156,6 +156,12 @@ jobs:
             echo "No screenshot changes to commit."
             exit 0
           fi
-          git commit -m "docs: refresh screenshots and help images [skip ci][skip docker]" -m "Automated update from Docs & Screenshots workflow."
-          git pull --rebase origin main
-          git push origin HEAD:main
+          # No [skip ci] here: it would also skip the checks of the pull request.
+          git commit -m "docs: refresh screenshots and help images" -m "Automated update from Docs & Screenshots workflow."
+          # The branch belongs to this workflow and always is main plus one commit.
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          {
+            echo "### New screenshots on \`$BRANCH\`"
+            echo "Open a pull request: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
+            echo "If one is already open, close and reopen it so that the checks run."
+          } >> "$GITHUB_STEP_SUMMARY"
