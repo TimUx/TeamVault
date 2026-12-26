@@ -25,7 +25,7 @@ func TestCreateSecretAuditFailureRollsBack(t *testing.T) {
 	envs := []store.KeyEnvelope{{
 		SecretID: sid, TenantID: tid, UserID: "u1", KeyVersion: 1, WrappedDK: []byte{5},
 	}}
-	err := s.CreateSecret(ctx, meta, blob, envs, &store.AuditEvent{Action: "secret.create"})
+	err := s.CreateSecret(ctx, meta, blob, envs, store.ShareSet{}, &store.AuditEvent{Action: "secret.create"})
 	if err == nil {
 		t.Fatal("expected audit validation error")
 	}
@@ -37,7 +37,7 @@ func TestCreateSecretAuditFailureRollsBack(t *testing.T) {
 		ID: "aud-ok", TenantID: tid, ActorID: "u1",
 		Action: "secret.create", ResourceType: "secret", ResourceID: string(sid),
 	}
-	if err := s.CreateSecret(ctx, meta, blob, envs, okAudit); err != nil {
+	if err := s.CreateSecret(ctx, meta, blob, envs, store.ShareSet{}, okAudit); err != nil {
 		t.Fatal(err)
 	}
 	events, err := s.ListAudit(ctx, tid, store.AuditQuery{Limit: 10})
@@ -50,7 +50,7 @@ func TestCreateSecretAuditFailureRollsBack(t *testing.T) {
 	rotEnvs := []store.KeyEnvelope{{
 		SecretID: sid, TenantID: tid, UserID: "u1", KeyVersion: 2, WrappedDK: []byte{7},
 	}}
-	if err := s.RotateSecret(ctx, tid, sid, 1, rotMeta, rotBlob, rotEnvs, "u1", 10, &store.AuditEvent{TenantID: tid, Action: "x"}); err == nil {
+	if err := s.RotateSecret(ctx, tid, sid, 1, rotMeta, rotBlob, rotEnvs, store.ShareDrop{}, "u1", 10, &store.AuditEvent{TenantID: tid, Action: "x"}); err == nil {
 		t.Fatal("expected rotate audit error")
 	}
 	cur, err := s.GetSecretCiphertext(ctx, tid, sid)

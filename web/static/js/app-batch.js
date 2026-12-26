@@ -293,64 +293,12 @@ function setupBatch(ui) {
   };
 
   async function unshareSecretByTarget(secretId, targetKind, targetId) {
-    const det = await ui.fetchSecretDetailWithRetry(secretId);
     const access = await api("/api/secrets/" + secretId + "/access");
-    const pks = await api("/api/users/public-keys");
-    const byId = Object.fromEntries(pks.map((p) => [p.user_id, p]));
-    const byName = Object.fromEntries(pks.map((p) => [String(p.username || "").toLowerCase(), p.user_id]));
-    const userIds = targetKind === "user" ? [targetId] : [];
-    const groupIds = targetKind === "group" ? [targetId] : [];
-    if (targetKind === "user" && !(access.shared_users || []).some((u) => u.id === targetId)) return { changed: false };
-    if (targetKind === "group" && !(access.shared_groups || []).some((g) => g.id === targetId)) return { changed: false };
-    const keepUsers = new Set();
-    const ownerId = access.owner?.id || det.created_by || vault.me.user_id;
-    keepUsers.add(ownerId);
-    keepUsers.add(vault.me.user_id);
-    [...(access.recipients || []), ...(det.recipients || [])].forEach((r) => {
-      const raw = String(r || "").trim();
-      if (!raw) return;
-      if (byId[raw]) keepUsers.add(raw);
-      else if (byName[raw.toLowerCase()]) keepUsers.add(byName[raw.toLowerCase()]);
-    });
-    (access.shared_users || []).forEach((u) => {
-      if (userIds.includes(u.id)) return;
-      keepUsers.add(u.id);
-    });
-    const remainingGroups = (access.shared_groups || []).filter((g) => !groupIds.includes(g.id));
-    for (const g of remainingGroups) {
-      const members = await api("/api/secrets/" + secretId + "/group-member-keys?group_id=" + encodeURIComponent(g.id));
-      members.forEach((m) => keepUsers.add(m.user_id));
-    }
-    const kv = det.key_version || det.envelope?.key_version || 1;
-    const { title, payload } = await decryptSecret(secretId, det);
-    const newKv = kv + 1;
-    const newDk = TVCrypto.generateDataKey();
-    let sealed;
-    const envelopes = [];
-    try {
-      sealed = await encryptSecret(secretId, title, payload, newDk, newKv);
-      for (const uid of keepUsers) {
-        const pk = byId[uid];
-        if (!pk?.public_key_b64) continue; // inactive: cannot receive a key, must not block the others
-        if (!(await ui.confirmRecipientKey(uid, pk.username, pk.public_key_b64, { ask: true }))) {
-          throw new Error("Empfängerschlüssel nicht bestätigt: " + (pk.username || uid));
-        }
-        envelopes.push(TVCrypto.envelopeToAPI(uid, TVCrypto.sealDataKeyForRecipient(newDk, ui.recipientPubForUser(uid, pk.public_key_b64), newKv)));
-      }
-    } finally {
-      newDk.fill(0);
-    }
-    await api("/api/secrets/" + secretId + "/rotate", {
-      method: "POST",
-      body: JSON.stringify({
-        ...sealed,
-        base_revision: det.revision,
-        envelopes,
-        drop_user_ids: userIds,
-        drop_group_ids: groupIds,
-      }),
-    });
-    return { changed: true };
+    const shares = targetKind === "user" ? access.shared_users : access.shared_groups;
+    if (!(shares || []).some((s) => s.id === targetId)) return { changed: false };
+    const det = await ui.fetchSecretDetailWithRetry(secretId);
+    const changed = await ui.revokeAccess({ ...det, id: secretId }, targetKind === "user" ? { userIds: [targetId] } : { groupIds: [targetId] });
+    return { changed };
   }
 
   n.querySelector("#sBatchSetShareCap").onclick = async () => {

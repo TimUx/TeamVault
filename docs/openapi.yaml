@@ -1170,6 +1170,16 @@ paths:
       responses:
         '200':
           description: items to reseal
+  /api/secrets/leftover-access:
+    get:
+      tags: [secrets]
+      summary: Managed secrets that somebody can still open without a share
+      description: |
+        Up to 1.7.2 removing a share from several secrets at once left keys behind.
+        Rotate with drop_user_ids to end the access.
+      responses:
+        '200':
+          description: "items: secret_id and users (id, username)"
   /api/secrets/{id}/rotate:
     post:
       tags: [secrets]
@@ -1177,7 +1187,7 @@ paths:
       description: |
         Atomically invalidates the previous key_version, updates title/ciphertext,
         and writes new envelopes. Request must include at least one valid envelope;
-        optional drop_user_ids / drop_group_ids clear explicit share metadata after rotation.
+        optional drop_user_ids / drop_group_ids end these shares in the same step.
         Invalid envelopes are rejected before mutation. An envelope for the owner is
         required while the owner is active.
       parameters:
@@ -1196,7 +1206,7 @@ paths:
         '400':
           description: envelopes missing/invalid or key_version not increased
         '409':
-          description: "Content changed since base_revision (`code: edit_conflict`)"
+          description: "Content changed since base_revision (`code: edit_conflict`), or an envelope for somebody without a share"
         '428':
           description: "base_revision missing (`code: base_revision_required`)"
   /api/groups:
@@ -1922,7 +1932,7 @@ paths:
       summary: Snapshots stored on the server (platform_admin)
       responses:
         '200':
-          description: "`items` (name, size, encrypted, created_at), `directory`, `last_error`"
+          description: "`items` (name, size, encrypted, created_at), `directory`, `with_data` (true if that lies inside the data directory), `last_error`"
     post:
       tags: [admin]
       summary: Write a snapshot on the server now (platform_admin)

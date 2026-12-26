@@ -1062,7 +1062,7 @@ WHERE tenant_id = ? AND secret_id = ? AND key_version = ?`, tenant, secret, vers
 	return err
 }
 
-func (s *Store) RotateSecret(ctx context.Context, tenant store.TenantID, id store.SecretID, oldKeyVersion uint32, meta store.SecretMeta, blob store.CiphertextBlob, envelopes []store.KeyEnvelope, by store.UserID, keep int, audit *store.AuditEvent) error {
+func (s *Store) RotateSecret(ctx context.Context, tenant store.TenantID, id store.SecretID, oldKeyVersion uint32, meta store.SecretMeta, blob store.CiphertextBlob, envelopes []store.KeyEnvelope, drop store.ShareDrop, by store.UserID, keep int, audit *store.AuditEvent) error {
 	if err := requireTenant(tenant); err != nil {
 		return err
 	}
@@ -1143,13 +1143,26 @@ WHERE key_envelopes.revoked = 0
 			return err
 		}
 	}
+	for _, user := range drop.Users {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM secret_direct_shares WHERE tenant_id = ? AND secret_id = ? AND user_id = ?`, tenant, id, user); err != nil {
+			return err
+		}
+	}
+	for _, group := range drop.Groups {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM secret_group_shares WHERE tenant_id = ? AND secret_id = ? AND group_id = ?`, tenant, id, group); err != nil {
+			return err
+		}
+	}
+	if err := syncVisibilityTx(ctx, tx, tenant, id); err != nil {
+		return err
+	}
 	if err := s.insertAuditTx(ctx, tx, audit); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func (s *Store) CreateSecret(ctx context.Context, meta store.SecretMeta, blob store.CiphertextBlob, envelopes []store.KeyEnvelope, audit *store.AuditEvent) error {
+func (s *Store) CreateSecret(ctx context.Context, meta store.SecretMeta, blob store.CiphertextBlob, envelopes []store.KeyEnvelope, shares store.ShareSet, audit *store.AuditEvent) error {
 	if err := requireTenant(meta.TenantID); err != nil {
 		return err
 	}
@@ -1197,6 +1210,22 @@ VALUES(?,?,?,?,?,0)
 			return err
 		}
 	}
+	for _, share := range shares.Users {
+		if share.TenantID != meta.TenantID || share.SecretID != meta.ID {
+			return store.ErrConflict
+		}
+		if err := putDirectShare(ctx, tx, share); err != nil {
+			return err
+		}
+	}
+	for _, share := range shares.Groups {
+		if share.TenantID != meta.TenantID || share.SecretID != meta.ID {
+			return store.ErrConflict
+		}
+		if err := putGroupShare(ctx, tx, share); err != nil {
+			return err
+		}
+	}
 	if err := s.insertAuditTx(ctx, tx, audit); err != nil {
 		return err
 	}
@@ -1204,18 +1233,7 @@ VALUES(?,?,?,?,?,0)
 }
 
 func (s *Store) PutSecretDirectShare(ctx context.Context, share store.SecretDirectShare) error {
-	if err := requireTenant(share.TenantID); err != nil {
-		return err
-	}
-	if share.SecretID == "" || share.UserID == "" {
-		return errors.New("secret_id and user_id required")
-	}
-	cap := store.NormalizeCapability(share.Capability)
-	_, err := s.q.ExecContext(ctx, `
-INSERT INTO secret_direct_shares(tenant_id, secret_id, user_id, capability) VALUES(?,?,?,?)
-ON CONFLICT(tenant_id, secret_id, user_id) DO UPDATE SET capability=excluded.capability`,
-		share.TenantID, share.SecretID, share.UserID, cap)
-	return err
+	return putDirectShare(ctx, s.q, share)
 }
 
 func (s *Store) DeleteSecretDirectShare(ctx context.Context, tenant store.TenantID, secret store.SecretID, user store.UserID) error {
@@ -1274,18 +1292,7 @@ func (s *Store) ListSecretDirectSharesByTenant(ctx context.Context, tenant store
 }
 
 func (s *Store) PutSecretGroupShare(ctx context.Context, share store.SecretGroupShare) error {
-	if err := requireTenant(share.TenantID); err != nil {
-		return err
-	}
-	if share.SecretID == "" || share.GroupID == "" {
-		return errors.New("secret_id and group_id required")
-	}
-	cap := store.NormalizeCapability(share.Capability)
-	_, err := s.q.ExecContext(ctx, `
-INSERT INTO secret_group_shares(tenant_id, secret_id, group_id, capability) VALUES(?,?,?,?)
-ON CONFLICT(tenant_id, secret_id, group_id) DO UPDATE SET capability=excluded.capability`,
-		share.TenantID, share.SecretID, share.GroupID, cap)
-	return err
+	return putGroupShare(ctx, s.q, share)
 }
 
 func (s *Store) DeleteSecretGroupShare(ctx context.Context, tenant store.TenantID, secret store.SecretID, group store.GroupID) error {

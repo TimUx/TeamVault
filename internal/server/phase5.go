@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"slices"
 	"sort"
@@ -58,35 +57,6 @@ func sharedGroupNames(sc *secretShareContext, shares []store.SecretGroupShare) [
 	}
 	sort.Strings(out)
 	return out
-}
-
-// syncSecretVisibility sets private vs shared from share markers (and optional forceShared on create/share).
-func (a *API) syncSecretVisibility(ctx context.Context, tenant store.TenantID, id store.SecretID, forceShared bool) error {
-	meta, err := a.App.Vault.GetSecretMeta(ctx, tenant, id)
-	if err != nil {
-		return err
-	}
-	vis := store.VisibilityPrivate
-	if forceShared {
-		vis = store.VisibilityShared
-	} else {
-		dShares, err := a.App.Vault.ListSecretDirectShares(ctx, tenant, id)
-		if err != nil {
-			return err
-		}
-		gShares, err := a.App.Vault.ListSecretGroupShares(ctx, tenant, id)
-		if err != nil {
-			return err
-		}
-		if len(dShares) > 0 || len(gShares) > 0 {
-			vis = store.VisibilityShared
-		}
-	}
-	if store.NormalizeVisibility(meta.Visibility) == vis {
-		return nil
-	}
-	meta.Visibility = vis
-	return a.App.Vault.PutSecretMeta(ctx, *meta)
 }
 
 func sharedUserNames(sc *secretShareContext, shares []store.SecretDirectShare) []string {
@@ -711,11 +681,6 @@ func (a *API) handleUpdateGroup(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	gid := store.GroupID(r.PathValue("id"))
-	shares, err := a.App.Vault.ListSecretGroupSharesByGroup(r.Context(), sess.TenantID, gid)
-	if err != nil {
-		writeInternal(w, err)
-		return
-	}
 	// Before the change: once it is saved, the rotation IDs must reach the client.
 	live, err := a.liveSecrets(r.Context(), sess.TenantID)
 	if err != nil {
@@ -723,20 +688,12 @@ func (a *API) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit := a.groupAudit(r, sess, "admin.group.delete", gid, nil)
+	a.secretEditMu.Lock() // edits save the visibility together with the title
+	defer a.secretEditMu.Unlock()
 	rotateIDs, err := a.App.Vault.DeleteGroup(r.Context(), sess.TenantID, gid, &audit)
 	if err != nil {
 		writeInternal(w, err)
 		return
-	}
-	a.secretEditMu.Lock() // the visibility is saved together with the title
-	defer a.secretEditMu.Unlock()
-	for _, sh := range shares {
-		if !live[sh.SecretID] {
-			continue
-		}
-		if err := a.syncSecretVisibility(r.Context(), sess.TenantID, sh.SecretID, false); err != nil {
-			log.Printf("group %s deleted, visibility of secret %s not updated: %v", gid, sh.SecretID, err)
-		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "deleted", "rotate_secret_ids": liveIDs(rotateIDs, live)})
 }
@@ -892,6 +849,75 @@ type createSecretReq struct {
 	SkipHistory        bool         `json:"skip_history"`  // rotate only: same content, new data key
 }
 
+const errEnvelopeWithoutShare = "Ein Empfänger hat keine Freigabe für dieses Secret. Vermutlich haben sich Gruppen oder Freigaben gerade geändert. Es wurde nichts gespeichert; bitte neu laden und wiederholen."
+
+// shareRecipients returns who may hold a key: the creator, the given users and
+// the members of the given groups.
+func (a *API) shareRecipients(ctx context.Context, tenant store.TenantID, creator store.UserID, users, groups []string) (map[store.UserID]bool, error) {
+	out := map[store.UserID]bool{creator: true}
+	for _, uid := range users {
+		out[store.UserID(uid)] = true
+	}
+	for _, gid := range groups {
+		members, err := a.App.Vault.ListGroupMembers(ctx, tenant, store.GroupID(gid))
+		if err != nil {
+			return nil, err
+		}
+		for _, uid := range members {
+			out[uid] = true
+		}
+	}
+	return out, nil
+}
+
+// rotationRecipients returns who may hold the new key and who loses access,
+// given the shares that end with this rotation.
+func (a *API) rotationRecipients(ctx context.Context, meta *store.SecretMeta, drop store.ShareDrop) (entitled, dropped map[store.UserID]bool, err error) {
+	directs, err := a.App.Vault.ListSecretDirectShares(ctx, meta.TenantID, meta.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	shares, err := a.App.Vault.ListSecretGroupShares(ctx, meta.TenantID, meta.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var users, groups, endedGroups []string
+	for _, sh := range directs {
+		if !slices.Contains(drop.Users, sh.UserID) {
+			users = append(users, string(sh.UserID))
+		}
+	}
+	for _, sh := range shares {
+		if slices.Contains(drop.Groups, sh.GroupID) {
+			endedGroups = append(endedGroups, string(sh.GroupID))
+		} else {
+			groups = append(groups, string(sh.GroupID))
+		}
+	}
+	if entitled, err = a.shareRecipients(ctx, meta.TenantID, meta.CreatedBy, users, groups); err != nil {
+		return nil, nil, err
+	}
+	var ended []string
+	for _, uid := range drop.Users {
+		ended = append(ended, string(uid))
+	}
+	if dropped, err = a.shareRecipients(ctx, meta.TenantID, "", ended, endedGroups); err != nil {
+		return nil, nil, err
+	}
+	// Older versions could leave an envelope without a share. Such a holder keeps
+	// access until somebody takes it away.
+	envs, err := a.App.Vault.ListKeyEnvelopes(ctx, meta.TenantID, meta.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, e := range envs {
+		if !dropped[e.UserID] {
+			entitled[e.UserID] = true
+		}
+	}
+	return entitled, dropped, nil
+}
+
 func packEnvelope(e envelopeIn) ([]byte, error) {
 	// packed: eph(32) | nonce(24) | ct
 	eph, err := base64.StdEncoding.DecodeString(e.EphemeralPubB64)
@@ -958,6 +984,17 @@ func (a *API) handleCreateSecret(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	entitled, err := a.shareRecipients(r.Context(), sess.TenantID, sess.UserID, shareUsers, shareGroups)
+	if err != nil {
+		writeInternal(w, err)
+		return
+	}
+	for _, e := range req.Envelopes {
+		if !entitled[store.UserID(e.UserID)] {
+			writeErr(w, http.StatusBadRequest, errEnvelopeWithoutShare)
+			return
+		}
+	}
 	shareUserN, shareGroupN := len(shareUsers), len(shareGroups)
 	vis := store.NormalizeVisibility(store.SecretVisibility(strings.TrimSpace(req.Visibility)))
 	if req.Visibility == "" {
@@ -999,33 +1036,26 @@ func (a *API) handleCreateSecret(w http.ResponseWriter, r *http.Request) {
 			KeyVersion: kv, WrappedDK: packed,
 		})
 	}
+	shareCap := store.RequestedCapability(req.ShareCapability, a.bundle().Policy.ReadOnlySharesEnabled())
+	var shares store.ShareSet
+	for _, uid := range shareUsers {
+		shares.Users = append(shares.Users, store.SecretDirectShare{
+			TenantID: sess.TenantID, SecretID: id, UserID: store.UserID(uid), Capability: shareCap,
+		})
+	}
+	for _, gid := range shareGroups {
+		shares.Groups = append(shares.Groups, store.SecretGroupShare{
+			TenantID: sess.TenantID, SecretID: id, GroupID: store.GroupID(gid), Capability: shareCap,
+		})
+	}
 	if err := a.App.Vault.CreateSecret(r.Context(), meta, store.CiphertextBlob{
 		Ciphertext: ct, Nonce: nonce, KeyVersion: req.KeyVersion, ContentType: "application/octet-stream",
-	}, envs, func() *store.AuditEvent {
+	}, envs, shares, func() *store.AuditEvent {
 		e := a.mutationAudit(r, sess, "secret.create", "secret", string(id))
 		return &e
 	}()); err != nil {
 		writeInternal(w, err)
 		return
-	}
-	shareCap := store.RequestedCapability(req.ShareCapability, a.bundle().Policy.ReadOnlySharesEnabled())
-	for _, uid := range shareUsers {
-		if err := a.App.Vault.PutSecretDirectShare(r.Context(), store.SecretDirectShare{
-			TenantID: sess.TenantID, SecretID: id, UserID: store.UserID(uid),
-			Capability: shareCap,
-		}); err != nil {
-			writeInternal(w, err)
-			return
-		}
-	}
-	for _, gid := range shareGroups {
-		if err := a.App.Vault.PutSecretGroupShare(r.Context(), store.SecretGroupShare{
-			TenantID: sess.TenantID, SecretID: id, GroupID: store.GroupID(gid),
-			Capability: shareCap,
-		}); err != nil {
-			writeInternal(w, err)
-			return
-		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "key_version": req.KeyVersion, "visibility": string(vis)})
 }
@@ -1529,10 +1559,6 @@ func (a *API) handleShareSecret(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, err)
 		return
 	}
-	if err := a.syncSecretVisibility(r.Context(), sess.TenantID, id, true); err != nil {
-		writeInternal(w, err)
-		return
-	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -1689,6 +1715,22 @@ func (a *API) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	meta.TitleCiphertext, meta.TitleNonce = titleCT, titleN
 
+	var drop store.ShareDrop
+	for _, uid := range req.DropUserIDs {
+		if uid = strings.TrimSpace(uid); uid != "" {
+			drop.Users = append(drop.Users, store.UserID(uid))
+		}
+	}
+	for _, gid := range req.DropGroupIDs {
+		if gid = strings.TrimSpace(gid); gid != "" {
+			drop.Groups = append(drop.Groups, store.GroupID(gid))
+		}
+	}
+	entitled, dropped, err := a.rotationRecipients(r.Context(), meta, drop)
+	if err != nil {
+		writeInternal(w, err)
+		return
+	}
 	envs := make([]store.KeyEnvelope, 0, len(req.Envelopes))
 	ownerIncluded := false
 	for _, e := range req.Envelopes {
@@ -1698,6 +1740,14 @@ func (a *API) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
 		packed, err := packEnvelope(e)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, "invalid envelope")
+			return
+		}
+		if uid := store.UserID(e.UserID); !entitled[uid] {
+			// Clients always include the person who rotates, even if they give up their own share.
+			if uid == sess.UserID && dropped[uid] {
+				continue
+			}
+			writeErr(w, http.StatusConflict, errEnvelopeWithoutShare)
 			return
 		}
 		envs = append(envs, store.KeyEnvelope{
@@ -1714,13 +1764,18 @@ func (a *API) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if len(envs) == 0 {
+		writeErr(w, http.StatusBadRequest, "envelopes required")
+		return
+	}
+
 	keep := a.bundle().Policy.SecretVersionsKeptValue()
 	if req.SkipHistory {
 		keep = store.NoArchive
 	}
 	if err := a.App.Vault.RotateSecret(r.Context(), sess.TenantID, id, oldBlob.KeyVersion, *meta, store.CiphertextBlob{
 		Ciphertext: ct, Nonce: nonce, KeyVersion: req.KeyVersion,
-	}, envs, sess.UserID, keep, func() *store.AuditEvent {
+	}, envs, drop, sess.UserID, keep, func() *store.AuditEvent {
 		e := a.mutationAudit(r, sess, "secret.key_rotated", "secret", string(id))
 		return &e
 	}()); err != nil {
@@ -1728,29 +1783,6 @@ func (a *API) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, "cannot revive revoked envelope")
 			return
 		}
-		writeInternal(w, err)
-		return
-	}
-	var dropErr error
-	for _, uid := range req.DropUserIDs {
-		uid = strings.TrimSpace(uid)
-		if uid == "" {
-			continue
-		}
-		dropErr = errors.Join(dropErr, a.App.Vault.DeleteSecretDirectShare(r.Context(), sess.TenantID, id, store.UserID(uid)))
-	}
-	for _, gid := range req.DropGroupIDs {
-		gid = strings.TrimSpace(gid)
-		if gid == "" {
-			continue
-		}
-		dropErr = errors.Join(dropErr, a.App.Vault.DeleteSecretGroupShare(r.Context(), sess.TenantID, id, store.GroupID(gid)))
-	}
-	if dropErr != nil {
-		writeFailure(w, "Das Secret wurde neu verschlüsselt, die Freigabe aber nicht entfernt. Bitte neu öffnen und noch einmal entziehen.", dropErr)
-		return
-	}
-	if err := a.syncSecretVisibility(r.Context(), sess.TenantID, id, false); err != nil {
 		writeInternal(w, err)
 		return
 	}

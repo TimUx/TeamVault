@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -119,42 +117,27 @@ func TestDeleteGroupTakesAccessAway(t *testing.T) {
 	}
 }
 
-type noMetaWrites struct{ store.VaultStore }
-
-func (noMetaWrites) PutSecretMeta(context.Context, store.SecretMeta) error {
-	return errors.New("disk full")
-}
-
-// Once access is revoked, the client must learn which keys to renew, even if
-// the visibility cannot be updated: a second delete would no longer find them.
-func TestDeleteGroupReturnsRotationsDespiteLaterFailure(t *testing.T) {
-	f := newGroupFixture(t, "sqlite")
-	f.app.Vault = noMetaWrites{f.app.Vault}
-	req, _ := http.NewRequest(http.MethodDelete, f.url+"/api/admin/groups/"+f.gid, nil)
-	setTestOrigin(req)
-	req.AddCookie(&http.Cookie{Name: "tv_session", Value: f.admin.jar.m["tv_session"]})
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	var body struct {
-		IDs []string `json:"rotate_secret_ids"`
-	}
-	_ = json.NewDecoder(res.Body).Decode(&body)
-	if res.StatusCode != http.StatusOK || len(body.IDs) != 1 || body.IDs[0] != f.sid {
-		t.Fatalf("delete: %d, rotate %v, want %s", res.StatusCode, body.IDs, f.sid)
-	}
-}
-
 // Audit A-02: an envelope left over without any share record allows reading only.
 func TestEnvelopeWithoutShareIsReadOnly(t *testing.T) {
 	f := newGroupFixture(t, "sqlite")
 	body := f.content()
 	body["visibility"] = "shared"
 	body["share_group_ids"] = []string{f.gid}
-	body["envelopes"] = []map[string]any{f.envelope(f.owner), f.envelope(f.admin)}
+	body["envelopes"] = []map[string]any{f.envelope(f.owner)}
 	sid, _ := postJSONCookie(t, f.url+"/api/secrets", body, f.owner.jar)["id"].(string)
+	// Older versions accepted this one from the client.
+	tenants, err := f.app.Vault.ListTenants(context.Background())
+	if err != nil || len(tenants) != 1 {
+		t.Fatalf("tenants: %v %v", tenants, err)
+	}
+	left, err := f.app.Vault.ListKeyEnvelopes(context.Background(), tenants[0].ID, store.SecretID(sid))
+	if err != nil || len(left) != 1 {
+		t.Fatalf("envelopes: %v %v", left, err)
+	}
+	left[0].UserID = store.UserID(f.admin.id)
+	if err := f.app.Vault.PutKeyEnvelope(context.Background(), left[0]); err != nil {
+		t.Fatal(err)
+	}
 	if got := getJSONCookie(t, f.url+"/api/secrets/"+sid+"/access", f.admin.jar)["my_capability"]; got != store.CapRead {
 		t.Errorf("capability = %v, want read", got)
 	}

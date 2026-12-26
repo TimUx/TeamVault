@@ -33,6 +33,45 @@ ON CONFLICT(tenant_id, secret_id, user_id, key_version) DO NOTHING
 	return err
 }
 
+func putDirectShare(ctx context.Context, q execer, share store.SecretDirectShare) error {
+	if err := requireTenant(share.TenantID); err != nil {
+		return err
+	}
+	if share.SecretID == "" || share.UserID == "" {
+		return errors.New("secret_id and user_id required")
+	}
+	_, err := q.ExecContext(ctx, `
+INSERT INTO secret_direct_shares(tenant_id, secret_id, user_id, capability) VALUES(?,?,?,?)
+ON CONFLICT(tenant_id, secret_id, user_id) DO UPDATE SET capability=excluded.capability`,
+		share.TenantID, share.SecretID, share.UserID, store.NormalizeCapability(share.Capability))
+	return err
+}
+
+func putGroupShare(ctx context.Context, q execer, share store.SecretGroupShare) error {
+	if err := requireTenant(share.TenantID); err != nil {
+		return err
+	}
+	if share.SecretID == "" || share.GroupID == "" {
+		return errors.New("secret_id and group_id required")
+	}
+	_, err := q.ExecContext(ctx, `
+INSERT INTO secret_group_shares(tenant_id, secret_id, group_id, capability) VALUES(?,?,?,?)
+ON CONFLICT(tenant_id, secret_id, group_id) DO UPDATE SET capability=excluded.capability`,
+		share.TenantID, share.SecretID, share.GroupID, store.NormalizeCapability(share.Capability))
+	return err
+}
+
+// syncVisibilityTx derives the visibility of a secret from its shares.
+func syncVisibilityTx(ctx context.Context, tx *sql.Tx, tenant store.TenantID, id store.SecretID) error {
+	_, err := tx.ExecContext(ctx, `
+UPDATE secrets SET visibility = CASE
+  WHEN EXISTS (SELECT 1 FROM secret_direct_shares WHERE tenant_id = ?1 AND secret_id = ?2)
+    OR EXISTS (SELECT 1 FROM secret_group_shares WHERE tenant_id = ?1 AND secret_id = ?2)
+  THEN ?3 ELSE ?4 END
+WHERE tenant_id = ?1 AND id = ?2`, tenant, id, string(store.VisibilityShared), string(store.VisibilityPrivate))
+	return err
+}
+
 func (s *Store) ShareSecret(ctx context.Context, envelopes []store.KeyEnvelope, directs []store.SecretDirectShare, audit *store.AuditEvent) error {
 	if err := store.ValidateAudit(audit); err != nil {
 		return err
@@ -48,17 +87,10 @@ func (s *Store) ShareSecret(ctx context.Context, envelopes []store.KeyEnvelope, 
 		}
 	}
 	for _, share := range directs {
-		if err := requireTenant(share.TenantID); err != nil {
+		if err := putDirectShare(ctx, tx, share); err != nil {
 			return err
 		}
-		if share.SecretID == "" || share.UserID == "" {
-			return errors.New("secret_id and user_id required")
-		}
-		cap := store.NormalizeCapability(share.Capability)
-		if _, err := tx.ExecContext(ctx, `
-INSERT INTO secret_direct_shares(tenant_id, secret_id, user_id, capability) VALUES(?,?,?,?)
-ON CONFLICT(tenant_id, secret_id, user_id) DO UPDATE SET capability=excluded.capability`,
-			share.TenantID, share.SecretID, share.UserID, cap); err != nil {
+		if err := syncVisibilityTx(ctx, tx, share.TenantID, share.SecretID); err != nil {
 			return err
 		}
 	}
@@ -72,12 +104,6 @@ func (s *Store) ShareSecretGroup(ctx context.Context, envelopes []store.KeyEnvel
 	if err := store.ValidateAudit(audit); err != nil {
 		return err
 	}
-	if err := requireTenant(group.TenantID); err != nil {
-		return err
-	}
-	if group.SecretID == "" || group.GroupID == "" {
-		return errors.New("secret_id and group_id required")
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -88,10 +114,10 @@ func (s *Store) ShareSecretGroup(ctx context.Context, envelopes []store.KeyEnvel
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `
-INSERT INTO secret_group_shares(tenant_id, secret_id, group_id, capability) VALUES(?,?,?,?)
-ON CONFLICT(tenant_id, secret_id, group_id) DO UPDATE SET capability=excluded.capability`,
-		group.TenantID, group.SecretID, group.GroupID, store.NormalizeCapability(group.Capability)); err != nil {
+	if err := putGroupShare(ctx, tx, group); err != nil {
+		return err
+	}
+	if err := syncVisibilityTx(ctx, tx, group.TenantID, group.SecretID); err != nil {
 		return err
 	}
 	if err := s.insertAuditTx(ctx, tx, audit); err != nil {
@@ -152,6 +178,9 @@ func (s *Store) leaveGroup(ctx context.Context, tenant store.TenantID, group sto
 	}
 	var rotate []store.SecretID
 	for _, sid := range secrets {
+		if err := syncVisibilityTx(ctx, tx, tenant, sid); err != nil {
+			return nil, err
+		}
 		revoked := false
 		for _, user := range users {
 			var n int

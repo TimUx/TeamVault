@@ -40,7 +40,7 @@ func TestDeleteGroupRevokesAccess(t *testing.T) {
 		}
 		must(s.CreateSecret(ctx, store.SecretMeta{
 			ID: id, TenantID: tid, TitleCiphertext: []byte{1}, TitleNonce: []byte{2}, CreatedBy: "owner", Visibility: store.VisibilityShared,
-		}, store.CiphertextBlob{Ciphertext: []byte{3}, Nonce: []byte{4}, KeyVersion: 1}, envs, nil))
+		}, store.CiphertextBlob{Ciphertext: []byte{3}, Nonce: []byte{4}, KeyVersion: 1}, envs, store.ShareSet{}, nil))
 		must(s.PutSecretDirectShare(ctx, store.SecretDirectShare{TenantID: tid, SecretID: id, UserID: "direct", Capability: store.CapRead}))
 		for _, g := range []store.GroupID{"gone", "stays"} {
 			must(s.PutSecretGroupShare(ctx, store.SecretGroupShare{TenantID: tid, SecretID: id, GroupID: g, Capability: store.CapRead}))

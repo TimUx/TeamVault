@@ -20,6 +20,8 @@ function setupSharing(ui) {
     renderAccessPanel,
     openShareEditor,
     unshareSecret,
+    revokeAccess,
+    offerLeftoverCleanup,
     renewDataKey,
   });
 
@@ -585,7 +587,16 @@ function setupSharing(ui) {
   async function afterShareMutation() {
     const sid = ui.currentSecret?.id;
     if (!sid) return;
-    ui.currentSecret = await api("/api/secrets/" + sid);
+    try {
+      ui.currentSecret = await api("/api/secrets/" + sid);
+    } catch (e) {
+      if (e?.status !== 403) throw e;
+      // The person gave up the own share.
+      closeShareEditor();
+      ui.closeSecretModal();
+      await ui.refreshSecrets();
+      return;
+    }
     const detailOpen = n.querySelector("#sdetail") && !n.querySelector("#sdetail").hidden;
     if (detailOpen) {
       ui.renderDetailRecipients(ui.currentSecret, ui.currentSecret.key_version);
@@ -752,35 +763,71 @@ function setupSharing(ui) {
     await rotateDataKey(det, keep, { skip_history: true });
   }
 
-  async function unshareSecret({ userIds = [], groupIds = [], dropDirect = true }) {
+  async function unshareSecret(targets) {
     if (ui.accessDnDBusy || !ui.currentSecret) return;
-    if (!userIds.length && !groupIds.length) return;
     ui.accessDnDBusy = true;
-    const secret = ui.currentSecret;
     try {
-      // Always fresh: vault.secretAccess may belong to another secret that was opened before.
-      const access = await api("/api/secrets/" + secret.id + "/access");
-      const keepUsers = new Set();
-      const ownerId = access.owner?.id || secret.created_by || vault.me.user_id;
-      keepUsers.add(ownerId);
-      keepUsers.add(vault.me.user_id);
-      (access.shared_users || []).forEach((u) => {
-        if (dropDirect && userIds.includes(u.id)) return;
-        keepUsers.add(u.id);
-      });
-      const remainingGroups = (access.shared_groups || []).filter((g) => !groupIds.includes(g.id));
-      for (const g of remainingGroups) {
-        const members = await api("/api/secrets/" + secret.id + "/group-member-keys?group_id=" + encodeURIComponent(g.id));
-        members.forEach((m) => keepUsers.add(m.user_id));
-      }
-      await rotateDataKey(secret, keepUsers, {
-        drop_user_ids: dropDirect ? userIds : [],
-        drop_group_ids: groupIds,
-      });
-      await afterShareMutation();
+      if (await revokeAccess(ui.currentSecret, targets)) await afterShareMutation();
     } finally {
       ui.accessDnDBusy = false;
     }
+  }
+
+  /** New key for everyone who keeps a share. Resolves to false if there was nothing to do. */
+  async function revokeAccess(secret, { userIds = [], groupIds = [], dropDirect = true }) {
+    if (!userIds.length && !groupIds.length) return false;
+    // Always fresh: vault.secretAccess may belong to another secret that was opened before.
+    // Only shares count, never the list of current key holders: it contains the removed person.
+    const access = await api("/api/secrets/" + secret.id + "/access");
+    const keepUsers = new Set([access.owner?.id || secret.created_by || vault.me.user_id, vault.me.user_id]);
+    (access.shared_users || []).forEach((u) => {
+      if (!dropDirect || !userIds.includes(u.id)) keepUsers.add(u.id);
+    });
+    for (const g of access.shared_groups || []) {
+      if (groupIds.includes(g.id)) continue;
+      const members = await api("/api/secrets/" + secret.id + "/group-member-keys?group_id=" + encodeURIComponent(g.id));
+      members.forEach((m) => keepUsers.add(m.user_id));
+    }
+    await rotateDataKey(secret, keepUsers, {
+      drop_user_ids: dropDirect ? userIds : [],
+      drop_group_ids: groupIds,
+    });
+    return true;
+  }
+
+  /**
+   * Up to 1.7.2 removing a share from several secrets at once gave the removed
+   * person the new key, too. Points out what is left of that.
+   */
+  async function offerLeftoverCleanup() {
+    n.querySelector("#leftoverNotice")?.remove();
+    if (!vault.sk || vault.offlineMode) return;
+    const items = (await api("/api/secrets/leftover-access")).items || [];
+    if (!items.length) return;
+    const names = [...new Set(items.flatMap((it) => it.users.map((u) => u.username || u.id)))];
+    const who = names.length > 3 ? `${names.length} Personen` : names.join(", ");
+    const what = items.length === 1 ? "1 Secret" : items.length + " Secrets";
+    ui.addNotice("leftoverNotice", `${what} ${items.length === 1 ? "kann" : "können"} noch ohne Freigabe gelesen werden, von: ${who}. Vermutlich wurde die Freigabe mit einer älteren Version entfernt. Bitte den Zugriff entziehen und danach die Passwörter im Zielsystem ändern.`, {
+      action: "Zugriff entziehen",
+      onAction: async (ev) => {
+        if (!confirm(`${what} neu verschlüsseln? Danach haben nur noch Personen mit Freigabe Zugriff. Diesen Zugriff verlieren: ${names.join(", ")}.`)) return;
+        ev.target.disabled = true;
+        const failed = [];
+        for (const it of items) {
+          try {
+            const det = await api("/api/secrets/" + it.secret_id);
+            await revokeAccess({ ...det, id: it.secret_id }, { userIds: it.users.map((u) => u.id) });
+          } catch (e) {
+            console.warn("leftover access", it.secret_id, e);
+            failed.push(e.message);
+          }
+        }
+        await ui.refreshSecrets();
+        await offerLeftoverCleanup();
+        if (failed.length) alert(`Bei ${failed.length} von ${items.length} Secrets ist es nicht gelungen: ${failed[0]}`);
+        else announceA11y("Zugriff entzogen");
+      },
+    });
   }
 
   const accessSearch = n.querySelector("#accessAvailSearch");

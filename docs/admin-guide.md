@@ -203,6 +203,7 @@ Sidebar **Administration → Benutzer & Gruppen → Gruppen**:
 - Gruppe anlegen; **Name** und **Beschreibung** in der Karte bearbeiten (Speichern beim Verlassen des Feldes); **Löschen** mit Bestätigung. Die Mitglieder verlieren dabei den Zugriff auf Secrets, die nur über diese Gruppe geteilt sind; danach die Schlüssel dieser Secrets erneuern und die Passwörter im Zielsystem ändern
 - Rechte/Sharing bleiben über lokale Zuordnung — **keine** LDAP-Gruppen-Autorisierung
 - Secrets können an Gruppen geteilt werden (pro Mitglied eigener Envelope) — siehe User Guide
+- **Zugriff ohne Freigabe:** Bis Version 1.7.2 behielt eine Person den Zugriff, wenn ihre Freigabe in der Web-App über die Mehrfachauswahl entfernt wurde. Nach dem Entsperren zeigt ein Hinweis solche Einträge allen, die sie verwalten dürfen; **Zugriff entziehen** verschlüsselt sie neu. Danach die betroffenen Passwörter im Zielsystem ändern.
 - **Neue Gruppenmitglieder** erhalten bestehende Gruppen-Secrets nicht automatisch. Eine Person mit dem Recht **Teilen** muss den Zugriff bestätigen (`GET /api/secrets/group-share-gaps` listet die offenen Fälle). Vorher muss der Schlüssel der Person verglichen oder im [Schlüsselverzeichnis](#schlüsselverzeichnis) signiert sein; Grenzen in der [Sicherheitsdokumentation](security-architecture.md#63-vertrauen-in-öffentliche-empfängerschlüssel).
 
 ### 3.4 Zugriff & Proxy
@@ -616,9 +617,10 @@ Wer nur das alte Image startet, ohne die Daten zurückzuspielen, sperrt alle Kon
 3. Unlock-Keyfile und User-Recovery-Kits **nicht** in derselben Ablage wie das Backup.
 4. Restore: Backup-Datei wählen, `RESTORE` tippen → **Wiederherstellen**. Alle Benutzer werden dabei abgemeldet, auch Sie. Danach neu anmelden und prüfen. Die Konfiguration samt API-Keys bleibt, wie sie ist.
 
-**Automatisch auf dem Server:** In **Krypto & Policy → Policy** den Abstand in Stunden eintragen. Die Dateien liegen unter `<data>/backups/teamvault-auto-<Zeit>.tvsnap`, ein anderer Ort lässt sich mit der Umgebungsvariable `TEAMVAULT_BACKUP_DIR` setzen. Unter **Tenants & Migration → Instanz-Backup** lassen sie sich ansehen, sofort anlegen, herunterladen und wiederherstellen; dort steht auch ein Fehler des letzten Laufs.
+**Automatisch auf dem Server:** In **Krypto & Policy → Policy** den Abstand in Stunden eintragen. Die Dateien heißen `teamvault-auto-<Zeit>.tvsnap` und liegen mit Docker Compose im eigenen Volume `teamvault_backups` (`/backups`), sonst unter `<data>/backups`. Ein anderer Ort lässt sich mit der Umgebungsvariable `TEAMVAULT_BACKUP_DIR` setzen, mit Compose als Ordner auf dem Server über `TEAMVAULT_BACKUP_HOST` in der `.env` (Eigentümer UID 65532). Unter **Tenants & Migration → Instanz-Backup** lassen sie sich ansehen, sofort anlegen, herunterladen und wiederherstellen; dort steht auch ein Fehler des letzten Laufs.
 
-- Der Ordner sollte auf einem anderen Datenträger liegen oder regelmäßig kopiert werden.
+- Auch ein eigenes Volume liegt auf demselben Server. Die Dateien deshalb regelmäßig auf ein anderes System kopieren, z. B. mit `docker cp teamvault:/backups/. ./backups-kopie/`.
+- Bestehende Installationen behalten ihre alte `docker-compose.yml`; die Administration zeigt dann einen Hinweis. Zum Umstellen die neue Datei übernehmen (`TEAMVAULT_BACKUP_DIR` und das Volume `teamvault_backups`) und `docker compose up -d` ausführen. Ältere Backups in `<data>/backups` bleiben in der Liste und werden mit aufgeräumt.
 - Unlock-Keyfile und Audit-Log sind nicht enthalten und getrennt zu sichern.
 - Der Server nimmt nur Backups an, die mit seinem Unlock-Keyfile verschlüsselt und unverändert sind.
 - **Backups aus Versionen bis 1.6.11** sind unverschlüsselt (`.json`). Sie enthalten Benutzernamen, E-Mail-Adressen und Passwort-Hashes im Klartext: nach dem Update ein neues Backup anlegen und alte Kopien löschen. Hochladen lassen sie sich nicht mehr, weil ihre Herkunft nicht prüfbar ist. Wird eines noch gebraucht, legt der Betreiber es als `teamvault-auto-<JJJJMMTT>T<HHMMSS>Z.json` in den Backup-Ordner; dann lässt es sich in der Liste wiederherstellen. Im Audit-Log steht dabei, dass die Herkunft nicht geprüft ist.
