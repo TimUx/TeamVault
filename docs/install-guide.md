@@ -109,7 +109,7 @@ set -a; source .env; set +a
 | Installationsverzeichnis | `docker-compose.yml`, `.env`, `secrets/` | `bin/teamvault`, `.env`, `secrets/`, `data/` |
 | `secrets/teamvault_unlock` | Unlock-Keyfile — **separat sichern**. Docker: Datei `644`, Verzeichnis `700` (Container = nonroot). Go: `600` reicht |
 | `.env` | Ports, Image-Tag, Keyfile-Pfad | Ports, `TEAMVAULT_ADDR`, Data-Dir |
-| Persistenz | Docker-Volume `teamvault_data` | `./data/` |
+| Persistenz | Docker-Volumes `teamvault_data` und `teamvault_backups` (automatische Backups) | `./data/` |
 
 Kein vollständiger Git-Clone in der Standard-Installation. `TEAMVAULT_BUILD=1` lädt den Quellcode für lokale Builds (Docker-Image bzw. Go-Entwicklung).
 
@@ -130,6 +130,7 @@ docker compose pull && docker compose up -d
 | `TEAMVAULT_PUBLISH_PORT` | Host-Port (Compose) |
 | `TEAMVAULT_PUBLISH_BIND` | Host-Adresse, auf der der Port erreichbar ist, Default `127.0.0.1` |
 | `TEAMVAULT_UNLOCK_KEY_HOST` | Host-Pfad zum Keyfile (Compose-Mount) |
+| `TEAMVAULT_BACKUP_HOST` | Optional: Ordner auf dem Host statt des Volumes `teamvault_backups`; muss UID 65532 gehören |
 | `TEAMVAULT_IMAGE` | Image, Default `ghcr.io/timux/teamvault:latest` (neuestes Release) |
 | `TEAMVAULT_PULL_POLICY` | Compose-Pull, Default `missing`: Updates nur mit `docker compose pull` |
 | `TEAMVAULT_MASTER_UNLOCK_KEY_FILE` | Pfad für den Go-Prozess (`.env` sourcen) |

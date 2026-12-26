@@ -63,20 +63,44 @@ func Open(path string) (*Store, error) {
 			return nil, err
 		}
 	}
-	s := &Store{path: path, data: empty()}
-	if _, err := os.Stat(path); err == nil {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal(raw, &s.data); err != nil {
-			return nil, err
-		}
-		normalize(&s.data)
-	} else if !errors.Is(err, os.ErrNotExist) {
+	data, err := load(path)
+	if err != nil {
 		return nil, err
 	}
-	return s, nil
+	return &Store{path: path, data: data}, nil
+}
+
+func load(path string) (persistence, error) {
+	data := empty()
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return data, nil
+	}
+	if err != nil {
+		return data, err
+	}
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return data, err
+	}
+	normalize(&data)
+	return data, nil
+}
+
+// changeLocked runs a change of several steps and saves it. If a step or the
+// saving fails, the state of the file counts again: nothing of it stays behind.
+func (s *Store) changeLocked(change func() error) error {
+	err := change()
+	if err == nil {
+		err = s.flush()
+	}
+	if err != nil {
+		if data, loadErr := load(s.path); loadErr == nil {
+			s.data = data
+		} else {
+			err = errors.Join(err, loadErr)
+		}
+	}
+	return err
 }
 
 func empty() persistence {
@@ -793,7 +817,7 @@ func (s *Store) InvalidateKeyVersion(_ context.Context, tenant store.TenantID, s
 	return s.flush()
 }
 
-func (s *Store) RotateSecret(_ context.Context, tenant store.TenantID, id store.SecretID, oldKeyVersion uint32, meta store.SecretMeta, blob store.CiphertextBlob, envelopes []store.KeyEnvelope, by store.UserID, keep int, audit *store.AuditEvent) error {
+func (s *Store) RotateSecret(_ context.Context, tenant store.TenantID, id store.SecretID, oldKeyVersion uint32, meta store.SecretMeta, blob store.CiphertextBlob, envelopes []store.KeyEnvelope, drop store.ShareDrop, by store.UserID, keep int, audit *store.AuditEvent) error {
 	if err := requireTenant(tenant); err != nil {
 		return err
 	}
@@ -814,37 +838,46 @@ func (s *Store) RotateSecret(_ context.Context, tenant store.TenantID, id store.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for i, e := range s.data.Envelopes {
-		if e.TenantID == tenant && e.SecretID == id && e.KeyVersion == oldKeyVersion {
-			s.data.Envelopes[i].Revoked = true
+	return s.changeLocked(func() error {
+		for i, e := range s.data.Envelopes {
+			if e.TenantID == tenant && e.SecretID == id && e.KeyVersion == oldKeyVersion {
+				s.data.Envelopes[i].Revoked = true
+			}
 		}
-	}
 
-	if err := s.archiveVersionLocked(tenant, id, by, keep); err != nil {
-		return err
-	}
-	now := time.Now().UTC()
-	if meta.CreatedAt.IsZero() {
-		if old, ok := s.data.Secrets[secretKey(meta.TenantID, meta.ID)]; ok {
-			meta.CreatedAt = old.CreatedAt
-		} else {
-			meta.CreatedAt = now
-		}
-	}
-	meta.UpdatedAt = now
-	s.data.Secrets[secretKey(meta.TenantID, meta.ID)] = meta
-	s.data.Blobs[secretKey(tenant, id)] = blob
-
-	for _, env := range envelopes {
-		if err := s.putEnvelopeLocked(env); err != nil {
+		if err := s.archiveVersionLocked(tenant, id, by, keep); err != nil {
 			return err
 		}
-	}
-	s.appendAuditLocked(audit)
-	return s.flush()
+		now := time.Now().UTC()
+		if meta.CreatedAt.IsZero() {
+			if old, ok := s.data.Secrets[secretKey(meta.TenantID, meta.ID)]; ok {
+				meta.CreatedAt = old.CreatedAt
+			} else {
+				meta.CreatedAt = now
+			}
+		}
+		meta.UpdatedAt = now
+		s.data.Secrets[secretKey(meta.TenantID, meta.ID)] = meta
+		s.data.Blobs[secretKey(tenant, id)] = blob
+
+		for _, env := range envelopes {
+			if err := s.putEnvelopeLocked(env); err != nil {
+				return err
+			}
+		}
+		s.data.DirectShares = slices.DeleteFunc(s.data.DirectShares, func(sh store.SecretDirectShare) bool {
+			return sh.TenantID == tenant && sh.SecretID == id && slices.Contains(drop.Users, sh.UserID)
+		})
+		s.data.GroupShares = slices.DeleteFunc(s.data.GroupShares, func(sh store.SecretGroupShare) bool {
+			return sh.TenantID == tenant && sh.SecretID == id && slices.Contains(drop.Groups, sh.GroupID)
+		})
+		s.syncVisibilityLocked(tenant, id)
+		s.appendAuditLocked(audit)
+		return nil
+	})
 }
 
-func (s *Store) CreateSecret(_ context.Context, meta store.SecretMeta, blob store.CiphertextBlob, envelopes []store.KeyEnvelope, audit *store.AuditEvent) error {
+func (s *Store) CreateSecret(_ context.Context, meta store.SecretMeta, blob store.CiphertextBlob, envelopes []store.KeyEnvelope, shares store.ShareSet, audit *store.AuditEvent) error {
 	if err := requireTenant(meta.TenantID); err != nil {
 		return err
 	}
@@ -862,45 +895,49 @@ func (s *Store) CreateSecret(_ context.Context, meta store.SecretMeta, blob stor
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	now := time.Now().UTC()
-	if meta.CreatedAt.IsZero() {
-		meta.CreatedAt = now
-	}
-	meta.UpdatedAt = now
-	meta.Visibility = store.NormalizeVisibility(meta.Visibility)
-	if _, exists := s.data.Secrets[secretKey(meta.TenantID, meta.ID)]; exists {
-		return store.ErrConflict
-	}
-	s.data.Secrets[secretKey(meta.TenantID, meta.ID)] = meta
-	s.data.Blobs[secretKey(meta.TenantID, meta.ID)] = blob
-
-	for _, env := range envelopes {
-		if err := s.putEnvelopeLocked(env); err != nil {
-			return err
+	return s.changeLocked(func() error {
+		now := time.Now().UTC()
+		if meta.CreatedAt.IsZero() {
+			meta.CreatedAt = now
 		}
-	}
-	s.appendAuditLocked(audit)
-	return s.flush()
+		meta.UpdatedAt = now
+		meta.Visibility = store.NormalizeVisibility(meta.Visibility)
+		if _, exists := s.data.Secrets[secretKey(meta.TenantID, meta.ID)]; exists {
+			return store.ErrConflict
+		}
+		s.data.Secrets[secretKey(meta.TenantID, meta.ID)] = meta
+		s.data.Blobs[secretKey(meta.TenantID, meta.ID)] = blob
+
+		for _, env := range envelopes {
+			if err := s.putEnvelopeLocked(env); err != nil {
+				return err
+			}
+		}
+		for _, share := range shares.Users {
+			if share.TenantID != meta.TenantID || share.SecretID != meta.ID {
+				return store.ErrConflict
+			}
+			if err := s.putDirectShareLocked(share); err != nil {
+				return err
+			}
+		}
+		for _, share := range shares.Groups {
+			if share.TenantID != meta.TenantID || share.SecretID != meta.ID {
+				return store.ErrConflict
+			}
+			if err := s.putGroupShareLocked(share); err != nil {
+				return err
+			}
+		}
+		s.appendAuditLocked(audit)
+		return nil
+	})
 }
 
 func (s *Store) PutSecretDirectShare(_ context.Context, share store.SecretDirectShare) error {
-	if err := requireTenant(share.TenantID); err != nil {
-		return err
-	}
-	if share.SecretID == "" || share.UserID == "" {
-		return errors.New("secret_id and user_id required")
-	}
-	share.Capability = store.NormalizeCapability(share.Capability)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for i, sh := range s.data.DirectShares {
-		if sh.TenantID == share.TenantID && sh.SecretID == share.SecretID && sh.UserID == share.UserID {
-			s.data.DirectShares[i] = share
-			return s.flush()
-		}
-	}
-	s.data.DirectShares = append(s.data.DirectShares, share)
-	return s.flush()
+	return s.changeLocked(func() error { return s.putDirectShareLocked(share) })
 }
 
 func (s *Store) DeleteSecretDirectShare(_ context.Context, tenant store.TenantID, secret store.SecretID, user store.UserID) error {
@@ -950,23 +987,9 @@ func (s *Store) ListSecretDirectSharesByTenant(_ context.Context, tenant store.T
 }
 
 func (s *Store) PutSecretGroupShare(_ context.Context, share store.SecretGroupShare) error {
-	if err := requireTenant(share.TenantID); err != nil {
-		return err
-	}
-	if share.SecretID == "" || share.GroupID == "" {
-		return errors.New("secret_id and group_id required")
-	}
-	share.Capability = store.NormalizeCapability(share.Capability)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for i, sh := range s.data.GroupShares {
-		if sh.TenantID == share.TenantID && sh.SecretID == share.SecretID && sh.GroupID == share.GroupID {
-			s.data.GroupShares[i] = share
-			return s.flush()
-		}
-	}
-	s.data.GroupShares = append(s.data.GroupShares, share)
-	return s.flush()
+	return s.changeLocked(func() error { return s.putGroupShareLocked(share) })
 }
 
 func (s *Store) DeleteSecretGroupShare(_ context.Context, tenant store.TenantID, secret store.SecretID, group store.GroupID) error {

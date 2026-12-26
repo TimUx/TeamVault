@@ -1,0 +1,29 @@
+[
+  {
+    "file": "argon2.umd.min.js",
+    "package": "hash-wasm",
+    "version": "4.11.0",
+    "source": "https://registry.npmjs.org/hash-wasm/-/hash-wasm-4.11.0.tgz",
+    "path": "dist/argon2.umd.min.js",
+    "license": "MIT",
+    "sha256": "a39436077c1037ac5fd3ef5855026de16dee90a3bf4f2291b982e05a51cd1b07"
+  },
+  {
+    "file": "nacl-fast.min.js",
+    "package": "tweetnacl",
+    "version": "1.0.3",
+    "source": "https://registry.npmjs.org/tweetnacl/-/tweetnacl-1.0.3.tgz",
+    "path": "nacl-fast.min.js",
+    "license": "Unlicense",
+    "sha256": "3ec535c004aeeb225785d8e93fb33bf99f52e399bd7dfc01969b5629baea5131"
+  },
+  {
+    "file": "secrets.min.js",
+    "package": "secrets.js-grempe",
+    "version": "2.0.0",
+    "source": "https://registry.npmjs.org/secrets.js-grempe/-/secrets.js-grempe-2.0.0.tgz",
+    "path": "secrets.min.js",
+    "license": "MIT",
+    "sha256": "21d0a557e512703eaf7a0ae51b80eb31347a63917a914f8c20079278f4a415c2"
+  }
+]

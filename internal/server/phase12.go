@@ -17,6 +17,7 @@ func (a *API) registerPhase12(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/groups/{id}/member-keys", a.requireAuth(a.requireOnboarded(a.handleGroupMemberKeysForShare)))
 	mux.HandleFunc("GET /api/secrets/{id}/group-member-keys", a.requireAuth(a.requireOnboarded(a.handleSecretGroupMemberKeys)))
 	mux.HandleFunc("GET /api/secrets/group-share-gaps", a.requireAuth(a.requireOnboarded(a.handleGroupShareGaps)))
+	mux.HandleFunc("GET /api/secrets/leftover-access", a.requireAuth(a.requireOnboarded(a.handleLeftoverAccess)))
 	mux.HandleFunc("POST /api/secrets/{id}/share-group", a.requireAuth(a.requireOnboarded(a.handleShareGroup)))
 }
 
@@ -443,10 +444,6 @@ func (a *API) handleShareGroup(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, "cannot revive revoked envelope")
 			return
 		}
-		writeInternal(w, err)
-		return
-	}
-	if err := a.syncSecretVisibility(r.Context(), sess.TenantID, id, true); err != nil {
 		writeInternal(w, err)
 		return
 	}

@@ -39,8 +39,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       refreshed: ${{ steps.shots.outputs.refresh }}
-    env:
-      GOFLAGS: -mod=mod
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.actor != 'github-actions[bot]')
     steps:
       - name: Checkout
@@ -92,7 +90,7 @@ jobs:
           cache-dependency-path: go.sum
 
       - name: Run Go tests
-        run: go test -mod=mod ./... -count=1
+        run: go test ./... -count=1
 
       - name: Set up Node
         if: steps.shots.outputs.refresh == 'true'

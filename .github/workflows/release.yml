@@ -61,7 +61,7 @@ jobs:
           if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
             ver="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
           fi
-          go build -trimpath -mod=mod \
+          go build -trimpath \
             -ldflags="-s -w -X github.com/teamvault/teamvault/internal/buildinfo.Version=${ver} -X github.com/teamvault/teamvault/internal/buildinfo.Commit=${GITHUB_SHA}" \
             -o "dist/${name}" ./cmd/teamvault
           ls -la "dist/${name}"
@@ -113,7 +113,7 @@ jobs:
           if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
             ver="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
           fi
-          go build -trimpath -mod=mod \
+          go build -trimpath \
             -ldflags="-s -w -X main.version=${ver} -X main.commit=${GITHUB_SHA}" \
             -o "dist/${name}" ./cmd/tvcli
           ls -la "dist/${name}"

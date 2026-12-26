@@ -376,7 +376,7 @@ if [[ "$BIND_NOTE" == "1" ]]; then
 fi
 echo "Für den Zugriff aus dem Netz einen Reverse Proxy mit HTTPS davorschalten."
 echo ""
-echo "Daten:      Docker-Volume teamvault_data"
+echo "Daten:      Docker-Volumes teamvault_data und teamvault_backups"
 echo "Unlock-Key: ${DEST}/${KEY_HOST#./}"
 echo "Konfig:     ${DEST}/.env"
 echo "Compose:    ${DEST}/docker-compose.yml"

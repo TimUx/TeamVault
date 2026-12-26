@@ -880,13 +880,16 @@ function setupAdmin(ui) {
     } catch (e) { err.hidden = false; err.style.color = ""; err.textContent = e.message; }
   };
   async function loadServerBackups() {
-    const { items, directory, last_error: lastError } = await api("/api/admin/backups");
+    const { items, directory, with_data: withData, last_error: lastError } = await api("/api/admin/backups");
     const hours = Number(n.querySelector("#pol_backup_hours").value);
     n.querySelector("#srv_bak_info").textContent = (hours ? `Automatisch alle ${hours} Stunden` : "Automatische Backups sind aus (unter Krypto & Policy einschalten)") +
       `. Ablage: ${directory}. Bitte zusätzlich auf ein anderes System kopieren und das Unlock-Keyfile getrennt davon aufbewahren.`;
     const warn = n.querySelector("#srv_bak_warn");
-    warn.hidden = !lastError;
-    warn.textContent = lastError ? `Letztes automatisches Backup fehlgeschlagen: ${lastError}` : "";
+    warn.textContent = [
+      lastError && `Letztes automatisches Backup fehlgeschlagen: ${lastError}`,
+      withData && "Die Backups liegen im selben Verzeichnis wie die Daten. Geht es verloren, sind beide weg. Die IT kann mit TEAMVAULT_BACKUP_DIR einen anderen Ort festlegen.",
+    ].filter(Boolean).join(" ");
+    warn.hidden = !warn.textContent;
     const box = n.querySelector("#srv_bak_list");
     box.replaceChildren();
     if (!items.length) box.append(el(`<p class="hint">Noch keine Backups auf dem Server.</p>`));

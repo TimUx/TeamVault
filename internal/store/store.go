@@ -250,6 +250,18 @@ type SecretGroupShare struct {
 	Capability string   `json:"capability,omitempty"` // view|write|share|admin; empty and legacy read → write
 }
 
+// ShareSet holds the shares a new secret starts with.
+type ShareSet struct {
+	Users  []SecretDirectShare
+	Groups []SecretGroupShare
+}
+
+// ShareDrop names the shares that end with a key rotation.
+type ShareDrop struct {
+	Users  []UserID
+	Groups []GroupID
+}
+
 // Secret capability levels (architecture.md §5.4). Higher includes lower for ranking.
 const (
 	CapRead = "read"
@@ -449,10 +461,12 @@ type VaultStore interface {
 	InvalidateKeyVersion(ctx context.Context, tenant TenantID, secret SecretID, version uint32) error
 	// ListSecretKeyVersions returns current ciphertext key_version per secret in the tenant.
 	ListSecretKeyVersions(ctx context.Context, tenant TenantID) (map[SecretID]uint32, error)
-	// RotateSecret atomically invalidates oldKeyVersion, archives the old state like UpdateSecret, updates meta+ciphertext, writes envelopes, and the optional audit event.
-	RotateSecret(ctx context.Context, tenant TenantID, id SecretID, oldKeyVersion uint32, meta SecretMeta, blob CiphertextBlob, envelopes []KeyEnvelope, by UserID, keep int, audit *AuditEvent) error
-	// CreateSecret atomically writes meta, ciphertext, initial envelopes, and the optional audit event.
-	CreateSecret(ctx context.Context, meta SecretMeta, blob CiphertextBlob, envelopes []KeyEnvelope, audit *AuditEvent) error
+	// RotateSecret atomically invalidates oldKeyVersion, archives the old state like UpdateSecret, updates meta+ciphertext, writes envelopes, removes the shares in drop, and the optional audit event.
+	RotateSecret(ctx context.Context, tenant TenantID, id SecretID, oldKeyVersion uint32, meta SecretMeta, blob CiphertextBlob, envelopes []KeyEnvelope, drop ShareDrop, by UserID, keep int, audit *AuditEvent) error
+	// CreateSecret atomically writes meta, ciphertext, initial envelopes and shares, and the optional audit event.
+	CreateSecret(ctx context.Context, meta SecretMeta, blob CiphertextBlob, envelopes []KeyEnvelope, shares ShareSet, audit *AuditEvent) error
+	// The methods that add or remove shares also keep the visibility of the secret up to date.
+
 	// ShareSecret writes envelopes, optional direct-share rows, and audit in one transaction.
 	ShareSecret(ctx context.Context, envelopes []KeyEnvelope, directs []SecretDirectShare, audit *AuditEvent) error
 	// ShareSecretGroup writes envelopes, the group-share row, and audit in one transaction.

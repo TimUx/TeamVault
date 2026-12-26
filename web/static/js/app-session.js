@@ -592,6 +592,11 @@ function setupSession(ui) {
       console.warn("group share gaps", e);
     }
     try {
+      await ui.offerLeftoverCleanup();
+    } catch (e) {
+      console.warn("leftover access", e);
+    }
+    try {
       await ui.offerEscrowCopy();
     } catch (e) {
       console.warn("escrow deposit", e);

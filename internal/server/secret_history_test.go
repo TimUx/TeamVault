@@ -169,7 +169,7 @@ func TestSecretVersions(t *testing.T) {
 			t.Fatalf("stranger reads versions: %d", code)
 		}
 		// Old states stay readable after a rotation, for people who had that key.
-		rot := e.sealed(2, admin, eve)
+		rot := e.sealed(2, admin)
 		rot["drop_user_ids"] = []string{bob.id}
 		if code := e.post("/api/secrets/"+id+"/rotate", rot, admin.jar); code != http.StatusOK {
 			t.Fatalf("rotate: %d", code)
