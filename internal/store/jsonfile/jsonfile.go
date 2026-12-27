@@ -1315,3 +1315,29 @@ func (s *Store) UpdateUserWithAudit(ctx context.Context, before, after store.Use
 	}
 	return nil
 }
+
+func (s *Store) Initialize(ctx context.Context, p store.InitialSetup) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(s.data.Tenants)+len(s.data.Users)+len(s.data.Audit) != 0 {
+		return store.ErrConflict
+	}
+	now := time.Now().UTC()
+	p.Tenant.CreatedAt, p.Tenant.UpdatedAt = now, now
+	p.Admin.CreatedAt, p.Admin.UpdatedAt = now, now
+	old := s.data
+	s.data.Tenants = map[string]store.Tenant{string(p.Tenant.ID): p.Tenant}
+	s.data.Users = map[string]store.UserRecord{userKey(p.Tenant.ID, p.Admin.ID): p.Admin}
+	s.appendAuditLocked(&p.Event)
+	if err := s.flush(); err != nil {
+		s.data = old
+		return err
+	}
+	return nil
+}

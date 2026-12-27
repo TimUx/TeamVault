@@ -392,3 +392,25 @@ func (s *Store) UpdateUserWithAudit(ctx context.Context, before, after store.Use
 		return s.insertAuditTx(ctx, t.q.(*sql.Tx), &audit)
 	})
 }
+
+func (s *Store) Initialize(ctx context.Context, p store.InitialSetup) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	return s.atomically(ctx, func(t *Store) error {
+		var occupied bool
+		if err := t.q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tenants) OR EXISTS(SELECT 1 FROM users) OR EXISTS(SELECT 1 FROM audit_events)`).Scan(&occupied); err != nil {
+			return err
+		}
+		if occupied {
+			return store.ErrConflict
+		}
+		if err := t.PutTenant(ctx, p.Tenant); err != nil {
+			return err
+		}
+		if err := t.UpsertUser(ctx, p.Admin); err != nil {
+			return err
+		}
+		return s.insertAuditTx(ctx, t.q.(*sql.Tx), &p.Event)
+	})
+}

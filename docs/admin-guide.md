@@ -113,7 +113,13 @@ Browser: `/setup` — solange `initialized=false`. Beim ersten Start schreibt di
 | Tenant/Admin | Erster Tenant + lokaler Admin (Login-Passwort: mindestens 16 Zeichen, Groß-/Kleinbuchstaben, Ziffer, Sonderzeichen, keine Umlaute) |
 | Krypto | Argon2id-Parameter (clientseitige Vault-KDF) |
 | Recovery | `user_kit` und/oder Escrow erlaubt |
-| Commit | 2FA-Pflicht und tägliche automatische Backups, beide vorausgewählt; danach atomare Initialisierung |
+| Abschluss | 2FA-Pflicht und tägliche automatische Backups sind vorausgewählt. |
+
+#### Wiederanlauf bei unterbrochener Einrichtung
+
+Vor dem ersten Speichern kann die Einrichtung mit dem Setup-Token erneut gestartet werden. Danach enthält die verschlüsselte Konfiguration den Auftrag mit festen IDs und dem Hash des Anmeldepassworts. Organisation, Admin-Konto und Audit-Eintrag werden gemeinsam gespeichert. Erst nach erfolgreicher Prüfung der Auditkette wird die Anmeldung freigegeben.
+
+Bei einem Schreibfehler Speicherplatz und Schreibrechte prüfen und den Server mit demselben Datenverzeichnis und Entsperrschlüssel neu starten. Der Server setzt den vorgemerkten Auftrag automatisch fort. Bei abweichenden Daten bricht er ab. Dann den Bestand einschließlich Konfiguration sichern und die Zuordnung von Speicher und Konfiguration prüfen. Keine Dateien löschen oder einen zweiten Admin anlegen.
 
 #### Storage
 

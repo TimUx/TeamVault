@@ -84,6 +84,12 @@ func Run(opts Options) (*Result, error) {
 		return nil, err
 	}
 
+	if cfg.PendingSetup != nil {
+		if err := finishSetup(context.Background(), cs, cfg, vault); err != nil {
+			_ = vault.Close()
+			return nil, fmt.Errorf("resume setup: %w", err)
+		}
+	}
 	if !cfg.Initialized {
 		if _, err := EnsureSetupToken(dataDir); err != nil {
 			_ = vault.Close()
@@ -122,7 +128,7 @@ func openChained(cs *configstore.Store, cfg *configstore.Data) (store.VaultStore
 		return nil, err
 	}
 	// The setup may still switch to another, empty vault.
-	started := cfg.Initialized && cfg.AuditChained
+	started := (cfg.Initialized || cfg.PendingSetup != nil) && cfg.AuditChained
 	if err := vault.StartAuditChain(context.Background(), store.NewAuditChain(cs.AuditKey()), started); err != nil {
 		_ = vault.Close()
 		return nil, fmt.Errorf("audit log: %w", err)

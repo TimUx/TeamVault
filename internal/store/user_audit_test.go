@@ -32,7 +32,7 @@ func TestKeyChangeAudit(t *testing.T) {
 				}
 			}
 			must(err)
-			defer v.Close()
+			defer func() { _ = v.Close() }()
 			chain := store.NewAuditChain(make([]byte, 32))
 			must(v.StartAuditChain(ctx, chain, false))
 			must(v.PutTenant(ctx, store.Tenant{ID: "t", Slug: "t", Name: "T", Status: "active", RecoveryMode: "user_kit"}))
@@ -89,6 +89,12 @@ func TestKeyChangeAudit(t *testing.T) {
 				t.Fatalf("expected conflict: %v", err)
 			}
 			check(1)
+			if backend == "json" {
+				must(v.Close())
+				v, err = jsonfile.Open(path)
+				must(err)
+				check(1)
+			}
 		})
 	}
 }

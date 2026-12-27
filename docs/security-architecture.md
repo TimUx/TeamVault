@@ -754,7 +754,7 @@ Für SQLite sind WAL-/Konsistenzanforderungen zu beachten. Ein laufendes Kopiere
 
 Der Server protokolliert An- und Fehlanmeldungen, Benutzer-, Rollen- und Gruppenänderungen, weitere ausgewählte administrative Vorgänge sowie Secret-Mutationen, beispielsweise Sharing und Rotation, mit Akteur, Tenant, Aktion, Ressourcentyp/-ID und Zeitstempel. Zugriff auf Auditdaten ist rollenbeschränkt.
 
-Bei ausgewählten Vault-Mutationen werden Auditereignis und Datenänderung gemeinsam in einer Transaktion beziehungsweise entsprechender Store-Operation verarbeitet. Andere Pfade schreiben Audit nachgelagert oder behandeln Auditfehler anders. Eine pauschale Garantie „jede Änderung und jedes Lesen ist vollständig und atomar auditiert“ wäre falsch.
+Beim Wechsel des Master-Passworts, beim Abschluss der Wiederherstellung und bei ausgewählten Vault-Mutationen werden Auditereignis und Datenänderung gemeinsam in einer Transaktion beziehungsweise entsprechender Store-Operation verarbeitet. Andere Pfade schreiben Audit nachgelagert oder behandeln Auditfehler anders. Eine pauschale Garantie „jede Änderung und jedes Lesen ist vollständig und atomar auditiert“ wäre falsch.
 
 Insbesondere:
 

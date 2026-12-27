@@ -188,7 +188,7 @@ type AuditEvent struct {
 	ResourceID   string
 	IP           string
 	UserAgent    string
-	Metadata     json.RawMessage
+	Metadata     json.RawMessage `json:",omitempty"`
 	CreatedAt    time.Time
 	// Position and keyed hash in the AuditChain, set by the store. Seq is 0 for
 	// entries outside the chain.
@@ -380,6 +380,9 @@ func ValidateAudit(e *AuditEvent) error {
 // VaultStore is implemented by SQLite (Phase 1), later Postgres and JSON.
 type VaultStore interface {
 	Close() error
+
+	// Initialize writes the initial tenant, account and audit record together.
+	Initialize(context.Context, InitialSetup) error
 
 	// UpdateTenant is UpdateUser for tenants.
 	UpdateTenant(ctx context.Context, before, after Tenant) error

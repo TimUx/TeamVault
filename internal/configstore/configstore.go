@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/teamvault/teamvault/internal/cryptocore"
+	"github.com/teamvault/teamvault/internal/store"
 )
 
 const (
@@ -45,7 +46,8 @@ type Data struct {
 	// longer mistaken for one from before the chain.
 	AuditChained bool `json:"audit_chained,omitempty"`
 	// Extra holds future wizard fields (LDAP, mail, …) without schema churn.
-	Extra json.RawMessage `json:"extra,omitempty"`
+	Extra        json.RawMessage     `json:"extra,omitempty"`
+	PendingSetup *store.InitialSetup `json:"pending_setup,omitempty"`
 }
 
 type StorageConfig struct {
