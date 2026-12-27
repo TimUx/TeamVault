@@ -51,27 +51,30 @@ check() {
     TEAMVAULT_DIR="$dir" TEAMVAULT_BUILD=0 bash scripts/install-docker.sh >"$T/$1.out" </dev/null ||
     { cat "$T/$1.out"; echo "FAIL $1: installer aborted"; exit 1; }
   image="$(grep '^TEAMVAULT_IMAGE=' "$dir/.env")"
-  if [[ "$image" != "TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:$5" ]] || ! grep -q "/TeamVault/$4/docker-compose.yml$" "$log"; then
+  if [[ "$image" != "TEAMVAULT_IMAGE=ghcr.io/timux/teamvault$5" ]] || ! grep -q "/TeamVault/$4/docker-compose.yml$" "$log"; then
     echo "FAIL $1: $image, $(cat "$log")"
     exit 1
   fi
   echo "ok   $1"
 }
-check latest-release v9.8.7 "" v9.8.7 9.8.7
-check pinned-ref v9.8.7 v1.2.3 v1.2.3 1.2.3
-check branch v9.8.7 main main latest
-check api-down "" "" main latest
+check latest-release v9.8.7 "" v9.8.7 :9.8.7
+check pinned-ref v9.8.7 v1.2.3 v1.2.3 :1.2.3
+pin="$(sed -n 's|^TEAMVAULT_IMAGE=ghcr.io/timux/teamvault||p' .env.example)"
+[[ "$pin" =~ ^@sha256:[a-f0-9]{64}$ ]]
+grep -Fq "ghcr.io/timux/teamvault$pin" docker-compose.yml
+check branch v9.8.7 main main "$pin"
+check api-down "" "" main "$pin"
 
 # Update of an installation from before TEAMVAULT_PUBLISH_BIND: local port, with a note.
 old="$T/update"
 mkdir -p "$old"
 printf 'TEAMVAULT_PUBLISH_PORT=18080\nTEAMVAULT_IMAGE=x\n' >"$old/.env"
-check update v9.8.7 "" v9.8.7 9.8.7
+check update v9.8.7 "" v9.8.7 :9.8.7
 grep -q '^TEAMVAULT_PUBLISH_BIND=127.0.0.1$' "$old/.env" && grep -q "ACHTUNG" "$T/update.out" ||
   { echo "FAIL update: port binding"; exit 1; }
 # A chosen address survives the next run, without the note.
 sed -i 's/^TEAMVAULT_PUBLISH_BIND=.*/TEAMVAULT_PUBLISH_BIND=192.0.2.7/' "$old/.env"
-check update v9.8.7 "" v9.8.7 9.8.7
+check update v9.8.7 "" v9.8.7 :9.8.7
 grep -q '^TEAMVAULT_PUBLISH_BIND=192.0.2.7$' "$old/.env" && ! grep -q "ACHTUNG" "$T/update.out" ||
   { echo "FAIL update: chosen address"; exit 1; }
 
@@ -96,7 +99,7 @@ refused no-checksums "nicht abrufbar" STUB_SUMS=missing
 refused bad-signature "Signatur der Prüfsummen" TEAMVAULT_VERIFY_SIGNATURE=1 STUB_BAD_SIGNATURE=verify-blob
 refused unsigned-branch "keine Signaturen" TEAMVAULT_VERIFY_SIGNATURE=1 TEAMVAULT_REF=main
 refused bad-image "Signatur des Images" TEAMVAULT_VERIFY_SIGNATURE=1 STUB_BAD_SIGNATURE=verify
-TEAMVAULT_VERIFY_SIGNATURE=1 check signed v9.8.7 "" v9.8.7 9.8.7
+TEAMVAULT_VERIFY_SIGNATURE=1 check signed v9.8.7 "" v9.8.7 :9.8.7
 grep -q "^cosign verify ghcr.io/timux/teamvault@sha256:abc .*release.yml@refs/tags/v9.8.7 " "$T/signed.log" ||
   { echo "FAIL signed: image not checked"; exit 1; }
 grep -q "Prüfsummen stimmen" "$T/latest-release.out" && grep -q "keine Prüfsummen" "$T/pinned-ref.out" ||

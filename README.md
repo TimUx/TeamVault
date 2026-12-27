@@ -114,7 +114,7 @@ go run ./cmd/teamvault
 
 ## Docker
 
-Compose zieht das neueste Release von **GHCR** (`:latest`, feste Versionen als SemVer), kein lokaler Build. Der Port ist nur auf `127.0.0.1` erreichbar; für den Zugriff aus dem Netz gehört ein Reverse Proxy mit HTTPS davor ([Anleitung](docs/install-guide.md#env-und-unlock-key)).
+Die manuelle Compose-Installation verwendet einen festen GHCR-Digest. Die Installationsskripte wählen für Release-Tags die zugehörige Versionsnummer. Der Port ist nur auf `127.0.0.1` erreichbar; für den Zugriff aus dem Netz gehört ein Reverse Proxy mit HTTPS davor ([Anleitung](docs/install-guide.md#env-und-unlock-key)).
 
 Unlock-Key **nicht** ins Image legen — als Keyfile mounten. Compose liest `.env` (Vorlage: `.env.example`):
 
@@ -123,7 +123,7 @@ cp .env.example .env
 mkdir -p secrets
 openssl rand -out secrets/teamvault_unlock 48
 docker compose pull && docker compose up -d
-# Image: ghcr.io/timux/teamvault:latest  (Prod: :1.6.5 in .env pinnen)
+# Vor einem Versionswechsel TEAMVAULT_IMAGE in .env aktualisieren.
 # → http://127.0.0.1:8080/setup
 
 # Nur bei Bedarf lokal bauen:
@@ -166,7 +166,7 @@ docker pull ghcr.io/timux/teamvault:latest
 docker pull ghcr.io/timux/teamvault:1.6.5
 ```
 
-Compose nutzt diese Images standardmäßig (`TEAMVAULT_IMAGE` in `.env`).
+Die Vorlage legt `TEAMVAULT_IMAGE` in `.env` auf den Digest von Release 1.8.0 fest.
 
 ### Gitea Actions (lokal, Firmenproxy)
 

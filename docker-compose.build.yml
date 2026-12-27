@@ -2,11 +2,11 @@
 #
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 #
-# Or set TEAMVAULT_IMAGE=teamvault:local and use the install script with TEAMVAULT_BUILD=1.
+# Use a separate local name so builds never try to tag a digest.
 
 services:
   teamvault:
-    image: ${TEAMVAULT_IMAGE:-teamvault:local}
+    image: ${TEAMVAULT_BUILD_IMAGE:-teamvault:local}
     pull_policy: build
     build:
       context: .

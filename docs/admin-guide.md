@@ -72,7 +72,7 @@ chmod 644 secrets/teamvault_unlock   # Image = nonroot (UID 65532); Verzeichnis 
 # .env enthält z. B.:
 #   TEAMVAULT_UNLOCK_KEY_HOST=./secrets/teamvault_unlock
 #   TEAMVAULT_PUBLISH_PORT=8080
-#   TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:latest
+#   TEAMVAULT_IMAGE=ghcr.io/timux/teamvault@sha256:73562e2bf908c2a0f4c253c07aff84b9e6ee19a548c9747b0d69f10a801bdd30
 ```
 
 ```powershell
@@ -508,7 +508,7 @@ Siehe [Installationsanleitung](install-guide.md) und Root-[README](../README.md#
 - Volume `/data` — Vault/Config
 - Unlock-Datei → `/run/secrets/teamvault_unlock` (read-only), Host-Pfad über `TEAMVAULT_UNLOCK_KEY_HOST`
 
-Default-Image: `ghcr.io/timux/teamvault:latest` (`TEAMVAULT_IMAGE`) — das neueste Release. Pushes auf `main` erscheinen nur als `:main`. Compose hat **keinen** lokalen `build:`-Schritt. Updates kommen erst mit `docker compose pull`, ein Neustart ändert die Version nicht.
+Die Compose-Vorlage bindet das Image von Release 1.8.0 über seinen Digest. Der Release-Installer setzt die jeweilige Versionsnummer. Bestehende Installationen behalten beim Austausch der Compose-Datei die Angaben in `.env`. Dort vor dem Update `TEAMVAULT_IMAGE` auf den geprüften Digest des Ziel-Releases setzen. Ein Pull allein wechselt die festgelegte Version nicht.
 
 Der Container läuft ohne Root, mit schreibgeschütztem Dateisystem, ohne Capabilities und mit eigenem Healthcheck (`docker ps` zeigt `healthy`). Der Port liegt nur auf `127.0.0.1`; siehe [Installationsanleitung](install-guide.md#env-und-unlock-key) für den HTTPS-Proxy und Server ohne Internet.
 
@@ -518,7 +518,7 @@ docker compose pull && docker compose up -d
 
 **Vor jedem Update sichern**, siehe [4.2](#42-update-und-rückweg).
 
-Pin auf Release (empfohlen Prod): `TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:1.6.5` in `.env`.  
+Die [Signatur des Ziel-Images](release-verification.md#container-image) vor dem Wechsel prüfen.
 Lokaler Build nur bei Bedarf: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build` bzw. Install-Skript mit `TEAMVAULT_BUILD=1`.
 
 Unlock-Key nie ins Image legen.

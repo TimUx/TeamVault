@@ -21,8 +21,7 @@ function Get-LatestRelease {
 }
 
 $RepoRef = if ($env:TEAMVAULT_REF) { $env:TEAMVAULT_REF } else { Get-LatestRelease }
-# Image that belongs to the ref: v1.2.3 -> :1.2.3, everything else -> :latest
-$Image = if ($RepoRef -match '^v(\d+\.\d+\.\d+)$') { "ghcr.io/timux/teamvault:$($Matches[1])" } else { "ghcr.io/timux/teamvault:latest" }
+$Image = "teamvault:local"
 $ForceBuild = $env:TEAMVAULT_BUILD -eq "1"
 $RawBase = if ($env:TEAMVAULT_RAW_BASE) { $env:TEAMVAULT_RAW_BASE } else { "https://raw.githubusercontent.com/TimUx/TeamVault/$RepoRef" }
 $VerifySignature = $env:TEAMVAULT_VERIFY_SIGNATURE -eq "1"
@@ -237,6 +236,14 @@ if ($ForceBuild) {
   Fetch-Raw "docker-compose.yml" "docker-compose.yml"
   Fetch-Raw ".env.example" ".env.example"
   Accept-Downloads
+  if ($RepoRef -match '^v(\d+\.\d+\.\d+)$') {
+    $Image = "ghcr.io/timux/teamvault:$($Matches[1])"
+  } else {
+    $Image = (Get-Content ".env.example" | Where-Object { $_ -match '^TEAMVAULT_IMAGE=' }) -replace '^TEAMVAULT_IMAGE=', ''
+    if ($Image -isnot [string] -or $Image -cnotmatch '^ghcr\.io/timux/teamvault@sha256:[0-9a-f]{64}$') {
+      throw "Kein fester Image-Digest. Bitte TEAMVAULT_REF auf ein Release setzen."
+    }
+  }
 }
 
 $Port = Resolve-Port

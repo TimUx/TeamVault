@@ -2,7 +2,7 @@
 #
 # Uses images published to GHCR with every release:
 #   ghcr.io/timux/teamvault:<version>   (recommended for production)
-#   ghcr.io/timux/teamvault:latest      (newest release)
+#   Default pinned to the release 1.8.0 image index. Review before updating.
 #
 # TeamVault speaks plain HTTP. By default the port is only reachable from this
 # host: put a reverse proxy with TLS in front (docs/admin-guide.md, 6.3).
@@ -26,7 +26,7 @@
 
 services:
   teamvault:
-    image: ${TEAMVAULT_IMAGE:-ghcr.io/timux/teamvault:latest}
+    image: ${TEAMVAULT_IMAGE:-ghcr.io/timux/teamvault@sha256:73562e2bf908c2a0f4c253c07aff84b9e6ee19a548c9747b0d69f10a801bdd30}
     pull_policy: ${TEAMVAULT_PULL_POLICY:-missing}
     container_name: teamvault
     ports:
