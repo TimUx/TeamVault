@@ -1,7 +1,5 @@
 # Phase 9–13 Security Self-Check
 
-> **Hinweis:** Die Browser-Erweiterung, die einige Zeilen nennen, ist nicht mehr Teil des Projekts.
-
 ## Phase 9 – Hardening
 
 | # | Check | Status |
@@ -12,7 +10,6 @@
 | 9.4 | CSP, nosniff, frame-ancestors, HSTS when HTTPS | OK |
 | 9.5 | Sessions persisted to `data/sessions.json` | OK |
 | 9.6 | Rate-limit by host (not host:port); multi-node note in docs | OK |
-| 9.7 | Extension optional_host_permissions + Firefox gecko id | OK |
 | 9.8 | CI `govulncheck` + Trivy image scan (HIGH/CRITICAL) | OK |
 
 ## Phase 10 – UX
@@ -24,7 +21,6 @@
 | 10.3 | Client-side title search | OK |
 | 10.4 | Idle lock overlay (no alert) | OK |
 | 10.5 | Recovery-kit copy/download | OK |
-| 10.6 | Extension autofill + browser polyfill | OK |
 | 10.7 | TOTP secret collapsed by default | OK |
 
 ## Phase 11 – Performance
@@ -63,6 +59,5 @@
 |---|--------|--------|
 | P1 | `RotateSecret` atomic; empty/invalid envelopes rejected before mutate | OK |
 | P2 | API-Key scopes `read` / `vault` / `admin` enforced | OK |
-| P3 | Extension Fill **and** Copy host-gated | OK |
 | P4 | Export Klartext-Confirm; critical audit fail-hard | OK |
 | P5 | Live-Pentest / externes Audit | Offen (Prozess) |

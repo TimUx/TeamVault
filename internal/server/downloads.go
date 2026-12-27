@@ -4,6 +4,7 @@ import (
 	"mime"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/teamvault/teamvault/internal/clients"
@@ -17,11 +18,6 @@ func (a *API) handleDownloads(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel := strings.TrimPrefix(r.URL.Path, "/downloads/")
-	rel = filepath.Clean(filepath.FromSlash(rel))
-	if rel == "." || strings.HasPrefix(rel, "..") {
-		http.NotFound(w, r)
-		return
-	}
 	if rel == "SHA256SUMS" { // always about the files as they are served now
 		sums, err := downloadSums.List(filepath.Join(a.App.DataDir, "downloads"))
 		if err != nil {
@@ -31,6 +27,11 @@ func (a *API) handleDownloads(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(sums)
+		return
+	}
+	// Only publish client binaries, even if the directory contains older files.
+	if !slices.Contains(clients.BundledArtifactNames, rel) || strings.HasSuffix(rel, ".version") {
+		http.NotFound(w, r)
 		return
 	}
 	full := filepath.Join(a.App.DataDir, "downloads", rel)

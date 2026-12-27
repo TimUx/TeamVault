@@ -33,9 +33,8 @@ clients/desktop/frontend/wailsjs/
 # Local-only internals (never publish)
 /vendor/
 /certs/
-# Old local extension signing key — never commit
-clients/extension/
-clients/*.pem
+# Local signing keys
+clients/**/*.pem
 scripts/corp-proxy.local.ps1
 /.gitea/
 scripts/sync-github-to-gitea.ps1

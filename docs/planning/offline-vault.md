@@ -80,7 +80,7 @@ Kein zweites Backup-Passwort (im Gegensatz zu `.tvbak`). Unlock-Pfad bleibt der 
 |--------|--------|
 | Nur Service Worker cached `/api/secrets` | Ungeeignet: Session-gebunden, schwer zu TTL/Wipe, Klartext-Risiko falls je Metadaten klar wären; SW soll **keine** Vault-API cachen |
 | Nur IndexedDB ohne PWA | Daten da, aber ohne installierte PWA-Shell fehlen nach Browser-Neustart weiterhin die benötigten App-Assets |
-| Native App / Extension als einziger Offline-Weg | Extension hat eigenen Origin (kein shared IndexedDB); native Apps sind Roadmap-deferred |
+| Native App als einziger Offline-Weg | Native Apps sind Roadmap-deferred |
 | `.tvbak` automatisch nach Disk schreiben | UX schlecht; Klartext-in-Hülle; Restore-Semantik falsch |
 | Write-Queue (offline anlegen/ändern) | Konflikte, Audit, Rotation/Entzug — **nicht v1** |
 
@@ -183,10 +183,7 @@ Installation: Knopf bzw. Anleitung unter **Einstellungen → App installieren**,
 |--------|----|--------|
 | Web-UI | IndexedDB + PWA, read-only offline | Optional Schreib-Queue |
 | Desktop | STANDARD mit lokaler, verschlüsselter Kopie, read-only offline | Native FIDO2- und TPM-Integration |
-| Browser-Extension | unverändert (Memory-only, Zero-Knowledge im SW) | Eigener Cache im Extension-Origin, nicht mit Web teilen |
 | `tvcli` | unverändert | `tvcli vault sync` → Datei analog Snapshot (Ciphertext) |
-
-Kein Shared-Storage zwischen Web und Extension (verschiedene Origins). Bewusst getrennt halten.
 
 ---
 
@@ -223,7 +220,6 @@ Noch nicht verbaut, in Admin-UI-Defaults festzulegen:
 1. Default `offline_cache_allowed` an oder aus (Compliance-Tenants)?
 2. ~~Default TTL 7 vs. 30 Tage?~~ Entschieden: 30 Tage, plattformweit einstellbar.
 3. Logout: Cache behalten vs. immer wischen (Empfehlung: behalten + expliziter Wipe)?
-4. Extension-Offline in derselben Phase oder bewusst Web-first?
 
 ---
 

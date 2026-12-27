@@ -18,7 +18,7 @@ Secrets und Titel werden nur auf dem Gerät der Benutzer entschlüsselt, der Ser
 | **Offline** | Verschlüsselte Kopie zum Lesen ohne Netz in Web-App und Desktop; Web-UI als App installierbar (PWA: Windows, Linux, macOS, Android, iOS) |
 | **Admin** | User/Gruppen, Firmen-CA, LDAP, SSO, SMTP, Krypto/Policy, Audit, API-Keys (`read`/`vault`/`admin`), Tenants, Storage-Migration, Instanz-Backup/Restore |
 | **Clients** | Web-UI, CLI (`tvcli`), Desktop-App (Linux/Windows, reine Vault-Funktionen, Offline-Cache, Tray, Autostart) |
-| **Nicht enthalten** | Browser-Erweiterung (kein automatisches Ausfüllen) und PostgreSQL; gespeichert wird in SQLite oder JSON |
+| **Datenspeicher** | SQLite (Standard) oder JSON. PostgreSQL ist optional vorgesehen und derzeit nicht implementiert. |
 
 ![Vault mit Sidebar und Secrets](docs/images/vault-secrets.png)
 

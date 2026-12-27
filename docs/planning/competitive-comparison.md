@@ -31,7 +31,7 @@ TeamVault löst dasselbe Kernproblem wie **Bitwarden**, **Vaultwarden** und **Pa
 | **Passbolt** | Open-Source Team-Password-Manager, OpenPGP, stark bei Kollaboration/Sharing, Self-Host |
 | **KeePassXC** | Lokale Datei-DB, kein Server-Multi-User-Modell |
 | **1Password / Proton Pass** | Polierte SaaS; UX-Benchmark, andere Betriebsform |
-| **TeamVault** | Interner Multi-Tenant-ZK-Manager, eigene API, Go, Web + CLI + Extension-MVP |
+| **TeamVault** | Interner Multi-Tenant-ZK-Manager, eigene API, Go, Web + CLI + Desktop |
 
 ---
 
@@ -43,7 +43,7 @@ TeamVault löst dasselbe Kernproblem wie **Bitwarden**, **Vaultwarden** und **Pa
 | Bitwarden | **Gering–mittel** | Gleiches Problem, anderes Protokoll & Ökosystem |
 | Vaultwarden | **Gering** (als Drop-in) | Erwartet BW-Clients; TeamVault ist kein Ersatz |
 | KeePassXC | **Gering** | Lokal vs. Server-Team |
-| 1Password Biz | **Gering** (Architektur) / **hoch** als UX-Vorbild | Autofill, Org-Navigation |
+| 1Password Biz | **Gering** (Architektur) / **hoch** als UX-Vorbild | Org-Navigation |
 
 ---
 
@@ -55,8 +55,6 @@ TeamVault löst dasselbe Kernproblem wie **Bitwarden**, **Vaultwarden** und **Pa
 | Self-hosted | ✓ | ✓ | ✓ Fokus | ✓ | — |
 | Multi-Tenant Instanz | ✓ | Orgs/Provider | via BW | Teams | — |
 | LDAP / SSO Login | LDAP-Bind, OIDC (Web) | Directory Connector | via BW | LDAP/SSO | — |
-| Browser Extension | MVP | Sehr reif | Sehr reif | Reif | begrenzt |
-| Autofill | Basis | Hoch | Hoch | Mittel–Hoch | Plugin |
 | Mobile Apps | — | ✓ | ✓ (BW) | ✓ | Ports |
 | CLI | tvcli | bw | bw | API/CLI | keepassxc-cli |
 | Collections/Ordner | — | ✓ | ✓ | Gruppen | Gruppen |
@@ -82,12 +80,11 @@ TeamVault löst dasselbe Kernproblem wie **Bitwarden**, **Vaultwarden** und **Pa
 
 ## Wo andere klar voraus sind
 
-1. **Extension + Autofill** (Bitwarden/Vaultwarden)  
-2. **Informationsarchitektur** (Collections, Suche, Generator, strukturierte Felder)  
-3. **Migration** (Import aus BW/KeePass/CSV)  
-4. **Mobile**  
-5. **Send / zeitlich begrenzte Shares** (Bitwarden)  
-6. **Kollaborations-UX** (Passbolt)
+1. **Informationsarchitektur** (Collections, Suche, Generator, strukturierte Felder)
+2. **Migration** (Import aus BW/KeePass/CSV)
+3. **Mobile**
+4. **Send / zeitlich begrenzte Shares** (Bitwarden)
+5. **Kollaborations-UX** (Passbolt)
 
 ---
 
@@ -97,7 +94,6 @@ TeamVault löst dasselbe Kernproblem wie **Bitwarden**, **Vaultwarden** und **Pa
 
 | Feature | Vorbild | Warum | Roadmap |
 |---------|---------|-------|---------|
-| Reife Extension + Autofill (Chrome/Edge/Firefox) | Bitwarden | Ohne das schwer gegen VW/BW zu gewinnen | Phase 10 |
 | Clientseitige Suche + Feld-UI + Copy | alle | Erwartungshaltung; OQ-12 | Phase 10 |
 | Passwort-Generator | alle | Geringer Aufwand | Phase 10 |
 | Ordner / Collections (ohne Gruppen-Passwort) | BW / Passbolt | Orientierung | **umgesetzt** |
@@ -111,8 +107,8 @@ TeamVault löst dasselbe Kernproblem wie **Bitwarden**, **Vaultwarden** und **Pa
 | Feature | Vorbild | Hinweis |
 |---------|---------|---------|
 | Bitwarden Send-ähnlich | Bitwarden | Eigenes Threat Model; nicht trivial — **deferred** |
-| PWA (installierbar, offline lesen) | BW / Passbolt | **umgesetzt**, kein Autofill in andere Apps |
-| Native Mobile Apps | BW / Passbolt | Nach Web/Extension — **deferred** |
+| PWA (installierbar, offline lesen) | BW / Passbolt | **umgesetzt** |
+| Native Mobile Apps | BW / Passbolt | Nach Web — **deferred** |
 | SCIM / IdP-Provisioning | BW Enterprise | Nur wenn Org es fordert — **deferred** |
 | Emergency Access / Family | Bitwarden | Teilweise durch Escrow/Kit abgedeckt |
 | Dark Theme (Vanilla-UI) | 1Password UX | Phase 13 (React abgesagt) |
@@ -154,6 +150,6 @@ TeamVault löst dasselbe Kernproblem wie **Bitwarden**, **Vaultwarden** und **Pa
 
 Die Vergleichslücken decken sich mit [roadmap-phase9plus.md](roadmap-phase9plus.md):
 
-1. Phase 10–12 Kern: Extension/Autofill, Suche, Felder, Generator, Ordner, Import, Gruppen-Share, TOTP-in-Entry — **weitgehend umgesetzt**  
+1. Phase 10–12 Kern: Suche, Felder, Generator, Ordner, Import, Gruppen-Share, TOTP-in-Entry — **weitgehend umgesetzt**
 2. Ops: Install-One-Liner, GHCR-Compose, Instanz-Backup — **umgesetzt** (v1.1+)  
 3. Nicht: BW-Protokoll (Differenzierung behalten)

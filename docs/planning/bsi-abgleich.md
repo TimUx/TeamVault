@@ -25,7 +25,6 @@ Für selbst entwickelte Passwortmanager wurde keine eigene verbindliche BSI-Norm
 | Passwortbasierte Ableitung mit Argon2id (TR-02102-1 B.1.2), Inhalte mit AES-256-GCM (3.1) | Umgesetzt |
 | Automatische Sperre (4.6) | Ab Werk nach 5 Minuten |
 | Zwischenablage leeren (Prüfschema 37) | Ab Werk nach 12 Sekunden |
-| Exaktes Domain-Matching beim Ausfüllen (4.6) | Entfällt: Die Browser-Extension wurde im Dezember 2026 entfernt |
 | Wiederherstellung ohne Herstellerzugriff (4.7) | Recovery-Kit oder geteilter Notfallschlüssel |
 | Schreibkonflikte melden (6.1) | Umgesetzt |
 | Asymmetrische Verschlüsselung beim Teilen (6.1) | Umgesetzt |
@@ -39,7 +38,7 @@ Für selbst entwickelte Passwortmanager wurde keine eigene verbindliche BSI-Norm
 |---|---|---|---|---|
 | A1 | 2FA ist ab Werk nicht Pflicht | Untersuchung 4.6 („muss standardmäßig aktiviert sein“), ORP.4.A10, BER.5.9 | Bei neuen Installationen einschalten. Bei bestehenden Admins deutlich darauf hinweisen, nicht automatisch umstellen | klein |
 | A2 | Login- und Master-Passwort werden nur auf Länge und Zeichenarten geprüft; naheliegende Passwörter gehen durch | ORP.4.A8, BER.6.3 | Vorhandene Schwächeprüfung und eine mitgelieferte Sperrliste nutzen; beim Login-Passwort zusätzlich auf dem Server | klein |
-| A3 | Keine Stärkeanzeige beim Eintippen, weder beim Master-Passwort noch bei Einträgen | Untersuchung 4.6 („muss“), 6.1 | Anzeige in Web, Desktop und Extension, wo Passwörter gesetzt werden | klein |
+| A3 | Keine Stärkeanzeige beim Eintippen, weder beim Master-Passwort noch bei Einträgen | Untersuchung 4.6 („muss“), 6.1 | Anzeige in Web und Desktop, wo Passwörter gesetzt werden | klein |
 | A4 | Vom Admin vergebenes Login-Passwort muss nicht geändert werden, der Admin kennt es also weiter | ORP.4.A8, A11 | Als Einmalpasswort behandeln, Wechsel bei der nächsten Anmeldung erzwingen | mittel |
 | A5 | Anmeldeversuche nur fest begrenzt (10 je Minute und Konto), keine wachsende Verzögerung | ORP.4.A13 | Wartezeit je Konto steigern, Benutzer über Fehlversuche informieren. Keine Dauersperre, sonst können Fremde Konten aussperren | mittel |
 
@@ -56,7 +55,6 @@ Für selbst entwickelte Passwortmanager wurde keine eigene verbindliche BSI-Norm
 ### Was nach Stufe A und B bleibt
 
 - **Bestehende Installationen** werden nicht umgestellt. Admins sehen einen Hinweis und schalten 2FA-Pflicht und Backups selbst ein.
-- **A3:** Die Extension setzt keine Passwörter und braucht deshalb keine Anzeige.
 - **B1:** Der Abgleich braucht eine eigene Liste, die der Betreiber herunterlädt. Der TeamVault-Server sieht dabei Teil-Hashes (5 von 40 Zeichen).
 - **B3:** Desktop und CLI können keine Passkeys. Wer der Pflicht unterliegt, nutzt nur die Web-Oberfläche.
 - **B4:** Frühere Versionen, Papierkorb und Secrets anderer behalten ihre Datenschlüssel. Alte Kopien bleiben lesbar.

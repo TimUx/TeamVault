@@ -53,7 +53,7 @@ Jeder Schritt hält den **Entwurf nur clientseitig** (Browser-Session), damit Re
 | Option | Eingaben |
 |--------|----------|
 | SQLite (Default) | Dateipfad (Default unter Data-Dir) |
-| PostgreSQL | Host, Port, DB, User, Password, TLS-Optionen |
+| PostgreSQL (optional geplant) | Host, Port, DB, User, Password, TLS-Optionen |
 | Encrypted JSON | Verzeichnispfad |
 
 - Connectivity-Test-Button vor Weiter.

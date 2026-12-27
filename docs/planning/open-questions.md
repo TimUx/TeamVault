@@ -275,7 +275,7 @@ Antwort: Nein, nicht für den ersten Prod-Release nötig – ihr hattet 2FA/Pass
 
 **Annahme:** Zero-Knowledge schützt Ciphertexts in DB/Backup und ehrliche Persistenz. Der Server, der `app.js` / `cryptocore.js` ausliefert, kann theoretisch beliebigen Client-Code unterschieben.
 
-**Frage:** Ist das Residualrisiko akzeptiert, oder soll ein zusätzliches Vertrauensmodell (signierte Clients, Extension-only, CLI-only) der Default werden?
+**Frage:** Ist das Residualrisiko akzeptiert, oder soll ein zusätzliches Vertrauensmodell (signierte Clients, CLI-only) der Default werden?
 
 **Antwort (Umsetzung 2026-09):** Akzeptiert und dokumentiert (`crypto-design.md` §8). Geschlossen werden Angriffe, die **ohne** JS-Manipulation funktionieren (Pubkey-TOFU, kein stilles Gruppen-Wrap, Escrow-Replace nur k-aus-n, API-Key-Scopes, Setup-Token). Ein kompromittiertes Release bleibt außerhalb des ZK-Versprechens.
 

@@ -7,7 +7,7 @@
 
 ## 1. Ziele
 
-- Ein Storage-Interface, das **SQLite**, **PostgreSQL** und ein **verschlüsseltes JSON-File-Backend** austauschbar macht.
+- Ein Storage-Interface, das **SQLite**, ein **verschlüsseltes JSON-File-Backend** und optional später **PostgreSQL** austauschbar macht.
 - Verschlüsselungslogik der Vault-Secrets ist dem Backend **nicht** bekannt und dort nicht implementiert.
 - Backend-Wahl und Migration zur Laufzeit über Admin-UI, ohne Rebuild.
 - Jedes Backend speichert für Vault-Inhalte nur **Ciphertext + notwendige Metadaten**.
@@ -90,7 +90,7 @@ Go-Module: Standard-`GOPROXY` (`https://proxy.golang.org,direct`).
 | Backend | Stärken | Grenzen |
 |---------|---------|---------|
 | **SQLite** | Einfachster Start, Single-Node, Datei-Backup | Weniger parallel writes; HA begrenzt |
-| **PostgreSQL** | Multi-Writer, Ops-Reife, Backups | Externe DB-Abhängigkeit |
+| **PostgreSQL** (optional geplant) | Multi-Writer, Ops-Reife, Backups | Externe DB-Abhängigkeit |
 | **Encrypted JSON** | Portable Datei, Air-Gap-freundlich | Skalierung/Query-Leistung; Datei-Locking |
 
 JSON-Backend: Datei(en) mit Container-Verschlüsselung (Config-/Storage-Key nach Unlock), Inhalt weiterhin Vault-Ciphertexts – doppelte Schicht ist OK, ersetzt aber nicht Client-Crypto.
