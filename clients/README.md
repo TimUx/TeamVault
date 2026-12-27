@@ -47,15 +47,15 @@ go run ./cmd/tvcli secrets create -title "VPN" -username alice
 go run ./cmd/tvcli secrets update -id sec_… -title "VPN neu" -notes "…"
 go run ./cmd/tvcli secrets create -title "Git" -username git `
   -url https://git.example.local -ssh-private-file .\id_ed25519 -tags infra,git
-go run ./cmd/tvcli secrets create -title "S3" -s3-access AKIA… -s3-secret … `
-  -cert-file .\tls.crt -extra secret=AppToken:s3cr3t
+go run ./cmd/tvcli secrets create -title "S3" -s3-access AKIA… -s3-secret-file .\s3.key `
+  -cert-file .\tls.crt -extra-file secret=AppToken:.\token.txt
 go run ./cmd/tvcli version
 # oder API-Key:
 $env:TEAMVAULT_API_KEY = "tvk_…"
 go run ./cmd/tvcli whoami
 ```
 
-`secrets create` Flags (Auswahl): `-urls`, `-url` (wiederholbar), `-notes`, `-totp`, `-tags`, `-favorite`, `-folder`, `-visibility private|shared`, `-share-user` / `-share-group` (wiederholbar), `-ssh-private[-file]`, `-ssh-public[-file]`, `-s3-access`, `-s3-secret`, `-cert[-file]`, `-extra` / `-extra-file` (`type=label:value`). `secrets update -id …` ändert nur gesetzte Felder. `secrets list` nutzt paginierte API-Antworten. `secrets get` gibt den Payload als JSON aus.
+`secrets create` Flags (Auswahl): `-urls`, `-url` (wiederholbar), `-notes`, `-totp-file`, `-tags`, `-favorite`, `-folder`, `-visibility private|shared`, `-share-user` / `-share-group` (wiederholbar), `-ssh-private-file`, `-ssh-public[-file]`, `-s3-access`, `-s3-secret-file`, `-cert[-file]`, `-extra` (`text=label:value`) / `-extra-file` (`type=label:path`). `secrets update -id …` ändert nur gesetzte Felder. `secrets list` nutzt paginierte API-Antworten. `secrets get` gibt den Payload als JSON aus.
 
 ## Desktop-App (`clients/desktop`)
 
