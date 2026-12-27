@@ -375,3 +375,20 @@ func (s *Store) UpdateWebAuthnSignCount(ctx context.Context, tenant store.Tenant
 	_, err := s.db.ExecContext(ctx, `UPDATE webauthn_credentials SET sign_count = ? WHERE tenant_id = ? AND id = ? AND sign_count <= ?`, signCount, tenant, id, signCount)
 	return err
 }
+
+func (s *Store) UpdateUserWithAudit(ctx context.Context, before, after store.UserRecord, audit store.AuditEvent) error {
+	return s.atomically(ctx, func(t *Store) error {
+		current, err := t.GetUser(ctx, before.TenantID, before.ID)
+		if err != nil {
+			return err
+		}
+		merged, changed, err := store.MergeKeyChange(*current, before, after, audit)
+		if err != nil || !changed {
+			return err
+		}
+		if err := t.UpsertUser(ctx, merged); err != nil {
+			return err
+		}
+		return s.insertAuditTx(ctx, t.q.(*sql.Tx), &audit)
+	})
+}

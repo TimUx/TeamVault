@@ -1288,3 +1288,30 @@ func (s *Store) ImportSnapshot(_ context.Context, snap store.StoreSnapshot, mode
 }
 
 var _ store.VaultStore = (*Store)(nil)
+
+func (s *Store) UpdateUserWithAudit(ctx context.Context, before, after store.UserRecord, audit store.AuditEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	key := userKey(before.TenantID, before.ID)
+	current, ok := s.data.Users[key]
+	if !ok {
+		return store.ErrNotFound
+	}
+	merged, changed, err := store.MergeKeyChange(current, before, after, audit)
+	if err != nil || !changed {
+		return err
+	}
+	merged.UpdatedAt = time.Now().UTC()
+	events, head := s.data.Audit, s.data.AuditHead
+	s.data.Users[key] = merged
+	s.appendAuditLocked(&audit)
+	if err := s.flush(); err != nil {
+		s.data.Users[key] = current
+		s.data.Audit, s.data.AuditHead = events, head
+		return err
+	}
+	return nil
+}

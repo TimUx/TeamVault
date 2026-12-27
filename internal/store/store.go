@@ -400,6 +400,9 @@ type VaultStore interface {
 	// after, see MergeUser. ErrConflict: someone else changed one of them or
 	// the roles.
 	UpdateUser(ctx context.Context, before, after UserRecord) error
+	// UpdateUserWithAudit saves a key change and its completion event together.
+	// Replaying an already applied change must not append a second event.
+	UpdateUserWithAudit(ctx context.Context, before, after UserRecord, audit AuditEvent) error
 	GetUser(ctx context.Context, tenant TenantID, id UserID) (*UserRecord, error)
 	GetUserByUsername(ctx context.Context, tenant TenantID, username string) (*UserRecord, error)
 	// GetUserBySSOSubject finds the account linked to a single sign-on identity.
