@@ -3,7 +3,7 @@
 Schnelle Erstinstallation (Unlock-Keyfile, `.env`, Start).  
 Betrieb und Admin-Themen danach: [Admin Guide](admin-guide.md).
 
-**Entwickler:** Timo Braun · Repo: [github.com/TimUx/TeamVault](https://github.com/TimUx/TeamVault) · aktuelle Release-Tags: `v1.6.5` und neuer
+**Entwickler:** Timo Braun · Repo: [github.com/TimUx/TeamVault](https://github.com/TimUx/TeamVault) · [Releases](https://github.com/TimUx/TeamVault/releases)
 
 ## Welche Variante?
 
@@ -148,11 +148,13 @@ vault.firma.local {
 
 Danach Administration → **Zugriff & Proxy → Proxy-Header vertrauen** einschalten. Läuft der Proxy auf einem anderen Rechner, `TEAMVAULT_PUBLISH_BIND` auf die Adresse dieses Rechners setzen und den Port per Firewall auf den Proxy beschränken.
 
-**Image pinnen (empfohlen für Prod):**
+**Image für v1.8.1 festlegen**
+
+Die Compose-Vorlage und `.env.example` verwenden den folgenden Digest. Bei einem Update nur die Zeile `TEAMVAULT_IMAGE` in der bestehenden `.env` ersetzen.
 
 ```bash
 # in .env
-TEAMVAULT_IMAGE=ghcr.io/timux/teamvault@sha256:73562e2bf908c2a0f4c253c07aff84b9e6ee19a548c9747b0d69f10a801bdd30
+TEAMVAULT_IMAGE=ghcr.io/timux/teamvault@sha256:d585abc60b10c3d7b696bbfd2f61f96766d2ec1e10f815ff6e037878d561578d
 ```
 
 **Ohne Internet:** Image auf einem Rechner mit Internet holen und übertragen:
@@ -170,7 +172,7 @@ CI-Tags:
 | Event | Beispiel-Tags |
 |-------|----------------|
 | Push `main` (`docker.yml`) | `main`, `sha-…` — Entwicklungsstand, nicht für den Betrieb |
-| Release `v1.6.5` (`release.yml`) | `1.6.5`, `1.6`, `latest` — mit Cosign signiert, siehe [release-verification.md](release-verification.md#container-image) |
+| Release `v1.8.1` (`release.yml`) | `1.8.1`, `1.8`, `latest` — mit Cosign signiert, siehe [release-verification.md](release-verification.md#container-image) |
 
 **Prod:** Unlock immer als Keyfile/Secret-Mount. Die Env-Variable `TEAMVAULT_MASTER_UNLOCK_KEY` (Key-Bytes direkt) ist nur Dev/Test-Fallback — die Install-Skripte setzen sie bewusst nicht.
 
