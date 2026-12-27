@@ -84,6 +84,9 @@ func TestKeyChangeAudit(t *testing.T) {
 			if u := get(); u.DisplayName != "concurrent" || u.RecoveryRequestJSON != "" || string(u.EncryptedPrivateKey) != "sealed" {
 				t.Fatal("incorrect merge")
 			}
+			current := get()
+			event.Action = "vault.change_master"
+			must(v.UpdateUserWithAudit(ctx, current, current, event))
 			after.EncryptedPrivateKey = []byte("conflict")
 			if err := v.UpdateUserWithAudit(ctx, before, after, event); !errors.Is(err, store.ErrConflict) {
 				t.Fatalf("expected conflict: %v", err)

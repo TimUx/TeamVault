@@ -383,8 +383,20 @@ func (s *Store) UpdateUserWithAudit(ctx context.Context, before, after store.Use
 			return err
 		}
 		merged, changed, err := store.MergeKeyChange(*current, before, after, audit)
-		if err != nil || !changed {
+		if err != nil {
 			return err
+		}
+		if !changed {
+			// A confirmed first request is auditable even if the client
+			// sent its current envelope. A retry already has a completion.
+			var recorded bool
+			err := t.q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM audit_events
+WHERE tenant_id=? AND resource_type='user' AND resource_id=? AND action IN ('vault.change_master','recovery.finish'))`,
+				before.TenantID, before.ID).Scan(&recorded)
+			if err != nil || recorded {
+				return err
+			}
+			return s.insertAuditTx(ctx, t.q.(*sql.Tx), &audit)
 		}
 		if err := t.UpsertUser(ctx, merged); err != nil {
 			return err

@@ -218,6 +218,10 @@ func TestFindingLastingChangesNeedConfirmation(t *testing.T) {
 			t.Fatalf("%s confirmed: HTTP %d %v", path, code, res)
 		}
 	}
+	// A retry after a lost response must not add another completion.
+	if code, _ := postJSONCookieStatus(t, e.url+"/api/vault/change-master", master, e.admin); code != http.StatusOK {
+		t.Fatalf("master change retry: HTTP %d", code)
+	}
 	if n := len(e.audit("vault.change_master")); n != 1 {
 		t.Fatalf("%d master password changes", n)
 	}

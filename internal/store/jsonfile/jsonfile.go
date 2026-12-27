@@ -1301,10 +1301,18 @@ func (s *Store) UpdateUserWithAudit(ctx context.Context, before, after store.Use
 		return store.ErrNotFound
 	}
 	merged, changed, err := store.MergeKeyChange(current, before, after, audit)
-	if err != nil || !changed {
+	if err != nil {
 		return err
 	}
-	merged.UpdatedAt = time.Now().UTC()
+	if !changed && slices.ContainsFunc(s.data.Audit, func(e store.AuditEvent) bool {
+		return e.TenantID == before.TenantID && e.ResourceType == "user" && e.ResourceID == string(before.ID) &&
+			(e.Action == "vault.change_master" || e.Action == "recovery.finish")
+	}) {
+		return nil
+	}
+	if changed {
+		merged.UpdatedAt = time.Now().UTC()
+	}
 	events, head := s.data.Audit, s.data.AuditHead
 	s.data.Users[key] = merged
 	s.appendAuditLocked(&audit)
