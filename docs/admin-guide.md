@@ -72,7 +72,7 @@ chmod 644 secrets/teamvault_unlock   # Image = nonroot (UID 65532); Verzeichnis 
 # .env enthält z. B.:
 #   TEAMVAULT_UNLOCK_KEY_HOST=./secrets/teamvault_unlock
 #   TEAMVAULT_PUBLISH_PORT=8080
-#   TEAMVAULT_IMAGE=ghcr.io/timux/teamvault@sha256:73562e2bf908c2a0f4c253c07aff84b9e6ee19a548c9747b0d69f10a801bdd30
+#   TEAMVAULT_IMAGE=ghcr.io/timux/teamvault@sha256:d585abc60b10c3d7b696bbfd2f61f96766d2ec1e10f815ff6e037878d561578d
 ```
 
 ```powershell
@@ -86,7 +86,7 @@ New-Item -ItemType Directory -Force secrets | Out-Null
 | `TEAMVAULT_MASTER_UNLOCK_KEY_FILE` | Pfad zum Keyfile (Prod / Go) |
 | `TEAMVAULT_MASTER_UNLOCK_KEY` | Nur Dev/Test-Fallback (Key-Bytes in Env) |
 | `TEAMVAULT_PUBLISH_PORT` / `TEAMVAULT_UNLOCK_KEY_HOST` | Docker Compose via `.env` |
-| `TEAMVAULT_IMAGE` | GHCR-Image, z. B. `ghcr.io/timux/teamvault:1.6.5` |
+| `TEAMVAULT_IMAGE` | GHCR-Image mit festem Digest wie im Beispiel oben |
 | `TEAMVAULT_PUBLISH_BIND` | Host-Adresse des Ports, Default `127.0.0.1` (nur dieser Rechner) |
 | `TEAMVAULT_PULL_POLICY` | Default `missing` (Update nur mit `docker compose pull`) |
 
@@ -508,7 +508,7 @@ Siehe [Installationsanleitung](install-guide.md) und Root-[README](../README.md#
 - Volume `/data` — Vault/Config
 - Unlock-Datei → `/run/secrets/teamvault_unlock` (read-only), Host-Pfad über `TEAMVAULT_UNLOCK_KEY_HOST`
 
-Die Compose-Vorlage bindet das Image von Release 1.8.0 über seinen Digest. Der Release-Installer setzt die jeweilige Versionsnummer. Bestehende Installationen behalten beim Austausch der Compose-Datei die Angaben in `.env`. Dort vor dem Update `TEAMVAULT_IMAGE` auf den geprüften Digest des Ziel-Releases setzen. Ein Pull allein wechselt die festgelegte Version nicht.
+Die Compose-Vorlage bindet das Image von Release 1.8.1 über seinen Digest. Der Release-Installer setzt die jeweilige Versionsnummer. Bestehende Installationen behalten beim Austausch der Compose-Datei die Angaben in `.env`. Dort vor dem Update `TEAMVAULT_IMAGE` auf den geprüften Digest des Ziel-Releases setzen. Ein Pull allein wechselt die festgelegte Version nicht.
 
 Der Container läuft ohne Root, mit schreibgeschütztem Dateisystem, ohne Capabilities und mit eigenem Healthcheck (`docker ps` zeigt `healthy`). Der Port liegt nur auf `127.0.0.1`; siehe [Installationsanleitung](install-guide.md#env-und-unlock-key) für den HTTPS-Proxy und Server ohne Internet.
 
