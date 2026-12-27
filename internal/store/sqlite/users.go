@@ -375,3 +375,54 @@ func (s *Store) UpdateWebAuthnSignCount(ctx context.Context, tenant store.Tenant
 	_, err := s.db.ExecContext(ctx, `UPDATE webauthn_credentials SET sign_count = ? WHERE tenant_id = ? AND id = ? AND sign_count <= ?`, signCount, tenant, id, signCount)
 	return err
 }
+
+func (s *Store) UpdateUserWithAudit(ctx context.Context, before, after store.UserRecord, audit store.AuditEvent) error {
+	return s.atomically(ctx, func(t *Store) error {
+		current, err := t.GetUser(ctx, before.TenantID, before.ID)
+		if err != nil {
+			return err
+		}
+		merged, changed, err := store.MergeKeyChange(*current, before, after, audit)
+		if err != nil {
+			return err
+		}
+		if !changed {
+			// A confirmed first request is auditable even if the client
+			// sent its current envelope. A retry already has a completion.
+			var recorded bool
+			err := t.q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM audit_events
+WHERE tenant_id=? AND resource_type='user' AND resource_id=? AND action IN ('vault.change_master','recovery.finish'))`,
+				before.TenantID, before.ID).Scan(&recorded)
+			if err != nil || recorded {
+				return err
+			}
+			return s.insertAuditTx(ctx, t.q.(*sql.Tx), &audit)
+		}
+		if err := t.UpsertUser(ctx, merged); err != nil {
+			return err
+		}
+		return s.insertAuditTx(ctx, t.q.(*sql.Tx), &audit)
+	})
+}
+
+func (s *Store) Initialize(ctx context.Context, p store.InitialSetup) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	return s.atomically(ctx, func(t *Store) error {
+		var occupied bool
+		if err := t.q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tenants) OR EXISTS(SELECT 1 FROM users) OR EXISTS(SELECT 1 FROM audit_events)`).Scan(&occupied); err != nil {
+			return err
+		}
+		if occupied {
+			return store.ErrConflict
+		}
+		if err := t.PutTenant(ctx, p.Tenant); err != nil {
+			return err
+		}
+		if err := t.UpsertUser(ctx, p.Admin); err != nil {
+			return err
+		}
+		return s.insertAuditTx(ctx, t.q.(*sql.Tx), &p.Event)
+	})
+}

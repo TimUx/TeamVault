@@ -25,7 +25,7 @@ var slugRe = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 // ValidSlug reports whether s can name a tenant in login and links.
 func ValidSlug(s string) bool { return slugRe.MatchString(s) }
 
-// CommitRequest is the atomic wizard payload (OQ-05).
+// CommitRequest is the wizard payload (OQ-05).
 type CommitRequest struct {
 	Storage struct {
 		Backend string `json:"backend"`
@@ -61,6 +61,9 @@ func Commit(ctx context.Context, app *bootstrap.Result, req CommitRequest) (*Com
 	if app.Config.Initialized {
 		return nil, errors.New("already initialized")
 	}
+	if app.Config.PendingSetup != nil {
+		return nil, errors.New("Einrichtung vorgemerkt. Speicher prüfen und Server neu starten.")
+	}
 	if err := validate(req); err != nil {
 		return nil, err
 	}
@@ -89,14 +92,6 @@ func Commit(ctx context.Context, app *bootstrap.Result, req CommitRequest) (*Com
 	uid := store.UserID(newID("usr"))
 	slug := strings.TrimSpace(req.Tenant.Slug)
 
-	app.Config.Storage = configstore.StorageConfig{Backend: backend, DSN: dsn}
-	if err := app.ConfigStore.Save(app.Config); err != nil {
-		return nil, err
-	}
-	if err := app.ReopenVault(); err != nil {
-		return nil, fmt.Errorf("reopen store: %w", err)
-	}
-
 	hash, err := password.Hash(req.Admin.Password, password.Default)
 	if err != nil {
 		return nil, err
@@ -111,30 +106,26 @@ func Commit(ctx context.Context, app *bootstrap.Result, req CommitRequest) (*Com
 		escrow = true
 	}
 
-	if err := app.Vault.PutTenant(ctx, store.Tenant{
+	tenant := store.Tenant{
 		ID: tid, Name: strings.TrimSpace(req.Tenant.Name), Slug: slug,
 		RecoveryMode: recMode, EscrowAllowed: escrow, Status: "active",
-	}); err != nil {
-		return nil, err
 	}
 
 	roles, _ := json.Marshal([]string{"platform_admin", "tenant_admin"})
-	if err := app.Vault.UpsertUser(ctx, store.UserRecord{
+	admin := store.UserRecord{
 		ID: uid, TenantID: tid,
 		Username:    strings.TrimSpace(req.Admin.Username),
 		DisplayName: strings.TrimSpace(req.Admin.DisplayName),
 		Email:       strings.TrimSpace(req.Admin.Email),
 		AuthBackend: "local", LocalPasswordHash: hash, Status: "pending_onboarding",
 		RolesJSON: string(roles),
-	}); err != nil {
-		return nil, err
 	}
 
-	_ = app.Vault.AppendAudit(ctx, store.AuditEvent{
+	event := store.AuditEvent{
 		ID: newID("aud"), TenantID: tid, ActorID: string(uid),
 		Action: "setup.commit", ResourceType: "tenant", ResourceID: string(tid),
 		CreatedAt: time.Now().UTC(),
-	})
+	}
 
 	policy := map[string]any{"totp_required": req.Require2FA == nil || *req.Require2FA}
 	if req.AutoBackup == nil || *req.AutoBackup {
@@ -152,9 +143,8 @@ func Commit(ctx context.Context, app *bootstrap.Result, req CommitRequest) (*Com
 	if err != nil {
 		return nil, err
 	}
-	app.Config.Extra = extra
-	app.Config.Initialized = true
-	if err := app.ConfigStore.Save(app.Config); err != nil {
+	storage := configstore.StorageConfig{Backend: backend, DSN: dsn}
+	if err := app.BeginSetup(ctx, storage, store.InitialSetup{Tenant: tenant, Admin: admin, Event: event, Extra: extra}); err != nil {
 		return nil, err
 	}
 	return &CommitResult{TenantID: tid, UserID: uid}, nil

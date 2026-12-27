@@ -35,7 +35,15 @@ func (a *API) handleSetupCommit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "invalid setup token")
 		return
 	}
+	// Serialize setup with other requests, background jobs and store swaps.
+	defer a.lockVault()()
+	if a.App.Config.Initialized || !bootstrap.SetupTokenValid(a.App.DataDir, token) {
+		writeErr(w, http.StatusConflict, "Die Einrichtung ist nicht mehr verfügbar.")
+		return
+	}
+	a.configMu.Lock()
 	res, err := setup.Commit(r.Context(), a.App, req)
+	a.configMu.Unlock()
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return

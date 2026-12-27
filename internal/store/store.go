@@ -188,7 +188,7 @@ type AuditEvent struct {
 	ResourceID   string
 	IP           string
 	UserAgent    string
-	Metadata     json.RawMessage
+	Metadata     json.RawMessage `json:",omitempty"`
 	CreatedAt    time.Time
 	// Position and keyed hash in the AuditChain, set by the store. Seq is 0 for
 	// entries outside the chain.
@@ -381,6 +381,9 @@ func ValidateAudit(e *AuditEvent) error {
 type VaultStore interface {
 	Close() error
 
+	// Initialize writes the initial tenant, account and audit record together.
+	Initialize(context.Context, InitialSetup) error
+
 	// UpdateTenant is UpdateUser for tenants.
 	UpdateTenant(ctx context.Context, before, after Tenant) error
 	// PutTenant writes the whole record: for new tenants only. It preserves an existing offline key requirement. Change that
@@ -400,6 +403,9 @@ type VaultStore interface {
 	// after, see MergeUser. ErrConflict: someone else changed one of them or
 	// the roles.
 	UpdateUser(ctx context.Context, before, after UserRecord) error
+	// UpdateUserWithAudit saves a key change and its completion event together.
+	// Replaying an already applied change must not append a second event.
+	UpdateUserWithAudit(ctx context.Context, before, after UserRecord, audit AuditEvent) error
 	GetUser(ctx context.Context, tenant TenantID, id UserID) (*UserRecord, error)
 	GetUserByUsername(ctx context.Context, tenant TenantID, username string) (*UserRecord, error)
 	// GetUserBySSOSubject finds the account linked to a single sign-on identity.

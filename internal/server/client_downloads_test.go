@@ -137,3 +137,30 @@ func TestVersionedDesktopDownload(t *testing.T) {
 		})
 	}
 }
+
+func TestDownloadsOnlyServesClientBinaries(t *testing.T) {
+	dir := t.TempDir()
+	api := &API{App: &bootstrap.Result{DataDir: dir}}
+	for _, tc := range []struct {
+		name string
+		want int
+	}{
+		{"tvcli-linux-amd64", http.StatusOK},
+		{"teamvault-desktop-linux-amd64.version", http.StatusNotFound},
+		{"other.zip", http.StatusNotFound},
+		{"archive/tvcli-linux-amd64", http.StatusNotFound},
+	} {
+		file := filepath.Join(dir, "downloads", tc.name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("test"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		api.handleDownloads(rec, httptest.NewRequest(http.MethodGet, "/downloads/"+tc.name, nil))
+		if rec.Code != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.name, rec.Code, tc.want)
+		}
+	}
+}

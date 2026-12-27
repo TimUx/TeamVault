@@ -129,7 +129,7 @@ Autorisierung = lokal. LDAP-Gruppenmitgliedschaften werden im MVP **komplett ign
 
 ### 2.15 Client-Integration (Plattform-Policy)
 
-- **CLI-Integration anzeigen** / **Browser-Extension-Integration anzeigen** — steuert Sichtbarkeit in Konto, Hilfe und Nav (Default: aus)
+- **CLI-Integration anzeigen** / **Desktop-Integration anzeigen** — steuert Sichtbarkeit in Konto, Hilfe und Nav (Default: aus)
 - `/downloads/` und IT-Rollout unabhängig davon (Air-Gap-freundlich)
 
 ---

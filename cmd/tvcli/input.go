@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -64,27 +63,6 @@ func openTerminal() (in *os.File, done func(), err error) {
 		return nil, nil, errors.New("für die Passwortabfrage wird ein Terminal benötigt")
 	}
 	return f, func() { _ = f.Close() }, nil
-}
-
-// secretArgs are flags that carry a secret in the argument itself.
-var secretArgs = map[string]string{
-	"api-key":     "-api-key-file oder TEAMVAULT_API_KEY",
-	"password":    "-password-file",
-	"totp":        "-totp-file",
-	"ssh-private": "-ssh-private-file",
-	"s3-secret":   "-s3-secret-file",
-}
-
-func warnSecretArgs(w io.Writer, fs *flag.FlagSet) {
-	fs.Visit(func(f *flag.Flag) {
-		if use, ok := secretArgs[f.Name]; ok && f.Value.String() != "" {
-			warnSecretArg(w, "-"+f.Name, use)
-		}
-	})
-}
-
-func warnSecretArg(w io.Writer, name, use string) {
-	fmt.Fprintf(w, "WARNUNG: %s mit Wert ist veraltet: Das Geheimnis steht in Prozessliste und Shell-Historie. Stattdessen %s verwenden.\n", name, use)
 }
 
 // resolveSecretFile replaces a value by the content of its -…-file flag.

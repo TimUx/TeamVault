@@ -19,19 +19,11 @@ latest_release() {
     | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 || true
 }
 
-# Image that belongs to a ref: v1.2.3 -> :1.2.3, everything else -> :latest
-# (the newest release)
-image_for_ref() {
-  if [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "ghcr.io/timux/teamvault:${1#v}"
-  else
-    echo "ghcr.io/timux/teamvault:latest"
-  fi
-}
-
+# Release tags select the corresponding version. For a branch, read the
+# pinned image from the matching Compose distribution after downloading it.
 REPO_REF="${TEAMVAULT_REF:-$(latest_release)}"
 REPO_REF="${REPO_REF:-main}"
-IMAGE="$(image_for_ref "$REPO_REF")"
+IMAGE="teamvault:local"
 FORCE_BUILD="${TEAMVAULT_BUILD:-0}"
 RAW_BASE="${TEAMVAULT_RAW_BASE:-https://raw.githubusercontent.com/TimUx/TeamVault/${REPO_REF}}"
 VERIFY_SIGNATURE="${TEAMVAULT_VERIFY_SIGNATURE:-0}"
@@ -305,6 +297,15 @@ else
   fetch_raw "docker-compose.yml" "docker-compose.yml"
   fetch_raw ".env.example" ".env.example"
   accept_downloads
+  if [[ "$REPO_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    IMAGE="ghcr.io/timux/teamvault:${REPO_REF#v}"
+  else
+    IMAGE="$(sed -n 's/^TEAMVAULT_IMAGE=//p' .env.example | tr -d '\r')"
+    if [[ ! "$IMAGE" =~ ^ghcr\.io/timux/teamvault@sha256:[0-9a-f]{64}$ ]]; then
+      echo "Kein fester Image-Digest. Bitte TEAMVAULT_REF auf ein Release setzen." >&2
+      exit 1
+    fi
+  fi
 fi
 
 PORT="$(resolve_port)"

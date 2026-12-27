@@ -42,7 +42,6 @@ var (
 func main() {
 	base := flag.String("base", envOr("TEAMVAULT_BASE", "http://127.0.0.1:8080"), "API base URL")
 	// No environment value as default: "-help" would print the key.
-	apiKey := flag.String("api-key", "", "deprecated: use -api-key-file or TEAMVAULT_API_KEY")
 	apiKeyFile := flag.String("api-key-file", "", "file with the API key (- = standard input)")
 	flag.Parse()
 	args := flag.Args()
@@ -57,8 +56,7 @@ func main() {
 	if plainHTTP(*base) {
 		fmt.Fprintln(os.Stderr, "WARNUNG: Verbindung ohne HTTPS. Login-Passwort und Sitzung sind im Netzwerk mitlesbar.")
 	}
-	warnSecretArgs(os.Stderr, flag.CommandLine)
-	key := *apiKey
+	var key string
 	switch {
 	case args[0] == "login" || args[0] == "logout": // about the stored session
 		key = ""
@@ -67,7 +65,7 @@ func main() {
 		if key, err = readInput(*apiKeyFile, "API-Key", true); err != nil {
 			fatal(err)
 		}
-	case key == "":
+	default:
 		key = os.Getenv("TEAMVAULT_API_KEY")
 	}
 	c, err := newClient(*base, key)
@@ -140,13 +138,12 @@ func main() {
 			id := fs.String("id", "", "secret id (update only)")
 			title := fs.String("title", "", "title (required for create)")
 			user := fs.String("username", "", "username field")
-			pass := fs.String("password", "", "deprecated: use -password-file")
+			var pass, totp, s3Secret string
 			passFile := fs.String("password-file", "", "file with the password (- = standard input or prompt)")
 			urlsFlag := fs.String("urls", "", "URLs separated by ;")
 			urlFlags := stringSlice{}
 			fs.Var(&urlFlags, "url", "single URL (repeatable)")
 			notes := fs.String("notes", "", "notes")
-			totp := fs.String("totp", "", "deprecated: use -totp-file")
 			totpFile := fs.String("totp-file", "", "file with TOTP seed or otpauth URL (- = standard input or prompt)")
 			tags := fs.String("tags", "", "comma-separated tags")
 			favorite := fs.Bool("favorite", false, "mark favorite")
@@ -157,27 +154,23 @@ func main() {
 			fs.Var(&shareUsers, "share-user", "user id to share with (repeatable; create)")
 			fs.Var(&shareGroups, "share-group", "group id to share with (repeatable; create)")
 			acceptKeys := fs.Bool("accept-changed-keys", false, "accept new or changed recipient keys after comparing the fingerprints (create)")
-			sshPriv := fs.String("ssh-private", "", "deprecated: use -ssh-private-file")
 			sshPrivFile := fs.String("ssh-private-file", "", "SSH private key file (- = standard input)")
 			sshPub := fs.String("ssh-public", "", "SSH public key")
 			sshPubFile := fs.String("ssh-public-file", "", "SSH public key file")
 			s3Access := fs.String("s3-access", "", "S3 access key")
-			s3Secret := fs.String("s3-secret", "", "deprecated: use -s3-secret-file")
 			s3SecretFile := fs.String("s3-secret-file", "", "file with the S3 secret key (- = standard input or prompt)")
 			cert := fs.String("cert", "", "certificate PEM text")
 			certFile := fs.String("cert-file", "", "certificate PEM file")
 			extraFlags := stringSlice{}
 			extraFileFlags := stringSlice{}
-			fs.Var(&extraFlags, "extra", "custom field type=label:value (repeatable; type=text|secret)")
+			fs.Var(&extraFlags, "extra", "public field text=label:value (repeatable)")
 			fs.Var(&extraFileFlags, "extra-file", "custom field type=label:path (repeatable)")
 			_ = fs.Parse(args[2:])
 			provided := map[string]bool{}
 			fs.Visit(func(f *flag.Flag) { provided[f.Name] = true })
-			warnSecretArgs(os.Stderr, fs)
-			for _, e := range extraFlags {
-				if strings.HasPrefix(strings.TrimSpace(e), "secret=") {
-					warnSecretArg(os.Stderr, "-extra secret=…", "-extra-file")
-					break
+			for _, spec := range extraFlags {
+				if _, err := parseExtraFlag(spec, false); err != nil {
+					fatal(err)
 				}
 			}
 			if args[1] == "update" {
@@ -194,21 +187,21 @@ func main() {
 				name, label, path string
 				value             *string
 			}{
-				{"password", "Secret password", *passFile, pass},
-				{"totp", "TOTP seed", *totpFile, totp},
-				{"s3-secret", "S3 secret key", *s3SecretFile, s3Secret},
+				{"password", "Secret password", *passFile, &pass},
+				{"totp", "TOTP seed", *totpFile, &totp},
+				{"s3-secret", "S3 secret key", *s3SecretFile, &s3Secret},
 			} {
 				if err := resolveSecretFile(provided, f.name, f.label, f.path, f.value); err != nil {
 					fatal(err)
 				}
 			}
 			in := secretFlagInput{
-				title: *title, username: *user, password: *pass,
-				urlsFlag: *urlsFlag, urlFlags: urlFlags, notes: *notes, totp: *totp,
+				title: *title, username: *user, password: pass,
+				urlsFlag: *urlsFlag, urlFlags: urlFlags, notes: *notes, totp: totp,
 				tags: *tags, favorite: *favorite, folder: *folder, visibility: *visibility,
 				shareUsers: shareUsers, shareGroups: shareGroups, acceptKeys: *acceptKeys,
-				sshPriv: *sshPriv, sshPrivFile: *sshPrivFile, sshPub: *sshPub, sshPubFile: *sshPubFile,
-				s3Access: *s3Access, s3Secret: *s3Secret, cert: *cert, certFile: *certFile,
+				sshPrivFile: *sshPrivFile, sshPub: *sshPub, sshPubFile: *sshPubFile,
+				s3Access: *s3Access, s3Secret: s3Secret, cert: *cert, certFile: *certFile,
 				extraFlags: extraFlags, extraFileFlags: extraFileFlags,
 				provided: provided,
 			}
@@ -264,7 +257,7 @@ Usage:
       [-ssh-private-file PATH] [-ssh-public TEXT|-ssh-public-file PATH]
       [-s3-access KEY] [-s3-secret-file PATH]
       [-cert PEM|-cert-file PATH]
-      [-extra type=label:value]… [-extra-file type=label:path]…
+      [-extra text=label:value]… [-extra-file type=label:path]…
   tvcli secrets update -id ID [-title T] [-username U] … (same field flags as create)
 
   tvcli escrow-split -k 3 -n 5 -in escrow.sk
@@ -274,7 +267,7 @@ Usage:
 
 Auth: session per server address after login, or TEAMVAULT_API_KEY / -api-key-file.
 Secret values: PATH "-" reads standard input, or asks without echo in a terminal.
-  Passing them as arguments still works but is deprecated (process list, history).
+  Use -extra-file for confidential custom fields. Escrow shares require files.
 Unlock: master password prompted when decrypting (never sent to server).
 No Go toolchain or other runtime required for release binaries.
 `)
@@ -552,7 +545,7 @@ type secretFlagInput struct {
 	folder, visibility         string
 	shareUsers, shareGroups    stringSlice
 	acceptKeys                 bool
-	sshPriv, sshPrivFile       string
+	sshPrivFile                string
 	sshPub, sshPubFile         string
 	s3Access, s3Secret         string
 	cert, certFile             string
@@ -580,7 +573,7 @@ func secretOptsFromFlags(in secretFlagInput, promptPassword bool) (secretCreateO
 		S3Access: in.s3Access, S3Secret: in.s3Secret,
 	}
 	var err error
-	if opts.SSHPrivate, err = valueOrFile(in.sshPriv, in.sshPrivFile); err != nil {
+	if opts.SSHPrivate, err = valueOrFile("", in.sshPrivFile); err != nil {
 		return secretCreateOpts{}, err
 	}
 	if opts.SSHPublic, err = valueOrFile(in.sshPub, in.sshPubFile); err != nil {
@@ -692,13 +685,16 @@ func parseExtraFlag(spec string, fromFile bool) (map[string]string, error) {
 	// type=label:value  or type=label:path
 	eq := strings.IndexByte(spec, '=')
 	if eq <= 0 {
-		return nil, fmt.Errorf("extra flag must be type=label:value, got %q", spec)
+		return nil, fmt.Errorf("extra flag must be type=label:value")
 	}
 	typ := strings.TrimSpace(spec[:eq])
+	if !fromFile && typ != "text" {
+		return nil, fmt.Errorf("use -extra-file for fields other than text")
+	}
 	rest := spec[eq+1:]
 	colon := strings.IndexByte(rest, ':')
 	if colon < 0 {
-		return nil, fmt.Errorf("extra flag must be type=label:value, got %q", spec)
+		return nil, fmt.Errorf("extra flag must be type=label:value")
 	}
 	label := strings.TrimSpace(rest[:colon])
 	val := rest[colon+1:]
@@ -845,7 +841,7 @@ func (c *client) secretsUpdate(id string, in secretFlagInput) error {
 	if in.provided["favorite"] {
 		existing["favorite"] = in.favorite
 	}
-	if in.provided["ssh-private"] || in.provided["ssh-private-file"] ||
+	if in.provided["ssh-private-file"] ||
 		in.provided["ssh-public"] || in.provided["ssh-public-file"] ||
 		in.provided["s3-access"] || in.provided["s3-secret"] ||
 		in.provided["cert"] || in.provided["cert-file"] ||
@@ -890,7 +886,7 @@ func patchExtraFields(existing any, patch any, in secretFlagInput) []map[string]
 	if in.provided["extra"] || in.provided["extra-file"] {
 		return add
 	}
-	if in.provided["ssh-private"] || in.provided["ssh-private-file"] {
+	if in.provided["ssh-private-file"] {
 		types["ssh_private_key"] = true
 	}
 	if in.provided["ssh-public"] || in.provided["ssh-public-file"] {
@@ -1321,26 +1317,20 @@ func escrowSplit(k, n int, inPath string) error {
 
 func escrowCombine(paths []string) error {
 	if len(paths) < 2 {
-		return fmt.Errorf("need at least 2 share files or hex args")
+		return fmt.Errorf("need at least 2 share files")
 	}
 	var parts [][]byte
 	for _, p := range paths {
 		b, err := os.ReadFile(p)
 		if err != nil {
-			// treat as hex string
-			warnSecretArg(os.Stderr, "escrow-combine", "eine Datei je Share")
-			b, err = hex.DecodeString(strings.TrimSpace(p))
-			if err != nil {
-				return err
-			}
-		} else {
-			b = bytes.TrimSpace(b)
-			if bytes.HasPrefix(b, []byte("share_")) { // line printed by escrow-split
-				_, b, _ = bytes.Cut(b, []byte("="))
-			}
-			if decoded, err := hex.DecodeString(string(b)); err == nil {
-				b = decoded
-			}
+			return fmt.Errorf("cannot read share file %d", len(parts)+1)
+		}
+		b = bytes.TrimSpace(b)
+		if bytes.HasPrefix(b, []byte("share_")) {
+			_, b, _ = bytes.Cut(b, []byte("="))
+		}
+		if decoded, err := hex.DecodeString(string(b)); err == nil {
+			b = decoded
 		}
 		parts = append(parts, b)
 	}

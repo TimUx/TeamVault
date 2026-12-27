@@ -25,21 +25,6 @@ var BundledArtifactNames = []string{
 	"teamvault-desktop-windows-amd64-setup.exe.version",
 }
 
-// retiredArtifacts belonged to the browser extension. Earlier versions copied
-// them into the downloads folder, from where they would still be served.
-var retiredArtifacts = []string{
-	"teamvault-extension.zip",
-	"teamvault-extension.crx",
-	"teamvault-extension.xpi",
-	"extension/updates.xml",
-	"extension/extension-id.txt",
-	"extension/version.txt",
-	"extension/chrome-policy.json",
-	"extension/chrome-install-sources.json",
-	"extension/firefox-policy.json",
-	"extension", // only if nothing else is in there
-}
-
 // Artifact describes one downloadable client file.
 type Artifact struct {
 	Name     string `json:"name"`
@@ -78,13 +63,8 @@ func ResolveBundledDir() string {
 // SeedDownloads copies bundled client artifacts into the runtime downloads folder
 // when the target is missing or the bundle has changed since the last copy (image
 // upgrade). File times say nothing about that: a copy is as new as the first start
-// of the old image. An own build stays until the next upgrade. It also removes
-// files of retired clients, with or without a bundle.
+// of the old image. An own build stays until the next upgrade.
 func SeedDownloads(bundledDir, targetDir string) error {
-	// Before the bundle checks: servers without a bundle serve this folder too.
-	for _, name := range retiredArtifacts {
-		_ = os.Remove(filepath.Join(targetDir, filepath.FromSlash(name)))
-	}
 	if strings.TrimSpace(bundledDir) == "" {
 		return nil
 	}

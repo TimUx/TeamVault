@@ -36,7 +36,7 @@ flowchart TD
   W8 --> Done[Mark_Initialized_Redirect_Login]
 ```
 
-Jeder Schritt hält den **Entwurf nur clientseitig** (Browser-Session), damit Reloads nichts verwerfen. Persistenz in verschlüsselter Config + Vault-Store erst bei **atomarem Commit** (Schritt 8, OQ-05) – kein serverseitiger `setup_incomplete`-Zustand.
+Der Entwurf bleibt bis zum Abschluss im Browser. Danach speichert der Server einen verschlüsselten Auftrag, legt Organisation, Admin und Audit-Eintrag gemeinsam an und bestätigt die Einrichtung. Ein Neustart setzt den Auftrag fort.
 
 ---
 
@@ -53,7 +53,7 @@ Jeder Schritt hält den **Entwurf nur clientseitig** (Browser-Session), damit Re
 | Option | Eingaben |
 |--------|----------|
 | SQLite (Default) | Dateipfad (Default unter Data-Dir) |
-| PostgreSQL | Host, Port, DB, User, Password, TLS-Optionen |
+| PostgreSQL (optional geplant) | Host, Port, DB, User, Password, TLS-Optionen |
 | Encrypted JSON | Verzeichnispfad |
 
 - Connectivity-Test-Button vor Weiter.
@@ -105,10 +105,10 @@ Tenant-Defaults:
 
 - Zusammenfassung aller gewählten Optionen (Secrets maskiert).
 - Commit:
-  1. Config-DB schreiben (verschlüsselt).
-  2. Vault-Store initialisieren + Schema.
-  3. Tenant + lokalen Admin anlegen.
-  4. `initialized = true`.
+  1. Speicher öffnen und auf vorhandene Organisationen prüfen.
+  2. Auftrag mit festen IDs und Passwort-Hash in der versiegelten Konfiguration speichern.
+  3. Organisation, lokales Admin-Konto und Audit-Eintrag gemeinsam speichern.
+  4. Auditkette prüfen und `initialized = true` in der Konfiguration speichern.
 - Redirect zur Login-Seite.
 
 ---
@@ -117,7 +117,7 @@ Tenant-Defaults:
 
 | Situation | Verhalten |
 |-----------|-----------|
-| Commit fehlgeschlagen | Kein `initialized`; Wizard erneut; keine „zombie“ Admins ohne Config |
+| Commit fehlgeschlagen | Vor dem Vormerken den Assistenten erneut ausführen. Nach dem Vormerken Speicher prüfen und Server neu starten. Abweichende Bestandsdaten verhindern den Abschluss. |
 | Unlock-Key später falsch | Prozess startet nicht; Daten bleiben verschlüsselt |
 | Wizard-URL nach Init | 404/Redirect Login; Re-Init nur über dokumentierten Disaster-Recovery-Pfad |
 

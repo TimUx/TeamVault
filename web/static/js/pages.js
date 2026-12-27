@@ -2,16 +2,41 @@
 // Classic script: all files in js/ and app.js share one global scope.
 
 function renderWizard(app) {
-  const steps = ["Willkommen", "Storage", "Tenant/Admin", "Krypto", "Recovery", "Commit"];
+  const steps = ["Willkommen", "Speicher", "Organisation", "Schlüsselschutz", "Wiederherstellung", "Abschluss"];
   const wrap = el(`<div><div class="steps" id="stepper"></div><div class="panel" id="panel"></div></div>`);
   app.appendChild(wrap);
   const paint = () => {
-    wrap.querySelector("#stepper").innerHTML = steps.map((s, i) => `<span class="${i === state.step ? "on" : ""}">${i + 1}. ${s}</span>`).join("");
+    wrap.querySelector("#stepper").innerHTML = steps.map((s, i) => `<span class="${i === state.step ? "on" : ""}" ${i === state.step ? 'aria-current="step"' : ""}>${i + 1}. ${s}</span>`).join("");
     const panel = wrap.querySelector("#panel");
     panel.innerHTML = "";
     panel.appendChild(stepView(paint));
+    const title = panel.querySelector("h1");
+    title.tabIndex = -1;
+    title.focus();
   };
   paint();
+}
+
+function wizardError(panel, selector, message) {
+  const err = panel.querySelector(".error");
+  const field = panel.querySelector(selector);
+  panel.querySelectorAll('[aria-invalid="true"]').forEach((previous) => {
+    previous.removeAttribute("aria-invalid");
+    previous.removeAttribute("aria-describedby");
+    previous.removeEventListener("input", clearWizardError);
+  });
+  err.hidden = false;
+  err.textContent = message;
+  field.setAttribute("aria-invalid", "true");
+  field.setAttribute("aria-describedby", err.id);
+  field.focus();
+  field.addEventListener("input", clearWizardError, { once: true });
+}
+
+function clearWizardError({ target }) {
+  document.getElementById(target.getAttribute("aria-describedby")).hidden = true;
+  target.removeAttribute("aria-invalid");
+  target.removeAttribute("aria-describedby");
 }
 
 function stepView(repaint) {
@@ -20,8 +45,8 @@ function stepView(repaint) {
     const n = el(`<div>
       <h1>Willkommen bei TeamVault</h1>
       ${insecureConnectionHtml()}
-      ${hintBox("Secrets werden nur auf den Geräten der Benutzer entschlüsselt, der Server speichert sie verschlüsselt. Schützen Sie den Server trotzdem gut: Wer ihn übernimmt, kann eine veränderte Web-App ausliefern. Genau ein Bootstrap-Secret entsperrt die Config.")}
-      ${hintBox("Der erste Admin ist immer lokal authentifiziert (Schutz vor LDAP-Aussperrung).")}
+      ${hintBox("TeamVault entschlüsselt Ihre Einträge auf Ihrem Gerät. Schützen Sie trotzdem den Server, denn er liefert die Web-App aus. Sichern Sie den Entsperrschlüssel für die Serverkonfiguration getrennt von den Daten.")}
+      ${hintBox("Das erste Administratorkonto funktioniert auch dann, wenn das Firmenverzeichnis ausfällt.")}
       <div class="row"><button class="btn-accent" type="button">Weiter</button></div>
     </div>`);
     n.querySelector("button").onclick = () => { state.step = 1; repaint(); };
@@ -29,10 +54,10 @@ function stepView(repaint) {
   }
   if (state.step === 1) {
     const n = el(`<div>
-      <h1>Storage</h1>
-      <label for="backend">Backend</label>
-      <select id="backend"><option value="sqlite">SQLite</option><option value="json">JSON-File</option></select>
-      <label for="dsn">Pfad / DSN (optional)</label>
+      <h1>Datenspeicher wählen</h1>
+      <label for="backend">Speicherformat</label>
+      <select id="backend"><option value="sqlite">SQLite</option><option value="json">JSON-Datei</option></select>
+      <label for="dsn">Dateipfad auf dem Server (optional)</label>
       <input id="dsn" placeholder="Standard unter data/" />
       <div class="row">
         <button class="btn-ghost" type="button" data-b>Zurück</button>
@@ -51,15 +76,15 @@ function stepView(repaint) {
   }
   if (state.step === 2) {
     const n = el(`<div>
-      <h1>Tenant & lokaler Admin</h1>
-      <label for="tname">Tenant-Name</label><input id="tname" />
-      <label for="tslug">Slug</label><input id="tslug" placeholder="mein-team" />
+      <h1>Organisation und lokales Administratorkonto</h1>
+      <label for="tname">Name der Organisation</label><input id="tname" />
+      <label for="tslug">Kürzel der Organisation</label><input id="tslug" placeholder="mein-team" />
       <label for="user">Benutzername des Administrators</label><input id="user" />
       <label for="disp">Anzeigename</label><input id="disp" />
       <label for="email">E-Mail</label><input id="email" type="email" />
       <label for="pw">Login-Passwort (${PASSWORD_POLICY})</label><input id="pw" type="password" autocomplete="new-password" minlength="16" data-strength data-strength-names="user,disp,email,tname,tslug" />
       <label for="pw2">Passwort wiederholen</label><input id="pw2" type="password" />
-      <div class="error" id="err" hidden></div>
+      <div class="error" id="err" role="alert" hidden></div>
       <div class="row">
         <button class="btn-ghost" type="button" data-b>Zurück</button>
         <button class="btn-accent" type="button" data-n>Weiter</button>
@@ -79,21 +104,26 @@ function stepView(repaint) {
       d.admin.email = n.querySelector("#email").value.trim();
       d.admin.password = n.querySelector("#pw").value;
       d.admin.password2 = n.querySelector("#pw2").value;
-      const err = n.querySelector("#err");
-      if (d.admin.password !== d.admin.password2) { err.hidden = false; err.textContent = "Passwörter stimmen nicht überein"; return; }
+      if (!d.tenant.name) return wizardError(n, "#tname", "Bitte geben Sie den Namen der Organisation ein.");
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(d.tenant.slug)) {
+        return wizardError(n, "#tslug", "Verwenden Sie Kleinbuchstaben und Ziffern. Zwischen den Wörtern ist ein Bindestrich erlaubt.");
+      }
+      if (!d.admin.username) return wizardError(n, "#user", "Bitte geben Sie einen Benutzernamen ein.");
+      if (!n.querySelector("#email").validity.valid) return wizardError(n, "#email", "Bitte prüfen Sie die E-Mail-Adresse.");
       const pwErr = localLoginPasswordError(d.admin.password, [d.admin.username, d.admin.display_name, d.admin.email, d.tenant.name, d.tenant.slug]);
-      if (pwErr) { err.hidden = false; err.textContent = pwErr; return; }
+      if (pwErr) return wizardError(n, "#pw", pwErr);
+      if (d.admin.password !== d.admin.password2) return wizardError(n, "#pw2", "Die Passwörter stimmen nicht überein.");
       state.step = 3; repaint();
     };
     return n;
   }
   if (state.step === 3) {
     const n = el(`<div>
-      <h1>Argon2id-Parameter</h1>
-      ${hintBox("Clientseitige Vault-KDF (Master-Passwort). Login-Hash ist getrennt.")}
-      <label for="mem">Memory (KiB)</label><input id="mem" type="number" min="19456" />
-      <label for="time">Time (Iterationen)</label><input id="time" type="number" min="2" />
-      <label for="par">Parallelism</label><input id="par" type="number" min="1" />
+      <h1>Schutz des Master-Passworts</h1>
+      ${hintBox("Argon2id schützt den Schlüssel Ihres Tresors auf dem Gerät. Wenn Ihre IT keine anderen Werte vorgibt, behalten Sie die empfohlenen Einstellungen bei.")}
+      <label for="mem">Arbeitsspeicher (KiB)</label><input id="mem" type="number" min="19456" />
+      <label for="time">Durchläufe</label><input id="time" type="number" min="2" />
+      <label for="par">Parallele Rechenschritte</label><input id="par" type="number" min="1" />
       <p id="argErr" class="error" role="alert" hidden></p>
       <div class="row">
         <button class="btn-ghost" type="button" data-b>Zurück</button>
@@ -108,11 +138,11 @@ function stepView(repaint) {
       d.argon2.Memory = Number(n.querySelector("#mem").value);
       d.argon2.Time = Number(n.querySelector("#time").value);
       d.argon2.Threads = Number(n.querySelector("#par").value);
-      if (d.argon2.Memory < 19456 || d.argon2.Time < 2 || d.argon2.Threads < 1) {
-        const err = n.querySelector("#argErr");
-        err.hidden = false;
-        err.textContent = "Zu schwach: mindestens 19456 KiB Memory, 2 Iterationen und Parallelism 1.";
-        return;
+      for (const id of ["mem", "time", "par"]) {
+        const input = n.querySelector("#" + id);
+        if (!input.value || !input.validity.valid) {
+          return wizardError(n, "#" + id, `Bitte geben Sie eine ganze Zahl ab ${input.min} ein.`);
+        }
       }
       state.step = 4; repaint();
     };
@@ -120,14 +150,14 @@ function stepView(repaint) {
   }
   if (state.step === 4) {
     const n = el(`<div>
-      <h1>Key-Recovery</h1>
-      <label for="mode">Modus</label>
+      <h1>Zugang wiederherstellen</h1>
+      <label for="mode">Verfahren</label>
       <select id="mode">
-        <option value="user_kit">Recovery-Kit pro Benutzer</option>
-        <option value="admin_escrow">Admin-Escrow</option>
+        <option value="user_kit">Persönliches Wiederherstellungskit</option>
+        <option value="admin_escrow">Wiederherstellung durch die Administration</option>
       </select>
-      <label class="inline"><input id="escrow" type="checkbox" /> Escrow als Option erlauben</label>
-      ${hintBox("Den Escrow-Schlüssel erzeugen Sie nach der Anmeldung, sobald mindestens zwei Personen ihren Vault eingerichtet haben.")}
+      <label class="inline"><input id="escrow" type="checkbox" /> Schlüsselhinterlegung für die Administration erlauben</label>
+      ${hintBox("Das persönliche Kit muss außerhalb des Tresors aufbewahrt werden. Für die Wiederherstellung durch die Administration richten Sie nach der Anmeldung einen gemeinsamen Schlüssel ein. Dafür müssen mindestens zwei Personen ihren Tresor eingerichtet haben.")}
       <div class="row">
         <button class="btn-ghost" type="button" data-b>Zurück</button>
         <button class="btn-accent" type="button" data-n>Weiter</button>
@@ -145,23 +175,28 @@ function stepView(repaint) {
   }
   // commit
   const n = el(`<div>
-    <h1>Review & Commit</h1>
-    ${hintBox("Atomarer Commit — danach ist das System initialisiert. Das Setup-Token steht in der Server-Konsole und in der Datei setup.token im Datenverzeichnis.")}
+    <h1>Einrichtung prüfen und abschließen</h1>
+    ${hintBox("Den einmaligen Einrichtungscode finden Sie in der Server-Konsole oder in der Datei setup.token im Datenverzeichnis. Nach einer Unterbrechung kann der Server die vorgemerkte Einrichtung beim Neustart abschließen.")}
     <pre class="hint" id="sum"></pre>
     <label class="inline"><input id="require2fa" type="checkbox" /> 2FA für alle Benutzer verlangen (empfohlen)</label>
     <label class="inline"><input id="autoBackup" type="checkbox" /> Täglich automatisch ein Backup auf dem Server anlegen (empfohlen)</label>
-    <label for="setup_token">Setup-Token</label>
+    <label for="setup_token">Einrichtungscode</label>
     <input id="setup_token" type="password" autocomplete="off" />
-    <div class="error" id="err" hidden></div>
-    <div class="ok" id="ok" hidden></div>
+    <div class="error" id="err" role="alert" hidden></div>
+    <div class="ok" id="ok" role="status" hidden></div>
     <div class="row">
       <button class="btn-ghost" type="button" data-b>Zurück</button>
       <button class="btn-accent" type="button" data-n>Einrichten</button>
     </div>
   </div>`);
-  n.querySelector("#sum").textContent = JSON.stringify({
-    storage: d.storage, tenant: { ...d.tenant }, admin: { username: d.admin.username, email: d.admin.email }, argon2: d.argon2,
-  }, null, 2);
+  n.querySelector("#sum").textContent = [
+    "Organisation: " + d.tenant.name + " (" + d.tenant.slug + ")",
+    "Administratorkonto: " + d.admin.username + (d.admin.email ? " · " + d.admin.email : ""),
+    "Speicher: " + (d.storage.backend === "sqlite" ? "SQLite" : "JSON") + " · " + (d.storage.dsn || "Standardpfad"),
+    "Argon2id: " + d.argon2.Memory + " KiB, " + d.argon2.Time + " Durchläufe, Parallelität " + d.argon2.Threads,
+    "Wiederherstellung: " + (d.tenant.recovery_mode === "admin_escrow" ? "Administration" : "Persönliches Kit"),
+    "Schlüsselhinterlegung: " + (d.tenant.escrow_allowed || d.tenant.recovery_mode === "admin_escrow" ? "erlaubt" : "aus"),
+  ].join("\n");
   n.querySelector("#setup_token").value = d.setup_token || "";
   for (const [id, key] of [["#require2fa", "require_2fa"], ["#autoBackup", "auto_backup"]]) {
     n.querySelector(id).checked = d[key] !== false;
@@ -173,7 +208,9 @@ function stepView(repaint) {
     const ok = n.querySelector("#ok");
     err.hidden = true; ok.hidden = true;
     d.setup_token = (n.querySelector("#setup_token").value || "").trim();
-    if (!d.setup_token) { err.hidden = false; err.textContent = "Setup-Token fehlt (Server-Konsole / setup.token)"; return; }
+    if (!d.setup_token) return wizardError(n, "#setup_token", "Bitte geben Sie den Einrichtungscode aus der Datei setup.token ein.");
+    const buttons = n.querySelectorAll("button");
+    buttons.forEach((button) => { button.disabled = true; });
     try {
       const body = {
         storage: d.storage,
@@ -183,17 +220,23 @@ function stepView(repaint) {
         require_2fa: d.require_2fa !== false,
         auto_backup: d.auto_backup !== false,
       };
-      const res = await api("/api/setup/commit", {
+      await api("/api/setup/commit", {
         method: "POST",
         headers: { "X-TeamVault-Setup-Token": d.setup_token },
         body: JSON.stringify(body),
       });
       ok.hidden = false;
-      ok.textContent = `OK — Tenant ${res.tenant_id}. Weiter zum Login…`;
+      d.admin.password = d.admin.password2 = d.setup_token = "";
+      n.querySelector("#setup_token").value = "";
+      ok.textContent = "Die Einrichtung ist abgeschlossen. Weiter zur Anmeldung …";
       setTimeout(() => { tvGo("/login"); }, 800);
     } catch (e) {
+      buttons.forEach((button) => { button.disabled = false; });
+      if (e.code === "invalid_setup_token") return wizardError(n, "#setup_token", e.message);
       err.hidden = false;
+      err.tabIndex = -1;
       err.textContent = e.message;
+      err.focus();
     }
   };
   return n;
@@ -269,9 +312,9 @@ function renderLogin(app) {
       <label class="inline"><input id="rememberLogin" type="checkbox" /> Login merken (max. 90 Tage, Master-Passwort bleibt erforderlich)</label>
       <details id="orgBox" hidden>
         <summary>Organisation angeben</summary>
-        <label for="org">Organisation (Slug)</label>
+        <label for="org">Kürzel der Organisation</label>
         <input id="org" autocomplete="organization" autocapitalize="none" spellcheck="false" aria-describedby="orgHint" />
-        <p class="hint" id="orgHint">Nur nötig, wenn die Anmeldung ohne diese Angabe nicht gelingt, zum Beispiel weil Ihre Organisation ein eigenes Verzeichnis (LDAP) nutzt. Den Slug nennt Ihnen Ihr Administrator.</p>
+        <p class="hint" id="orgHint">Nur für ein eigenes Firmenverzeichnis (LDAP). Geben Sie das Kürzel ein, das Ihnen Ihre IT genannt hat.</p>
       </details>
       <div class="error login-err" role="alert" hidden></div>
       <div class="row">
@@ -364,12 +407,14 @@ function renderLogin(app) {
     step1.hidden = false;
     setLoginErr("");
     totpCtrl.clear();
+    n.querySelector("#pw").focus();
   }
 
   if (ssoReturn.get("sso")) showTotpStep(ssoReturn.get("sso"));
   else if (ssoError) setLoginErr(ssoErrorText(ssoError));
 
   function showTenantStep(res) {
+    n.querySelector("#pw").value = "";
     pendingLoginToken = res.login_token;
     slugSel.replaceChildren(...res.tenants.map((t) => new Option(t.name === t.slug ? t.name : `${t.name} (${t.slug})`, t.slug)));
     let last = "";
@@ -393,13 +438,11 @@ function renderLogin(app) {
     n.querySelector("#pw").value = "";
     tvGo(pendingSetupPage(res) || (recoveryIntent ? "/app?recover=1" : "/app"));
   }
-  const orgSlug = () => (orgBox.hidden ? "" : orgInput.value.trim().toLowerCase());
+  const orgSlug = () => (orgBox.hidden || !orgBox.open ? "" : orgInput.value.trim().toLowerCase());
   (async () => {
     try {
       const options = await api("/api/auth/options");
-      orgBox.hidden = !options.several_tenants;
-      try { orgInput.value = localStorage.getItem("tv-login-org") || ""; } catch (_) {}
-      orgBox.open = !!orgInput.value;
+      orgBox.hidden = !options.several_tenants || !options.directory_hint;
       paintSSO(options.sso);
     } catch (e) {
       const problem = await offlineCopyProblem();
@@ -438,11 +481,6 @@ function renderLogin(app) {
           remember_login: n.querySelector("#rememberLogin").checked,
         }),
       });
-      // Remembered only once it has worked, and forgotten when left empty.
-      try {
-        if (org) localStorage.setItem("tv-login-org", org);
-        else localStorage.removeItem("tv-login-org");
-      } catch (_) {}
       await finishAuth(res);
     } catch (e) {
       setLoginErr(e.message);
@@ -653,7 +691,7 @@ function renderOnboard(app) {
       <input id="mpw" type="password" autocomplete="new-password" minlength="16" data-strength />
       <label for="mpw2">Wiederholen</label>
       <input id="mpw2" type="password" autocomplete="new-password" minlength="16" />
-      <div class="error" id="err" hidden></div>
+      <div class="error" id="err" role="alert" hidden></div>
       <div class="row onboard-actions">
         <button class="btn-accent" type="button" id="doOnboard">Schlüssel erzeugen</button>
       </div>`;
@@ -752,7 +790,7 @@ function renderOnboard(app) {
           : hintBox("Bevor Sie fortfahren, sichern Sie bitte Ihr Recovery-Kit.")}
       </div>
       ${kitSection}
-      <div class="error" id="err" hidden></div>
+      <div class="error" id="err" role="alert" hidden></div>
       <div class="row onboard-actions">
         <button class="btn-accent" type="button" id="goApp" ${escrowMode ? "" : "disabled"}>Weiter zur App</button>
       </div>`;

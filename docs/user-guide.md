@@ -41,7 +41,7 @@ Nach mehreren falschen Eingaben müssen Sie kurz warten. Gab es Fehlversuche mit
 
 Passen Ihre Zugangsdaten zu mehreren Organisationen, folgt nach dem Passwort eine Auswahl; die zuletzt gewählte ist voreingestellt.
 
-Gibt es mehrere Organisationen, können Sie die eigene unter **Organisation angeben** auch gleich eintragen (Slug, nennt Ihnen Ihr Administrator). Nötig ist das, wenn Ihre Organisation ein eigenes Verzeichnis (LDAP) nutzt und Sie sich zum ersten Mal anmelden oder es Ihren Benutzernamen auch in einer anderen Organisation gibt. Der Browser merkt sich die Angabe.
+Nur bei mehreren Organisationen mit separatem Firmenverzeichnis (LDAP) erscheint **Organisation angeben**. Falls Ihre IT Ihnen ein Kürzel für dieses Verzeichnis genannt hat, tragen Sie es vor der Anmeldung ein. Der Browser übernimmt das Kürzel bei der nächsten Anmeldung nicht automatisch.
 
 Oben rechts: **Hilfe** (ohne Login) öffnet die Client-Anleitungen unter `/help`. Hinweis unter dem Formular: Version und Entwickler. Optional **Offline entsperren**, wenn bereits eine lokale Ciphertext-Kopie auf dem Gerät liegt (siehe §6). Passkeys betreffen nur den Login — der Vault braucht weiterhin das Master-Passwort.
 

@@ -19,7 +19,7 @@
   --color-muted: #F4F6F8;
   --color-hover: #E8EEF3;
   --color-input-bg: #FFFFFF;
-  --color-input-border: #D1D9E0;
+  --color-input-border: #748091;
   --color-lead: #5B6572;
   --color-hint: #5B6572;
   --color-ok: #2F6B3A;
@@ -88,7 +88,7 @@ html[data-theme="dark"] {
   --color-muted: #1E2228;
   --color-hover: #2A2F36;
   --color-input-bg: #1E2228;
-  --color-input-border: #3A4048;
+  --color-input-border: #8794A5;
   --color-lead: #A0A7B2;
   --color-hint: #A0A7B2;
   --color-ok: #7BC47F;
@@ -325,6 +325,8 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
   min-height: 2rem;
   font-size: 0.8rem;
 }
+#panel [aria-invalid="true"] { border-color: var(--color-error); }
+#panel #sum { white-space: pre-wrap; overflow-wrap: anywhere; }
 .steps { display: flex; gap: 0.35rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .steps span {
   font-size: 0.75rem;

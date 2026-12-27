@@ -60,7 +60,7 @@ irm https://raw.githubusercontent.com/TimUx/TeamVault/main/scripts/install-go.ps
 
 ### 2.3 Unlock-Key und `.env`
 
-Der Unlock-Key entsperrt nur die Config-DB. Vault-Secrets bleiben Zero-Knowledge.
+Aus dem Unlock-Key leitet TeamVault getrennte Schlüssel für die Konfiguration, Instanzsicherungen und das Auditprotokoll ab. Für die Entschlüsselung der Tresoreinträge werden zusätzlich die persönlichen Schlüssel benötigt.
 
 **Empfohlen:** Keyfile + `.env` (Compose lädt `.env` automatisch; Key-Bytes nie in die `.env` schreiben).
 
@@ -72,7 +72,7 @@ chmod 644 secrets/teamvault_unlock   # Image = nonroot (UID 65532); Verzeichnis 
 # .env enthält z. B.:
 #   TEAMVAULT_UNLOCK_KEY_HOST=./secrets/teamvault_unlock
 #   TEAMVAULT_PUBLISH_PORT=8080
-#   TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:latest
+#   TEAMVAULT_IMAGE=ghcr.io/timux/teamvault@sha256:73562e2bf908c2a0f4c253c07aff84b9e6ee19a548c9747b0d69f10a801bdd30
 ```
 
 ```powershell
@@ -109,31 +109,37 @@ Browser: `/setup` — solange `initialized=false`. Beim ersten Start schreibt di
 | Schritt | Inhalt |
 |---------|--------|
 | Willkommen | Kurzinfo Zero-Knowledge |
-| Storage | SQLite (Default) oder JSON-File |
-| Tenant/Admin | Erster Tenant + lokaler Admin (Login-Passwort: mindestens 16 Zeichen, Groß-/Kleinbuchstaben, Ziffer, Sonderzeichen, keine Umlaute) |
-| Krypto | Argon2id-Parameter (clientseitige Vault-KDF) |
-| Recovery | `user_kit` und/oder Escrow erlaubt |
-| Commit | 2FA-Pflicht und tägliche automatische Backups, beide vorausgewählt; danach atomare Initialisierung |
+| Speicher | SQLite (Standard) oder JSON-Datei |
+| Organisation | Erste Organisation + lokaler Admin (Login-Passwort: mindestens 16 Zeichen, Groß-/Kleinbuchstaben, Ziffer, Sonderzeichen, keine Umlaute) |
+| Schlüsselschutz | Argon2id für den Tresorschlüssel |
+| Wiederherstellung | Persönliches Kit oder Wiederherstellung durch die Administration |
+| Abschluss | 2FA-Pflicht und tägliche automatische Backups sind vorausgewählt. |
 
-#### Storage
+#### Wiederanlauf bei unterbrochener Einrichtung
+
+Vor dem ersten Speichern kann die Einrichtung mit dem Setup-Token erneut gestartet werden. Danach enthält die verschlüsselte Konfiguration den Auftrag mit festen IDs und dem Hash des Anmeldepassworts. Organisation, Admin-Konto und Audit-Eintrag werden gemeinsam gespeichert. Erst nach erfolgreicher Prüfung der Auditkette wird die Anmeldung freigegeben.
+
+Bei einem Schreibfehler Speicherplatz und Schreibrechte prüfen und den Server mit demselben Datenverzeichnis und Entsperrschlüssel neu starten. Der Server setzt den vorgemerkten Auftrag automatisch fort. Bei abweichenden Daten bricht er ab. Dann den Bestand einschließlich Konfiguration sichern und die Zuordnung von Speicher und Konfiguration prüfen. Keine Dateien löschen oder einen zweiten Admin anlegen.
+
+#### Datenspeicher wählen
 
 ![Setup Storage](images/setup-storage.png)
 
-#### Tenant & lokaler Admin
+#### Organisation und lokales Administratorkonto
 
 ![Tenant & Admin](images/setup-tenant.png)
 
-#### Argon2id (Vault-KDF)
+#### Schutz des Master-Passworts
 
 ![Krypto / Argon2id](images/setup-crypto.png)
 
 Mindestwerte: 19456 KiB Memory und 2 Iterationen. Schwächere Werte lehnt TeamVault ab.
 
-#### Key-Recovery
+#### Zugang wiederherstellen
 
 ![Recovery](images/setup-recovery.png)
 
-#### Review & Commit
+#### Einrichtung prüfen und abschließen
 
 ![Review & Commit](images/setup-commit.png)
 
@@ -502,7 +508,7 @@ Siehe [Installationsanleitung](install-guide.md) und Root-[README](../README.md#
 - Volume `/data` — Vault/Config
 - Unlock-Datei → `/run/secrets/teamvault_unlock` (read-only), Host-Pfad über `TEAMVAULT_UNLOCK_KEY_HOST`
 
-Default-Image: `ghcr.io/timux/teamvault:latest` (`TEAMVAULT_IMAGE`) — das neueste Release. Pushes auf `main` erscheinen nur als `:main`. Compose hat **keinen** lokalen `build:`-Schritt. Updates kommen erst mit `docker compose pull`, ein Neustart ändert die Version nicht.
+Die Compose-Vorlage bindet das Image von Release 1.8.0 über seinen Digest. Der Release-Installer setzt die jeweilige Versionsnummer. Bestehende Installationen behalten beim Austausch der Compose-Datei die Angaben in `.env`. Dort vor dem Update `TEAMVAULT_IMAGE` auf den geprüften Digest des Ziel-Releases setzen. Ein Pull allein wechselt die festgelegte Version nicht.
 
 Der Container läuft ohne Root, mit schreibgeschütztem Dateisystem, ohne Capabilities und mit eigenem Healthcheck (`docker ps` zeigt `healthy`). Der Port liegt nur auf `127.0.0.1`; siehe [Installationsanleitung](install-guide.md#env-und-unlock-key) für den HTTPS-Proxy und Server ohne Internet.
 
@@ -512,14 +518,14 @@ docker compose pull && docker compose up -d
 
 **Vor jedem Update sichern**, siehe [4.2](#42-update-und-rückweg).
 
-Pin auf Release (empfohlen Prod): `TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:1.6.5` in `.env`.  
+Die [Signatur des Ziel-Images](release-verification.md#container-image) vor dem Wechsel prüfen.
 Lokaler Build nur bei Bedarf: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build` bzw. Install-Skript mit `TEAMVAULT_BUILD=1`.
 
 Unlock-Key nie ins Image legen.
 
 ### 4.1 Client-Downloads (CLI & Desktop)
 
-**Docker-Image:** `tvcli` (vier Plattformen) und in Release-Images auch die Desktop-App sind unter `/opt/teamvault/bundled-downloads/` enthalten. Beim Serverstart kommen fehlende Dateien nach **`<data-dir>/downloads/`**, nach einem Update werden dort alle durch die des neuen Images ersetzt. Ein eigener Build an dieser Stelle übersteht Neustarts, aber kein Update: danach neu ablegen. Die Dateien werden unter **`/downloads/`** ausgeliefert. `/downloads/SHA256SUMS` nennt die Prüfsummen der gerade ausgelieferten Dateien. Weicht eine Datei von der im Image ab, steht das beim Start im Log. Haben Sie dort keinen eigenen Build abgelegt, löschen Sie die Datei und starten den Server neu.
+**Docker-Image:** `tvcli` (vier Plattformen) und in Release-Images auch die Desktop-App sind unter `/opt/teamvault/bundled-downloads/` enthalten. Beim Serverstart kommen fehlende Dateien nach **`<data-dir>/downloads/`**, nach einem Update werden dort alle durch die des neuen Images ersetzt. Ein eigener Build an dieser Stelle übersteht Neustarts, aber kein Update: danach neu ablegen. Unter **`/downloads/`** sind nur die vorgesehenen CLI- und Desktop-Dateien sowie die Prüfsummen öffentlich abrufbar. Andere Dateien bleiben im Verzeichnis und werden nicht ausgeliefert. `/downloads/SHA256SUMS` nennt die Prüfsummen der gerade ausgelieferten Dateien. Weicht eine Datei von der im Image ab, steht das beim Start im Log. Haben Sie dort keinen eigenen Build abgelegt, löschen Sie die Datei und starten den Server neu.
 
 **Web-App:** Nutzer finden Downloads unter **Konto & Sicherheit → Clients**; die Hilfe unter **`/help/cli`** und **`/help/desktop`** zeigt dieselben Buttons und Installations-Einzeiler.
 
@@ -659,12 +665,17 @@ Meldet `-restore` stattdessen „backup was altered or belongs to another unlock
 
 Die Datenbank liegt danach immer im Datenverzeichnis, auch wenn sie vorher woanders lag. Das Audit-Log beginnt neu.
 
-### 5.3 Backup-/Restore-Drill (kurz)
+### 5.3 Wiederherstellung und Freigabe prüfen
 
-1. Backup herunterladen, Unlock-Keyfile getrennt bereitlegen.
-2. Auf einem Testsystem nach 5.2 neu aufbauen.
-3. Login + Vault-Unlock prüfen — Klartext nur clientseitig.
-4. Erfolg dokumentieren; Prod-Backup-Rhythmus festlegen.
+Für die Abnahme zwei Testorganisationen und einen eindeutig benannten Testeintrag ohne echte Zugangsdaten verwenden. Das Testsystem von produktiven Verzeichnissen, E-Mail-Versand und Sicherungszielen trennen. Die folgende Übung für jedes freigegebene Speicherformat wiederholen.
+
+1. **Berechtigungen festlegen.** Den Eintrag für eine zweite Person freigeben. Ein drittes Konto ohne Freigabe und ein Konto der anderen Organisation dürfen den Eintrag nicht lesen. Prüfen, dass ein Organisationsadministrator keine Plattformeinstellungen ändern kann.
+2. **Personenzugang wiederherstellen.** Je nach Verfahren das persönliche Kit oder die vorgesehenen Genehmigungen und Verwahrer einsetzen. Das Testkonto mit dem neuen Master-Passwort entsperren. Der Eintrag muss lesbar sein. Im Auditprotokoll den Abschluss des Vorgangs prüfen. Geheimnisse, Prüfcodes und Schlüsselanteile gehören nicht ins Abnahmeprotokoll.
+3. **Instanz sichern.** Den Sicherungszeitpunkt festhalten, Sicherung und Unlock-Keyfile getrennt aufbewahren. Anschließend den Testeintrag ändern, damit der gesicherte Stand eindeutig erkennbar ist.
+4. **Auf einem leeren Testsystem nach 5.2 neu aufbauen.** Neu anmelden, entsperren und den Eintragsstand zum Sicherungszeitpunkt prüfen. Den Berechtigungstest aus Schritt 1 wiederholen, die neue Auditkette prüfen und den Zugriff der zweiten Person entziehen. Nach erneuter Anmeldung darf diese Person den aktuellen Eintrag nicht mehr öffnen.
+5. **Betriebsumgebung abnehmen.** Die Proxy-Checkliste in 6.1 auf allen zugelassenen Clients durchgehen. Die Verschlüsselung der Datenträger und die Zugriffsrechte auf Daten, Logs und Sicherungen prüfen. Namen, Adressen und Gruppenzugehörigkeiten liegen im Speicher außerhalb der verschlüsselten Eintragsinhalte.
+
+Datum, Verantwortliche, Image-Digest, Speicherformat, Sicherungszeitpunkt, Dauer bis zum erfolgreichen Zugriff, Abweichungen und Freigabeentscheidung festhalten. Die gemessene Wiederanlaufzeit und das Alter der Sicherung mit den betrieblichen Vorgaben vergleichen.
 
 ## 6. Netzwerk & TLS
 

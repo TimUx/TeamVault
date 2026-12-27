@@ -131,7 +131,7 @@ docker compose pull && docker compose up -d
 | `TEAMVAULT_PUBLISH_BIND` | Host-Adresse, auf der der Port erreichbar ist, Default `127.0.0.1` |
 | `TEAMVAULT_UNLOCK_KEY_HOST` | Host-Pfad zum Keyfile (Compose-Mount) |
 | `TEAMVAULT_BACKUP_HOST` | Optional: Ordner auf dem Host statt des Volumes `teamvault_backups`; muss UID 65532 gehören |
-| `TEAMVAULT_IMAGE` | Image, Default `ghcr.io/timux/teamvault:latest` (neuestes Release) |
+| `TEAMVAULT_IMAGE` | Manuell und bei Branch-Installation der Digest aus `.env.example`. Der Release-Installer setzt die zugehörige feste Versionsnummer. |
 | `TEAMVAULT_PULL_POLICY` | Compose-Pull, Default `missing`: Updates nur mit `docker compose pull` |
 | `TEAMVAULT_MASTER_UNLOCK_KEY_FILE` | Pfad für den Go-Prozess (`.env` sourcen) |
 | `TEAMVAULT_ADDR` / `TEAMVAULT_DATA_DIR` | Bind-Adresse / Datenverzeichnis (Go) |
@@ -152,7 +152,7 @@ Danach Administration → **Zugriff & Proxy → Proxy-Header vertrauen** einscha
 
 ```bash
 # in .env
-TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:1.6.5
+TEAMVAULT_IMAGE=ghcr.io/timux/teamvault@sha256:73562e2bf908c2a0f4c253c07aff84b9e6ee19a548c9747b0d69f10a801bdd30
 ```
 
 **Ohne Internet:** Image auf einem Rechner mit Internet holen und übertragen:
@@ -176,7 +176,7 @@ CI-Tags:
 
 ## Nach dem Start
 
-1. Browser: `/setup` — Storage, Tenant, Admin, Argon2, Recovery → Commit  
+1. Im Browser `/setup` öffnen und Speicher, Organisation, Administratorkonto, Schlüsselschutz und Wiederherstellung einrichten.
 2. Login → Vault-Onboarding (Master-Passwort + Recovery-Kit)  
 3. Hinter Reverse Proxy: Administration → **Zugriff & Proxy** (oder Env, siehe Admin Guide §6.3)  
 4. Weiter: [User Guide](user-guide.md) · [Admin Guide](admin-guide.md)
@@ -192,8 +192,7 @@ cp .env.example .env
 mkdir -p secrets
 openssl rand -out secrets/teamvault_unlock 48
 chmod 644 secrets/teamvault_unlock   # Docker nonroot; secrets/ auf 700 halten
-docker compose pull && docker compose up -d   # GHCR: ghcr.io/timux/teamvault:latest
-# optional SemVer: TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:1.6.5
+docker compose pull && docker compose up -d
 # lokaler Build: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 

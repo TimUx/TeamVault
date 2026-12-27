@@ -76,6 +76,11 @@ func (c *AuditChain) Append(head *AuditHead, e *AuditEvent) *AuditHead {
 	if h.Broken == "" && !hmac.Equal(h.Sig, c.headSig(h)) {
 		h.Broken = AuditHeadChanged
 	}
+	// Persist the same empty object that entryMAC uses. Otherwise a nil
+	// RawMessage becomes JSON null after reopening the file.
+	if len(e.Metadata) == 0 {
+		e.Metadata = json.RawMessage(`{}`)
+	}
 	h.Seq++
 	e.Seq = h.Seq
 	e.MAC = c.entryMAC(h.MAC, *e)

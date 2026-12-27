@@ -4,7 +4,7 @@
 **Weiter deferred (bewusst):** Bitwarden-Send / Einmal-Links, native Mobile-Apps, SCIM/IdP-Provisioning, Postgres-Driver.  
 React-Frontend: **abgesagt** (Vanilla bleibt) — siehe OQ-01 / `docs/phase9-13-security-self-check.md`.  
 Client-Export (JSON/CSV) und Self-Service Passwort-Wechsel: umgesetzt (Findings-Stufenplan Stufe 5).  
-**Post-Stufenplan (2026-08):** atomare `RotateSecret`, API-Key-Scopes `read`/`vault`/`admin`, `GET /api/groups`, Secret-List-Batching, Trivy in CI, Extension Copy Host-Gate, Audit fail-hard auf kritischen Mutationen.  
+**Post-Stufenplan (2026-08):** atomare `RotateSecret`, API-Key-Scopes `read`/`vault`/`admin`, `GET /api/groups`, Secret-List-Batching, Trivy in CI, Audit fail-hard auf kritischen Mutationen.
 **v1.1.x (2026-08):** selektiver Import/Export, verschlüsselte User-`.tvbak`, Instanz-Backup/Restore (Ciphertext), Install-One-Liner (Docker/Go), Compose → GHCR-Images.
 
 **Canvas:** interaktive Scorecard/Findings neben dem Chat (Cursor Canvas)  
@@ -18,12 +18,12 @@ Client-Export (JSON/CSV) und Self-Service Passwort-Wechsel: umgesetzt (Findings-
 
 | Dimension | Score | Kurzfazit |
 |-----------|------:|-----------|
-| Funktion / MVP | 7.5/10 | Kernflows da; Suche, Gruppen-Share, Firefox, React fehlen |
+| Funktion / MVP | 7.5/10 | Kernflows da; Suche, Gruppen-Share, React fehlen |
 | Security / ZK | 7/10 | ZK-Kern stark; Cookie Secure, TOTP-Seal, Sessions, Headers offen |
 | Performance | 5/10 | N+1 Secret-Liste, keine Pagination, In-Memory-Sessions |
 | UX / Einfachheit | 4.5/10 | Monolith-UI, Admin unterm Vault, JSON-Detail, `alert()`-Idle |
 | Ops / Prod-Reife | 6.5/10 | Docker/CI ok; Runbooks, Multi-Instanz, Header-Hardening offen |
-| Clients | 6/10 | `tvcli` standalone gut; Extension Autofill/Firefox dünn |
+| Clients | 6/10 | `tvcli` standalone gut |
 
 **Fazit:** Für einen internen Zero-Knowledge-MVP ist die fachliche und kryptografische Basis solide. Vor Betrieb mit echten Secrets sind **Phase 9 (Hardening)** und **Phase 10 (UX-Kern)** notwendig. **Phase 11** wird mit wachsender Datenmenge spürbar. Ab **Phase 12** optional.
 
@@ -31,7 +31,7 @@ Client-Export (JSON/CSV) und Self-Service Passwort-Wechsel: umgesetzt (Findings-
 
 ## Stärken (nicht aufweichen)
 
-1. Zero-Knowledge-Kern (`internal/cryptocore` + `web/static/cryptocore.js`) über Web / CLI / Extension
+1. Zero-Knowledge-Kern (`internal/cryptocore` + `web/static/cryptocore.js`) über Web / CLI
 2. Sharing: Envelope pro User; Entzug ⇒ Rotation (Prinzip 7)
 3. Hybrid-Auth: LDAP nur Login-Bind; Rechte lokal
 4. Bootstrap: genau ein Unlock-Key; sealed Config
@@ -47,12 +47,10 @@ Client-Export (JSON/CSV) und Self-Service Passwort-Wechsel: umgesetzt (Findings-
 | Hoch | Security | TOTP at-rest nur Base64, kein Config-AEAD | `internal/auth/totp/totp.go` |
 | Hoch | Ops | Sessions + Login-Rate-Limit nur In-Memory | `internal/auth/session`, `mvp_gaps.go` |
 | Mittel | Security | Kaum Security-Headers (CSP/HSTS/XFO) für Web-UI | HTTP-Handler |
-| Mittel | Security | Extension `host_permissions: https://*/*` | `clients/extension/manifest.json` |
 | Mittel | Perf | N+1: Liste decryptet Titel via `GET /secrets/{id}` | `web/static/app.js` |
 | Mittel | UX | Admin + Vault eine Seite; Detail als JSON | `renderApp` / `openSecret` |
 | Mittel | Funktion | Client-Suche fehlt (OQ-12) | UI |
 | Mittel | Funktion | Recovery-Moduswechsel ohne Re-Onboard (OQ-03) | Admin/Tenant-API |
-| Niedrig | Clients | Autofill naiv; kein Firefox-`browser`-Polyfill | `content.js` |
 | Niedrig | Produkt | Geplant React/TS, geliefert Vanilla-JS-Monolith | `web/static` |
 
 Weitere Punkte aus `SECURITY-REVIEW-CHECKLIST.md` bleiben vor Prod abzuhaken (TLS-Terminierung, Backup-Restore-Test, externes Audit).
@@ -71,7 +69,6 @@ Weitere Punkte aus `SECURITY-REVIEW-CHECKLIST.md` bleiben vor Prod abzuhaken (TL
 | 9.4 | Security-Headers: CSP (strict-ish), `X-Content-Type-Options`, `frame-ancestors 'none'` | Header in Responses |
 | 9.5 | Session-Store: persistiert (SQLite) **oder** dokumentiert Single-Node + Restart-Verhalten | Entscheidung + Umsetzung |
 | 9.6 | Rate-Limit: dokumentieren / optional Redis-fähig | Multi-Node-Hinweis |
-| 9.7 | Extension: `optional_host_permissions` oder Server-Whitelist | Manifest enger |
 | 9.8 | CI: `govulncheck` / Image-Scan; Checklist-Walkthrough | Pipeline-Job grün |
 
 **Nicht in 9:** React-Rewrite, neue Secret-Felder.
@@ -89,7 +86,6 @@ Weitere Punkte aus `SECURITY-REVIEW-CHECKLIST.md` bleiben vor Prod abzuhaken (TL
 | 10.3 | Clientseitige Suche/Filter auf entschlüsselten Titeln | Filterfeld filtert Liste |
 | 10.4 | Idle-Lock: Overlay „Vault gesperrt“ statt `alert()` | Kein Blocking-Dialog |
 | 10.5 | Onboarding/Recovery-Kit: Download/Copy-Button, klare Warnung | Kit einmal speicherbar |
-| 10.6 | Extension: besseres Form-Matching; `browser` Polyfill (Firefox) | Chrome, Edge, Firefox ladbar |
 | 10.7 | TOTP-Setup: QR statt Klartext-Secret in UI | Secret nicht dauerhaft sichtbar |
 
 Vanilla-JS refactor in Module ok; **kein** Pflicht-React in Phase 10.
@@ -126,7 +122,7 @@ Vanilla-JS refactor in Module ok; **kein** Pflicht-React in Phase 10.
 | # | Arbeitspaket | Hinweis |
 |---|--------------|---------|
 | 13.1 | Frontend React/TS | **Abgesagt** — Vanilla JS bleibt (OQ-01 Nachtrag) |
-| 13.2 | PostgreSQL Storage-Backend | Storage-Interface schon abstrahiert |
+| 13.2 | Optionales PostgreSQL-Backend | Storage-Interface schon abstrahiert |
 | 13.3 | Dark Theme (OQ-18) | Brand-Tokens vorhanden |
 | 13.4 | Mobile-Layout / PWA-light | Nur HTTPS; **umgesetzt**, installierbar mit Offline-Vault |
 | 13.5 | Externe IdP / SCIM | Nur wenn Org es fordert |

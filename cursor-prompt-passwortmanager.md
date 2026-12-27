@@ -47,7 +47,7 @@ verfügbar ist.
 7. Bei Rechteentzug: verpflichtende Rotation/Neuverschlüsselung des
    betroffenen Datenschlüssels, alte Version wird ungültig.
 8. Speicherverschlüsselung ist unabhängig vom gewählten Storage-Backend
-   (SQLite/PostgreSQL/JSON-Store) immer aktiv – das Backend sieht nur
+   (SQLite oder JSON-Store) immer aktiv – das Backend sieht nur
    Ciphertext + notwendige Metadaten, nie mehr.
 9. Login-Flow: Egal ob lokale Auth oder LDAP/AD – beides authentifiziert
    ausschließlich den WebUI-Zugang. Beim allerersten Login eines Users
@@ -86,19 +86,11 @@ verfügbar ist.
 - Frontend: TypeScript + modernes Framework (React/Svelte), WebCrypto API
   für alle Client-seitigen kryptografischen Operationen
 - Storage-Abstraktion: eigenes Storage-Interface mit Implementierungen für
-  SQLite, PostgreSQL, verschlüsseltes JSON-File-Backend – austauschbar zur
+  SQLite und verschlüsseltes JSON-File-Backend, optional später PostgreSQL – austauschbar zur
   Laufzeit über Admin-UI, kein Rebuild nötig
-- Browser-/CLI-Integration: KEINE Bitwarden-Protokoll-Kompatibilität
-  (großer, versionierter Protokollumfang: Sync, Ciphers, Folders, Orgs,
-  Attachments, 2FA-Flows – hoher Implementierungs- und Pflegeaufwand).
-  Stattdessen:
-  a) Eigene, schlanke Browser-Extension (WebExtension), die direkt via
-     HTTPS gegen die eigene REST-API spricht – kein fremdes Protokoll,
-     kein lokaler Companion-Prozess nötig.
-  b) Eigenes minimales CLI als dünner Wrapper über dieselbe REST-API
-     (kein Nachbau der Bitwarden-CLI-Befehlsoberfläche).
-  Beide nutzen ausschließlich das Crypto-Kernmodul aus Phase 2 (siehe Teil
-  C), keine eigene Kryptologik in Extension/CLI duplizieren.
+- Minimales CLI über die eigene REST-API mit HTTPS. Keine
+  Bitwarden-Protokoll-Kompatibilität. Für Kryptografie ausschließlich
+  das Kernmodul aus Phase 2 verwenden (siehe Teil C).
 ```
 
 ---
@@ -138,7 +130,7 @@ Repo unter /docs/planning/:
      auseinandergehalten werden)
 
 3. `storage-abstraction.md`
-   - Interface-Design, das SQLite/PostgreSQL/JSON-Backend austauschbar
+   - Interface-Design, das SQLite und JSON sowie optional PostgreSQL austauschbar
      macht, ohne dass Verschlüsselungslogik dem Backend bekannt ist
    - Migrationskonzept zwischen Backends über die Admin-UI
 
@@ -246,10 +238,8 @@ Phase 7 – Passkey/WebAuthn (optional, falls in open-questions.md bestätigt)
 Phase 8 – API-Client-Integrationen
 - Öffentliche REST-API (falls nicht schon in Phase 3-6 entstanden) sauber
   dokumentieren (OpenAPI-Spec)
-- Eigene, schlanke Browser-Extension (WebExtension) gegen diese API
-- Eigenes minimales CLI gegen dieselbe API
-- Beide verwenden ausschließlich das Crypto-Kernmodul aus Phase 2, keine
-  eigene/duplizierte Kryptologik
+- Minimales CLI gegen diese API entwickeln und ausschließlich das
+  Crypto-Kernmodul aus Phase 2 verwenden.
 
 Für jede Phase:
 - Schreibe Tests VOR bzw. zusammen mit dem Code, nicht danach

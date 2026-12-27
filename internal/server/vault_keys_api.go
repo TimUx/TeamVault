@@ -297,14 +297,14 @@ func (a *API) handleChangeMaster(w http.ResponseWriter, r *http.Request) {
 	if !applySealedKeys(w, u, ten, req) {
 		return
 	}
-	if !a.saveUser(w, r, before, u) {
-		return
-	}
-	_ = a.App.Vault.AppendAudit(r.Context(), store.AuditEvent{
+	event := store.AuditEvent{
 		ID: newID("aud"), TenantID: sess.TenantID, ActorID: string(sess.UserID),
 		Action: action, ResourceType: "user", ResourceID: string(sess.UserID),
 		IP: a.clientIP(r), CreatedAt: time.Now().UTC(),
-	})
+	}
+	if !a.storeOK(w, a.App.Vault.UpdateUserWithAudit(r.Context(), before, *u, event)) {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 

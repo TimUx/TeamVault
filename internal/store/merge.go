@@ -37,3 +37,17 @@ func MergeUser(current, before, after UserRecord) (UserRecord, error) {
 	}
 	return Merge(current, before, after)
 }
+
+// MergeKeyChange preserves concurrent edits to unrelated fields and distinguishes
+// a repeated request from a new change. The caller holds the store's write lock.
+func MergeKeyChange(current, before, after UserRecord, audit AuditEvent) (UserRecord, bool, error) {
+	if err := ValidateAudit(&audit); err != nil {
+		return current, false, err
+	}
+	if before.TenantID != after.TenantID || before.ID != after.ID ||
+		audit.TenantID != before.TenantID || audit.ResourceType != "user" || audit.ResourceID != string(before.ID) {
+		return current, false, ErrAuditInvalid
+	}
+	merged, err := MergeUser(current, before, after)
+	return merged, err == nil && !reflect.DeepEqual(current, merged), err
+}

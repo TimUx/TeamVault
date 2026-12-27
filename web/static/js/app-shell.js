@@ -670,7 +670,7 @@ function appShellHTML() {
                 <div class="row"><button class="btn-ghost" type="button" id="installApp" hidden>TeamVault installieren</button></div>
 
                 <h2>Darstellung</h2>
-                ${hintBox("Darstellung wird pro Benutzer gespeichert und nach dem Anmelden auf Web-UI, Desktop-App und Erweiterung übernommen.")}
+                ${hintBox("Web-App und Desktop-App übernehmen Ihre persönlichen Anzeigeeinstellungen nach der Anmeldung.")}
                 <div class="setting-label">Design</div>
                 <div class="segmented-control" role="group" aria-label="Design">
                   <button type="button" data-theme-choice="system">${btnLabel("spark", "System")}</button>

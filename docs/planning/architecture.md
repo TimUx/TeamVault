@@ -22,7 +22,7 @@ TeamVault ist ein self-hosted Pendant zu Passbolt/Vaultwarden für interne Netze
 | Frontend | Vanilla JS (`web/static`, eingebettet) | Kein Node-Build in Runtime; Air-Gap; OQ-01 Nachtrag: kein React-Rewrite |
 | Client-Crypto | `internal/cryptocore` (Go, Phase 2) + später Browser/WASM-Port | Argon2id, X25519 box, AES-256-GCM; Server darf Vault nicht entschlüsseln |
 | Storage | SQLite (`modernc.org/sqlite`) Default; JSON-File als Fallback | Austauschbar zur Laufzeit über Admin-UI |
-| Clients | Desktop-App + minimales CLI (die Browser-Extension wurde im Dezember 2026 entfernt) | Gegen dieselbe REST-API; gemeinsames Crypto-Kernmodul |
+| Clients | Desktop-App + minimales CLI | Gegen dieselbe REST-API; gemeinsames Crypto-Kernmodul |
 
 ---
 
@@ -49,7 +49,7 @@ flowchart TB
   end
   subgraph backends [Storage_Backends]
     SQLite[SQLite]
-    PG[PostgreSQL]
+    PG[PostgreSQL – optional geplant]
     JSON[Encrypted_JSON]
   end
   LDAP[LDAP_AD_optional]

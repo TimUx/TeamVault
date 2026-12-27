@@ -338,7 +338,7 @@ paths:
       summary: What the login page has to show; does not reveal the names of tenants
       responses:
         '200':
-          description: "several_tenants, and sso: slug and button label of tenants that offer SSO"
+          description: "several_tenants, optional directory_hint for separate LDAP directories, and sso (slug and button label of tenants that offer SSO)"
   /api/auth/logout:
     post:
       tags: [auth]

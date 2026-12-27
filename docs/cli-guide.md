@@ -88,7 +88,7 @@ pwgen -s 24 1 | tvcli secrets create -title "VPN" -username alice -password-file
 tvcli secrets update -id sec_… -password-file -
 ```
 
-Die alten Argumente funktionieren weiter, `tvcli` warnt aber davor.
+Die bisherigen Argumente für Geheimnisse sind entfernt. Vor dem Update alle Skripte auf die rechte Spalte umstellen. `-extra` akzeptiert ausschließlich `text=Bezeichnung:Wert` für öffentliche Felder. Für andere Felder `-extra-file` verwenden. `escrow-combine` liest jeden Anteil aus einer eigenen Datei. Die Dateien nur für das ausführende Konto lesbar machen.
 
 Ist der Vault-Schlüssel eines Empfängers (`-share-user`, `-share-group`) auf diesem Gerät noch nicht bestätigt oder hat er sich geändert, bricht der Befehl ab und zeigt den Fingerabdruck. Führt die Organisation ein Schlüsselverzeichnis, ist es einmalig dessen Fingerabdruck. Nach dem Vergleich den Befehl mit `-accept-changed-keys` wiederholen. In Skripten die Option nicht dauerhaft setzen, sonst entfällt die Prüfung.
 

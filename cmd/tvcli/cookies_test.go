@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -149,16 +148,22 @@ func TestSecretFlags(t *testing.T) {
 	if _, err := readInput("-", "x", true); err == nil {
 		t.Fatal("standard input used twice")
 	}
+}
 
-	fs := flag.NewFlagSet("t", flag.ContinueOnError)
-	fs.String("password", "", "")
-	fs.String("title", "", "")
-	var out strings.Builder
-	if err := fs.Parse([]string{"-title", "a", "-password", "streng"}); err != nil {
+func TestSecretArgumentsRejected(t *testing.T) {
+	for _, spec := range []string{"secret=label:private", "ssh_private_key=label:private", "bad-private"} {
+		if _, err := parseExtraFlag(spec, false); err == nil || strings.Contains(err.Error(), "private") {
+			t.Fatal("accepted or echoed confidential field")
+		}
+	}
+	path := filepath.Join(t.TempDir(), "input")
+	if err := os.WriteFile(path, []byte("private"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	warnSecretArgs(&out, fs)
-	if !strings.Contains(out.String(), "-password-file") || strings.Contains(out.String(), "streng") || strings.Count(out.String(), "WARNUNG") != 1 {
-		t.Fatalf("warning: %q", out.String())
+	if v, err := parseExtraFlag("secret=label:"+path, true); err != nil || v["value"] != "private" {
+		t.Fatal("secret file failed")
+	}
+	if err := escrowCombine([]string{"deadbeef", "cafebabe"}); err == nil || strings.Contains(err.Error(), "deadbeef") {
+		t.Fatal("expected a safe error for missing files")
 	}
 }

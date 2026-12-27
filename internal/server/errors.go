@@ -125,7 +125,7 @@ var germanErrors = map[string]string{
 	"invalid mode":                                                               "Dieser Recovery-Modus ist unbekannt.",
 	"invalid recovery_mode":                                                      "Dieser Recovery-Modus ist unbekannt.",
 	"invalid role":                                                               "Diese Rolle gibt es nicht.",
-	"invalid setup token":                                                        "Der Setup-Token ist nicht korrekt. Er steht im Server-Log.",
+	"invalid setup token":                                                        "Der Einrichtungscode ist ungültig. Bitte prüfen Sie die Datei setup.token im Datenverzeichnis.",
 	"max 100 usernames per import":                                               "Bitte höchstens 100 Benutzer auf einmal importieren.",
 	"name required":                                                              "Bitte einen Namen angeben.",
 	"not a group member":                                                         "Diese Person gehört nicht zur Gruppe.",

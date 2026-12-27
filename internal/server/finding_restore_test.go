@@ -71,6 +71,7 @@ func TestBackupIsEncryptedAndComplete(t *testing.T) {
 	eachBackend(t, func(t *testing.T, backend string) {
 		e, admin := newPolicyEnv(t, backend)
 		berta := e.user("berta")
+		e.user("carla")
 		id := e.create(admin, "write", berta)
 		e.policy(map[string]any{"trash_retention_days": 77})
 		raw := e.backup()
@@ -121,6 +122,19 @@ func TestBackupIsEncryptedAndComplete(t *testing.T) {
 		n.relogin("admin", n.admin)
 		if code, _ := getJSONCookieStatus(t, n.url+"/api/secrets/"+id, n.admin); code != http.StatusOK {
 			t.Fatalf("secret after rebuild: %d", code)
+		}
+		// Check the restored grants through fresh sessions on the new instance.
+		for _, name := range []string{"berta", "carla"} {
+			jar := newJar()
+			n.relogin(name, jar)
+			code, _ := getJSONCookieStatus(t, n.url+"/api/secrets/"+id, jar)
+			if name == "berta" && code != http.StatusOK ||
+				name == "carla" && code != http.StatusForbidden && code != http.StatusNotFound {
+				t.Fatalf("restored access for %s: %d", name, code)
+			}
+			if code, _ := getJSONCookieStatus(t, n.url+"/api/admin/policy", jar); code != http.StatusForbidden {
+				t.Fatalf("restored platform permissions for %s: %d", name, code)
+			}
 		}
 		if pol := getJSONCookie(t, n.url+"/api/admin/policy", n.admin); pol["trash_retention_days"] != float64(77) {
 			t.Fatalf("configuration not restored: %v", pol["trash_retention_days"])
