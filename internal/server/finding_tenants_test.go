@@ -259,6 +259,9 @@ func TestLoginWithoutTenantKeepsPasswordFromOtherTenants(t *testing.T) {
 	if err := instcfg.Save(e.app.Config, e.app.ConfigStore, b); err != nil {
 		t.Fatal(err)
 	}
+	if opts := getJSON(t, e.url+"/api/auth/options"); opts["directory_hint"] != true {
+		t.Fatal("missing organization field for separate directory")
+	}
 	e.user("berta")
 	for _, name := range []string{"berta", "emil"} {
 		if err := e.app.Vault.UpsertUser(t.Context(), store.UserRecord{

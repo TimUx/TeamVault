@@ -109,10 +109,10 @@ Browser: `/setup` — solange `initialized=false`. Beim ersten Start schreibt di
 | Schritt | Inhalt |
 |---------|--------|
 | Willkommen | Kurzinfo Zero-Knowledge |
-| Storage | SQLite (Default) oder JSON-File |
-| Tenant/Admin | Erster Tenant + lokaler Admin (Login-Passwort: mindestens 16 Zeichen, Groß-/Kleinbuchstaben, Ziffer, Sonderzeichen, keine Umlaute) |
-| Krypto | Argon2id-Parameter (clientseitige Vault-KDF) |
-| Recovery | `user_kit` und/oder Escrow erlaubt |
+| Speicher | SQLite (Standard) oder JSON-Datei |
+| Organisation | Erste Organisation + lokaler Admin (Login-Passwort: mindestens 16 Zeichen, Groß-/Kleinbuchstaben, Ziffer, Sonderzeichen, keine Umlaute) |
+| Schlüsselschutz | Argon2id für den Tresorschlüssel |
+| Wiederherstellung | Persönliches Kit oder Wiederherstellung durch die Administration |
 | Abschluss | 2FA-Pflicht und tägliche automatische Backups sind vorausgewählt. |
 
 #### Wiederanlauf bei unterbrochener Einrichtung
@@ -121,25 +121,25 @@ Vor dem ersten Speichern kann die Einrichtung mit dem Setup-Token erneut gestart
 
 Bei einem Schreibfehler Speicherplatz und Schreibrechte prüfen und den Server mit demselben Datenverzeichnis und Entsperrschlüssel neu starten. Der Server setzt den vorgemerkten Auftrag automatisch fort. Bei abweichenden Daten bricht er ab. Dann den Bestand einschließlich Konfiguration sichern und die Zuordnung von Speicher und Konfiguration prüfen. Keine Dateien löschen oder einen zweiten Admin anlegen.
 
-#### Storage
+#### Datenspeicher wählen
 
 ![Setup Storage](images/setup-storage.png)
 
-#### Tenant & lokaler Admin
+#### Organisation und lokales Administratorkonto
 
 ![Tenant & Admin](images/setup-tenant.png)
 
-#### Argon2id (Vault-KDF)
+#### Schutz des Master-Passworts
 
 ![Krypto / Argon2id](images/setup-crypto.png)
 
 Mindestwerte: 19456 KiB Memory und 2 Iterationen. Schwächere Werte lehnt TeamVault ab.
 
-#### Key-Recovery
+#### Zugang wiederherstellen
 
 ![Recovery](images/setup-recovery.png)
 
-#### Review & Commit
+#### Einrichtung prüfen und abschließen
 
 ![Review & Commit](images/setup-commit.png)
 

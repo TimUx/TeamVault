@@ -47,17 +47,27 @@ func (a *API) handleAuthOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	b := a.bundle()
 	sso, active := []row{}, 0
+	ownDirectory := false
 	for _, t := range list {
 		if t.Status == "disabled" {
 			continue
 		}
 		active++
+		if b.HasOwnLDAP(string(t.ID)) && b.LDAPForTenant(string(t.ID)).Enabled {
+			ownDirectory = true
+		}
 		if label := ssoLabel(b.OIDCForTenant(string(t.ID))); label != "" {
 			sso = append(sso, row{Slug: t.Slug, Label: label})
 		}
 	}
 	slices.SortFunc(sso, func(x, y row) int { return cmp.Or(cmp.Compare(x.Label, y.Label), cmp.Compare(x.Slug, y.Slug)) })
-	writeJSON(w, http.StatusOK, map[string]any{"several_tenants": active > 1, "sso": sso})
+	options := map[string]any{"several_tenants": active > 1, "sso": sso}
+	// Only a separate directory can require explicit routing before login.
+	// Keep the names of all other organizations private.
+	if active > 1 && ownDirectory {
+		options["directory_hint"] = true
+	}
+	writeJSON(w, http.StatusOK, options)
 }
 
 // onlyTenant returns the slug of the only active tenant, or "" if there are more.

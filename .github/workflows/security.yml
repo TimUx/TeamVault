@@ -107,10 +107,10 @@ jobs:
           npm ci --prefix scripts
           npx --prefix scripts playwright install --with-deps chromium
 
-      - name: Run offline security tests
+      - name: Run offline, setup and login tests
         run: |
           node --test web/tests/*.mjs
-          node --test scripts/test-offline-hardware.mjs
+          node --test scripts/test-offline-hardware.mjs scripts/test-setup-login.mjs
 
   desktop-go-tests-linux:
     name: Desktop module tests (linux)

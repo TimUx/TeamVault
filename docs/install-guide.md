@@ -176,7 +176,7 @@ CI-Tags:
 
 ## Nach dem Start
 
-1. Browser: `/setup` — Storage, Tenant, Admin, Argon2, Recovery → Commit  
+1. Im Browser `/setup` öffnen und Speicher, Organisation, Administratorkonto, Schlüsselschutz und Wiederherstellung einrichten.
 2. Login → Vault-Onboarding (Master-Passwort + Recovery-Kit)  
 3. Hinter Reverse Proxy: Administration → **Zugriff & Proxy** (oder Env, siehe Admin Guide §6.3)  
 4. Weiter: [User Guide](user-guide.md) · [Admin Guide](admin-guide.md)
