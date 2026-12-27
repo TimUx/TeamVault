@@ -60,7 +60,7 @@ irm https://raw.githubusercontent.com/TimUx/TeamVault/main/scripts/install-go.ps
 
 ### 2.3 Unlock-Key und `.env`
 
-Der Unlock-Key entsperrt nur die Config-DB. Vault-Secrets bleiben Zero-Knowledge.
+Aus dem Unlock-Key leitet TeamVault getrennte Schlüssel für die Konfiguration, Instanzsicherungen und das Auditprotokoll ab. Für die Entschlüsselung der Tresoreinträge werden zusätzlich die persönlichen Schlüssel benötigt.
 
 **Empfohlen:** Keyfile + `.env` (Compose lädt `.env` automatisch; Key-Bytes nie in die `.env` schreiben).
 
@@ -665,12 +665,17 @@ Meldet `-restore` stattdessen „backup was altered or belongs to another unlock
 
 Die Datenbank liegt danach immer im Datenverzeichnis, auch wenn sie vorher woanders lag. Das Audit-Log beginnt neu.
 
-### 5.3 Backup-/Restore-Drill (kurz)
+### 5.3 Wiederherstellung und Freigabe prüfen
 
-1. Backup herunterladen, Unlock-Keyfile getrennt bereitlegen.
-2. Auf einem Testsystem nach 5.2 neu aufbauen.
-3. Login + Vault-Unlock prüfen — Klartext nur clientseitig.
-4. Erfolg dokumentieren; Prod-Backup-Rhythmus festlegen.
+Für die Abnahme zwei Testorganisationen und einen eindeutig benannten Testeintrag ohne echte Zugangsdaten verwenden. Das Testsystem von produktiven Verzeichnissen, E-Mail-Versand und Sicherungszielen trennen. Die folgende Übung für jedes freigegebene Speicherformat wiederholen.
+
+1. **Berechtigungen festlegen.** Den Eintrag für eine zweite Person freigeben. Ein drittes Konto ohne Freigabe und ein Konto der anderen Organisation dürfen den Eintrag nicht lesen. Prüfen, dass ein Organisationsadministrator keine Plattformeinstellungen ändern kann.
+2. **Personenzugang wiederherstellen.** Je nach Verfahren das persönliche Kit oder die vorgesehenen Genehmigungen und Verwahrer einsetzen. Das Testkonto mit dem neuen Master-Passwort entsperren. Der Eintrag muss lesbar sein. Im Auditprotokoll den Abschluss des Vorgangs prüfen. Geheimnisse, Prüfcodes und Schlüsselanteile gehören nicht ins Abnahmeprotokoll.
+3. **Instanz sichern.** Den Sicherungszeitpunkt festhalten, Sicherung und Unlock-Keyfile getrennt aufbewahren. Anschließend den Testeintrag ändern, damit der gesicherte Stand eindeutig erkennbar ist.
+4. **Auf einem leeren Testsystem nach 5.2 neu aufbauen.** Neu anmelden, entsperren und den Eintragsstand zum Sicherungszeitpunkt prüfen. Den Berechtigungstest aus Schritt 1 wiederholen, die neue Auditkette prüfen und den Zugriff der zweiten Person entziehen. Nach erneuter Anmeldung darf diese Person den aktuellen Eintrag nicht mehr öffnen.
+5. **Betriebsumgebung abnehmen.** Die Proxy-Checkliste in 6.1 auf allen zugelassenen Clients durchgehen. Die Verschlüsselung der Datenträger und die Zugriffsrechte auf Daten, Logs und Sicherungen prüfen. Namen, Adressen und Gruppenzugehörigkeiten liegen im Speicher außerhalb der verschlüsselten Eintragsinhalte.
+
+Datum, Verantwortliche, Image-Digest, Speicherformat, Sicherungszeitpunkt, Dauer bis zum erfolgreichen Zugriff, Abweichungen und Freigabeentscheidung festhalten. Die gemessene Wiederanlaufzeit und das Alter der Sicherung mit den betrieblichen Vorgaben vergleichen.
 
 ## 6. Netzwerk & TLS
 
