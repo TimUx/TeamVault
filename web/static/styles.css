@@ -2,6 +2,7 @@
   --color-primary: #A70240;
   --color-secondary: #5B6572;
   --color-accent: #1F66D1;
+  --active-label: #173966;
   --color-accent-dark: #174EA6;
   --color-on-accent: #FFFFFF;
   --color-error: #A70240;
@@ -71,6 +72,7 @@ html[data-theme="dark"] {
   --color-primary: #C43B66;
   --color-secondary: #9AA4B2;
   --color-accent: #6B9BD2;
+  --active-label: #e2efff;
   --color-accent-dark: #4B7FC0;
   --color-on-accent: #0E1319;
   --color-error: #F58BA8;
@@ -1832,7 +1834,9 @@ body.admin-modal-open { overflow: hidden; }
 }
 .tag-filter-option.active {
   border-color: var(--color-accent);
-  color: var(--color-accent);
+  color: var(--active-label);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
   background: var(--color-sidebar-active-bg);
 }
 .tag-filter-option:focus-visible {
@@ -1891,7 +1895,9 @@ body.admin-modal-open { overflow: hidden; }
 }
 .panel-tab.active {
   border-color: var(--color-accent);
-  color: var(--color-accent);
+  color: var(--active-label);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
   background: var(--color-sidebar-active-bg);
   font-weight: 600;
 }
@@ -2116,3 +2122,13 @@ body.admin-modal-open { overflow: hidden; }
 }
 /* Button layouts must not bring back buttons the user may not use. */
 button[hidden] { display: none !important; }
+
+#clipboardReminder {
+  position: fixed;
+  inset-inline: 1rem;
+  bottom: 1rem;
+  z-index: 1100;
+  max-width: 32rem;
+  margin-inline: auto;
+  box-shadow: 0 4px 20px rgb(0 0 0 / 25%);
+}

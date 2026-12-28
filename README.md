@@ -73,6 +73,8 @@ Die laufende Version liefert `GET /api/version` bzw. `teamvault -version` (Build
 
 ### One-Liner (empfohlen)
 
+Die Docker-Installer benötigen **Cosign** für die Signaturprüfung von Release-Dateien und Image. Sie speichern den geprüften Digest in `.env`. Für Firmeninstallationen das Skript vor Ausführung prüfen und die [Betriebsabnahme](docs/operations-acceptance.md) dokumentieren.
+
 **Docker** (Linux/macOS):
 
 ```bash
@@ -169,7 +171,7 @@ Die Compose-Vorlage und `.env.example` verwenden den Digest von Release 1.8.1. B
 
 ### Gitea Actions (lokal, Firmenproxy)
 
-Workflow [`.gitea/workflows/build.yml`](.gitea/workflows/build.yml): baut die Binaries (`teamvault`, `tvcli`) und das Docker-Image in einer **lokalen Gitea-Instanz** inkl. Push in deren Registry. Hosts für Registry, Gruppe, Firmenproxy usw. werden über **Repository-Variablen/Secrets** konfiguriert — siehe [docs/gitea-ci.md](docs/gitea-ci.md).
+Die [Hinweise für eine lokale Gitea-Instanz](docs/gitea-ci.md) beschreiben einen optionalen Eigenbau. Die Workflow-Datei dafür muss lokal bereitgestellt werden. Für diese Images ist ein eigener Signatur- und Freigabeprozess erforderlich.
 
 ## Bootstrap-Unlock
 

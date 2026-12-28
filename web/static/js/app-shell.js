@@ -74,7 +74,7 @@ function appShellHTML() {
         <div id="lockOverlay" class="lock-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="lockTitle">
           <div class="lock-card">
             <h1 id="lockTitle">${icon("lock", "heading-ico")} Vault gesperrt</h1>
-            ${hintBox("Idle-Timeout. Master-Passwort erneut eingeben (bleibt nur im Speicher).")}
+            ${hintBox("Zum Entsperren das Master-Passwort erneut eingeben.")}
             <label for="lockMpw">Master-Passwort</label>
             <input id="lockMpw" type="password" autocomplete="current-password" />
             <label id="lockOfflineKeyFileWrap" hidden>Software-Key-Datei
@@ -86,6 +86,8 @@ function appShellHTML() {
             <label id="lockOfflineHardwareWrap" hidden>FIDO2-Security-Key
               <select id="lockOfflineHardwareKey"></select>
             </label>
+            <button type="button" class="btn-ghost" id="lockRecover">Master-Passwort vergessen?</button>
+            <p class="hint" id="lockRecoverHelp" role="status" hidden></p>
             <div class="error" id="lockErr" hidden role="alert"></div>
             <div class="row"><button class="btn-accent btn-with-ico" type="button" id="lockUnlock">${btnLabel("unlock", "Entsperren")}</button></div>
           </div>
@@ -116,7 +118,8 @@ function appShellHTML() {
               <div class="row unlock-secondary-row" id="unlockOnlineRecoveryRow" hidden><button class="btn-ghost btn-sm" type="button" id="unlockOnlineRecovery">Online anmelden für Recovery</button></div>
               <div class="row unlock-secondary-row" id="unlockRecoveryRow" hidden><button class="btn-ghost btn-sm" type="button" id="unlockRecoveryToggle" aria-controls="unlockRecoveryWrap" aria-expanded="false">Master-Passwort wiederherstellen</button></div>
               <div id="unlockRecoveryWrap" hidden>
-                <label for="recoverKit">Recovery-Kit (Base64)</label><input id="recoverKit" type="text" autocomplete="off" />
+                <label for="recoverKit">Recovery-Kit (Base64)</label><input id="recoverKit" type="password" autocomplete="off" spellcheck="false" />
+                <button class="btn-ghost" id="toggleKit" type="button" aria-controls="recoverKit">Kit anzeigen</button>
                 <label for="recoverMpw">Neues Master-Passwort (${MASTER_PASSWORD_POLICY})</label><input id="recoverMpw" type="password" data-strength autocomplete="new-password" />
                 <label for="recoverMpw2">Neues Master-Passwort wiederholen</label><input id="recoverMpw2" type="password" autocomplete="new-password" />
                 <div class="row"><button class="btn-accent" type="button" id="unlockRecover">Mit Recovery-Kit wiederherstellen</button></div>
@@ -496,10 +499,6 @@ function appShellHTML() {
                 </div>
                 <div class="panel-tab-pane active" role="tabpanel" data-panel-pane="export">
                   ${hintBox("Alle Secrets, die Sie entschlüsseln können, als <code>.tvbak</code> (Argon2id + AES-GCM). Backup-Passwort mindestens 12 Zeichen — getrennt vom Master-Passwort wählen.")}
-                  <label for="bak_pw">Backup-Passwort</label>
-                  <input id="bak_pw" type="password" data-strength autocomplete="new-password" />
-                  <label for="bak_pw2">Wiederholen</label>
-                  <input id="bak_pw2" type="password" autocomplete="new-password" />
                   <div class="row">
                     <button class="btn-accent btn-with-ico" type="button" id="bak_create">${btnLabel("download", "Sicherung herunterladen")}</button>
                   </div>
@@ -515,7 +514,7 @@ function appShellHTML() {
                   </div>
                 </div>
                 <div class="error" id="bak_err" hidden></div>
-                <div class="ok" id="bak_ok" hidden></div>
+                <div class="ok" id="bak_ok" role="status" hidden></div>
               </div>
             </div>
           </div>

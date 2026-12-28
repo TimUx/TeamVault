@@ -28,7 +28,7 @@ function global:Invoke-WebRequest {
 function global:docker {
   $global:Stub.Calls += "docker $args"
   $global:LASTEXITCODE = 0
-  if ("$args" -like "image inspect*") { "ghcr.io/timux/teamvault@sha256:abc" }
+  if ("$args" -like "image inspect*") { "ghcr.io/timux/teamvault@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
 }
 function global:cosign {
   $global:Stub.Calls += "cosign $args"
@@ -86,7 +86,7 @@ try {
   $env:TEAMVAULT_PORT = "18099"
   $compose = Join-Path $env:TEAMVAULT_DIR "docker-compose.yml"
   $started = { @($Stub.Calls | Where-Object { $_ -like "docker compose * up *" }).Count -gt 0 }
-  Check "docker-matching" $true $docker { (& $started) -and (Get-Content (Join-Path $env:TEAMVAULT_DIR ".env")) -contains "TEAMVAULT_IMAGE=ghcr.io/timux/teamvault:9.8.7" }
+  Check "docker-matching" $true $docker { (& $started) -and (Get-Content (Join-Path $env:TEAMVAULT_DIR ".env")) -contains "TEAMVAULT_IMAGE=ghcr.io/timux/teamvault@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
   Set-Content $compose "old"
   $Stub.Sums = "tampered"
   Check "docker-changed-file" $false $docker { param($m) $m -like "*Prüfsumme von*" -and -not (& $started) -and (Get-Content $compose) -eq "old" }
@@ -94,13 +94,19 @@ try {
   Check "docker-no-checksums" $false $docker { param($m) $m -like "*nicht abrufbar*" -and -not (& $started) }
   $Stub.Sums = "ok"
   $env:TEAMVAULT_REF = "v1.6.11"
+  Check "docker-unsigned-default" $false $docker { param($m) $m -like "*keine Signaturen*" -and -not (& $started) }
+  $env:TEAMVAULT_VERIFY_SIGNATURE = "0"
   Check "docker-old-release" $true $docker { & $started }
   $env:TEAMVAULT_REF = ""
   $env:TEAMVAULT_VERIFY_SIGNATURE = "1"
-  Check "docker-signed" $true $docker { @($Stub.Calls | Where-Object { $_ -like "cosign verify ghcr.io/timux/teamvault@sha256:abc *refs/tags/v9.8.7*" }).Count -eq 1 }
+  Check "docker-signed" $true $docker { @($Stub.Calls | Where-Object { $_ -like "cosign verify ghcr.io/timux/teamvault@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa *refs/tags/v9.8.7*" }).Count -eq 1 }
+  Set-Content $compose "old"
+  $env:TEAMVAULT_IMAGE = "other"
+  Check "docker-conflicting-image" $false $docker { param($m) $m -like "*Digest*" -and -not (& $started) -and (Get-Content $compose) -eq "old" }
+  $env:TEAMVAULT_IMAGE = ""
   foreach ($bad in "verify-blob", "verify") {
     $Stub.BadSignature = $bad
-    Check "docker-bad-signature-$bad" $false $docker { param($m) $m -like "*Signatur*" -and -not (& $started) }
+    Check "docker-bad-signature-$bad" $false $docker { param($m) $m -like "*Signatur*" -and -not (& $started) -and (Get-Content $compose) -eq "old" }
   }
 } finally {
   Remove-Item -Recurse -Force $T

@@ -5,11 +5,11 @@
 #
 # Optional env (skips interactive prompts when set):
 #   TEAMVAULT_DIR   install directory (default prompt: $HOME/teamvault)
-#   TEAMVAULT_REF   branch/tag for raw file fetch (default: latest release, else main)
+#   TEAMVAULT_REF   release tag (default: latest release, unsigned branches rejected by default)
 #   TEAMVAULT_PORT  host port (default: first free from 8080)
 #   TEAMVAULT_BUILD=1  local image build (clones full repo — needs source + Dockerfile)
 #   TEAMVAULT_RAW_BASE  override raw URL prefix (advanced; no checksums)
-#   TEAMVAULT_VERIFY_SIGNATURE=1  also check the release signatures (needs cosign)
+#   TEAMVAULT_VERIFY_SIGNATURE=0  development only, skip signature checks
 
 set -euo pipefail
 
@@ -26,7 +26,13 @@ REPO_REF="${REPO_REF:-main}"
 IMAGE="teamvault:local"
 FORCE_BUILD="${TEAMVAULT_BUILD:-0}"
 RAW_BASE="${TEAMVAULT_RAW_BASE:-https://raw.githubusercontent.com/TimUx/TeamVault/${REPO_REF}}"
-VERIFY_SIGNATURE="${TEAMVAULT_VERIFY_SIGNATURE:-0}"
+VERIFY_SIGNATURE="${TEAMVAULT_VERIFY_SIGNATURE:-1}"
+if [[ "$FORCE_BUILD" == 1 && -z "${TEAMVAULT_VERIFY_SIGNATURE:-}" ]]; then VERIFY_SIGNATURE=0; fi
+case "$VERIFY_SIGNATURE" in
+  0) echo "Hinweis: Signaturprüfung ausgeschaltet." >&2 ;;
+  1) ;;
+  *) echo "TEAMVAULT_VERIFY_SIGNATURE muss 0 oder 1 sein." >&2; exit 1 ;;
+esac
 RELEASE_URL="https://github.com/TimUx/TeamVault/releases/download/${REPO_REF}"
 SIGNER="https://github.com/TimUx/TeamVault/.github/workflows/release.yml@refs/tags/${REPO_REF}"
 ISSUER="https://token.actions.githubusercontent.com"
@@ -189,6 +195,9 @@ accept_downloads() {
     done
     rm -f SHA256SUMS.docker SHA256SUMS.docker.sig SHA256SUMS.docker.pem
     echo "    Prüfsummen stimmen."
+    if [[ "$VERIFY_SIGNATURE" == "1" ]]; then
+      verify_image
+    fi
   fi
   mv docker-compose.yml.tmp docker-compose.yml
   mv .env.example.tmp .env.example
@@ -204,13 +213,17 @@ sha256_of() {
 
 # Checks exactly the image that was pulled, not whatever the tag points to now.
 verify_image() {
-  local ref
-  ref="$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
-  cosign verify "$ref" --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" >/dev/null || {
-    echo "Die Signatur des Images ist ungültig. Der Container wurde nicht gestartet." >&2
-    exit 1
-  }
-  echo "==> Signatur des Images stimmt."
+  local tag="ghcr.io/timux/teamvault:${REPO_REF#v}" refs ref
+  docker pull "$tag" || abort_download "Image konnte nicht geladen werden."
+  refs="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$tag")" ||
+    abort_download "Image-Digest fehlt."
+  ref="$(printf '%s\n' "$refs" | grep -E '^ghcr[.]io/timux/teamvault@sha256:[0-9a-f]{64}$' || true)"
+  [[ "$ref" =~ ^ghcr[.]io/timux/teamvault@sha256:[0-9a-f]{64}$ ]] ||
+    abort_download "Kein eindeutiger Image-Digest."
+  cosign verify "$ref" --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" >/dev/null ||
+    abort_download "Die Signatur des Images ist ungültig."
+  VERIFIED_IMAGE="$ref"
+  echo "==> Signatur des Images stimmt. Geprüfte Version: $REPO_REF ($ref)"
 }
 
 # Keyfile must be readable by container user (distroless nonroot = UID 65532).
@@ -297,7 +310,9 @@ else
   fetch_raw "docker-compose.yml" "docker-compose.yml"
   fetch_raw ".env.example" ".env.example"
   accept_downloads
-  if [[ "$REPO_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  if [[ "$VERIFY_SIGNATURE" == "1" ]]; then
+    IMAGE="$VERIFIED_IMAGE"
+  elif [[ "$REPO_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     IMAGE="ghcr.io/timux/teamvault:${REPO_REF#v}"
   else
     IMAGE="$(sed -n 's/^TEAMVAULT_IMAGE=//p' .env.example | tr -d '\r')"
@@ -353,6 +368,7 @@ if [[ "$FORCE_BUILD" == "1" ]]; then
   "${COMPOSE[@]}" up -d --build
 else
   set_env_key "TEAMVAULT_IMAGE" "$IMAGE"
+  export TEAMVAULT_IMAGE="$IMAGE"
   if ! "${COMPOSE[@]}" pull; then
     echo "" >&2
     echo "GHCR-Pull fehlgeschlagen." >&2
@@ -360,7 +376,6 @@ else
     echo "  • Oder lokal bauen: TEAMVAULT_BUILD=1 (klont dann den Quellcode)" >&2
     exit 1
   fi
-  [[ "$VERIFY_SIGNATURE" != "1" ]] || verify_image
   "${COMPOSE[@]}" up -d
 fi
 

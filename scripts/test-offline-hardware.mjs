@@ -15,7 +15,7 @@ const pageHTML = `<!doctype html><meta charset="utf-8">
 <script src="/offline-store.js"></script><script src="/offline-hardware.js"></script>`;
 
 test("offline factor labels honor their hidden state", async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.TV_BROWSER_EXECUTABLE || undefined });
   try {
     const page = await browser.newPage();
     await page.setContent(`<style>${stylesheet}</style>
@@ -66,7 +66,7 @@ test("FIDO2 PRF, key rotation and concurrent IndexedDB writes in Chromium", { ti
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   let browser;
   try {
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, executablePath: process.env.TV_BROWSER_EXECUTABLE || undefined });
     const context = await browser.newContext();
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);

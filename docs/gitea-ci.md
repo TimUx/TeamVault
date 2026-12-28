@@ -1,8 +1,6 @@
 # Gitea Actions (lokal, Firmenproxy)
 
-Workflow [`.gitea/workflows/build.yml`](../.gitea/workflows/build.yml) baut die **Binaries**
-(`teamvault`, `tvcli`; Linux/Darwin/Windows, amd64/arm64) und das **Docker-Image** und pusht
-das Image in die lokale Gitea-Registry.
+Dieses Betriebsbeispiel setzt eine lokal bereitgestellte `.gitea/workflows/build.yml` voraus. Die Datei ist in diesem Quellbaum nicht enthalten. Der hier beschriebene Workflow baut `teamvault` und `tvcli` für Linux, Darwin und Windows auf amd64 und arm64 und überträgt das Docker-Image in die lokale Gitea-Registry. Die [Release-Prüfung](release-verification.md) für GitHub gilt nur für die dort signierten Artefakte.
 
 Trigger: Push auf `main`, Tags `v*` und manuell über **Actions → Build → Run workflow**
 (optional mit eigenem Image-Tag, Default `latest`).

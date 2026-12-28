@@ -1,10 +1,6 @@
-// Package jsonfile is a Phase-1 vault backend using atomic JSON snapshots.
-//
-// Security decision (Prinzip 8): only opaque ciphertext blobs are persisted.
-//
-// Why not SQLite yet: corporate network blocks proxy.golang.org, so
-// modernc.org/sqlite cannot be fetched. The VaultStore interface stays stable;
-// swap-in SQLite when modules are available (see docs/planning/storage-abstraction.md).
+// Package jsonfile persists the whole vault as an atomic snapshot.
+// Entry contents are encrypted. Account, sharing and audit metadata require
+// host-level protection. Prefer SQLite for concurrent writers.
 package jsonfile
 
 import (
@@ -167,7 +163,7 @@ func normalize(p *persistence) {
 }
 
 func (s *Store) flush() error {
-	raw, err := json.MarshalIndent(s.data, "", "  ")
+	raw, err := json.Marshal(s.data)
 	if err != nil {
 		return err
 	}

@@ -40,11 +40,16 @@ var (
 )
 
 func main() {
-	base := flag.String("base", envOr("TEAMVAULT_BASE", "http://127.0.0.1:8080"), "API base URL")
+	runCLI(os.Args[1:], readSecret)
+}
+
+func runCLI(argv []string, prompt func(string) ([]byte, error)) {
+	flags := flag.NewFlagSet("tvcli", flag.ExitOnError)
+	base := flags.String("base", envOr("TEAMVAULT_BASE", "http://127.0.0.1:8080"), "API base URL")
 	// No environment value as default: "-help" would print the key.
-	apiKeyFile := flag.String("api-key-file", "", "file with the API key (- = standard input)")
-	flag.Parse()
-	args := flag.Args()
+	apiKeyFile := flags.String("api-key-file", "", "file with the API key (- = standard input)")
+	_ = flags.Parse(argv)
+	args := flags.Args()
 	if len(args) < 1 {
 		usage()
 		os.Exit(2)
@@ -72,6 +77,11 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
+	c.prompt = prompt
+	runCommand(c, args)
+}
+
+func runCommand(c *client, args []string) {
 	switch args[0] {
 	case "escrow-split":
 		fs := flag.NewFlagSet("escrow-split", flag.ExitOnError)
@@ -96,7 +106,7 @@ func main() {
 		if *tenant == "" || *user == "" {
 			fatal(fmt.Errorf("login requires -tenant and -user"))
 		}
-		pw, err := readSecret("Login password: ")
+		pw, err := c.prompt("Login password: ")
 		if err != nil {
 			fatal(err)
 		}
@@ -274,6 +284,7 @@ No Go toolchain or other runtime required for release binaries.
 }
 
 type client struct {
+	prompt func(string) ([]byte, error)
 	base   string
 	apiKey string
 	http   *http.Client
@@ -360,6 +371,7 @@ func newClient(base, apiKey string) (*client, error) {
 		return nil, err
 	}
 	c := &client{
+		prompt: readSecret,
 		base:   strings.TrimRight(base, "/"),
 		apiKey: apiKey,
 		http:   &http.Client{Jar: jar, Timeout: 30 * time.Second},
@@ -412,7 +424,7 @@ func (c *client) unlockSK() ([]byte, cryptocore.Argon2Params, error) {
 	if params.KeyLen == 0 {
 		params = cryptocore.DefaultArgon2
 	}
-	mpw, err := readSecret("Master password: ")
+	mpw, err := c.prompt("Master password: ")
 	if err != nil {
 		return nil, params, err
 	}

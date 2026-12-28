@@ -34,7 +34,8 @@ Ausführlich inkl. One-Liner: [**Installationsanleitung**](install-guide.md).
 
 ### 2.1 Voraussetzungen
 
-- **Docker** + Compose v2 **oder** Go 1.25+
+- **Docker** + Compose v2 und für den Release-Installer **Cosign** oder Go für die Direktinstallation
+- Vor Inbetriebnahme [Speicher, HTTPS, Wiederanlauf und Recovery abnehmen](operations-acceptance.md)
 - Persistentes Datenverzeichnis / Volume
 - Unlock-Keyfile ≥ **32 Byte** hohe Entropie (kein Passwort)
 
@@ -330,7 +331,7 @@ Sidebar **Administration → Krypto & Policy**:
   | Drucken verhindern | an | | ja | ja |
   | SSH-Agent: Schlüssel nach dem Sperren nutzbar | 0 (aus) | 0–480 min | – | nur Windows³ |
 
-  ¹ Browser erlauben das Leeren nur der aktiven Seite. Ist beim Ablauf ein anderes Fenster aktiv, wird geleert, sobald TeamVault wieder den Fokus hat. Wo die 12 Sekunden streng gelten müssen, Desktop-Client verwenden.
+  ¹ Die Web-App vergleicht nach Fristablauf bei aktivem Fenster den aktuellen Text mit einem kurzzeitig im Arbeitsspeicher gehaltenen Prüfwert. Sie leert nur bei Übereinstimmung und bereits erteilter Leseberechtigung. Fehlt diese, erscheint eine Aufforderung zum manuellen Leeren. Bei Fokusverlust verzögert sich die Prüfung. Browser bieten keine atomare Operation für Vergleich und Löschen. Identische Kopien und Änderungen im kurzen Zeitfenster dazwischen lassen sich nicht sicher unterscheiden. Verlauf und Synchronisierung der Zwischenablage separat regeln.
   ² Unter nativem Wayland meldet der Fenstermanager das Minimieren nicht; dort greift die Inaktivitätssperre.
   ³ Mit einem Wert über 0 können Benutzer SSH-Schlüssel für PuTTY und kompatible Programme freigeben ([Desktop Guide](desktop-guide.md#ssh-agent-für-putty-windows)). Die Frist lockert die Sperre bewusst: Nach Inaktivität oder Minimieren ist der Vault gesperrt, freigegebene Schlüssel bleiben aber so lange nutzbar. Bei Arbeitsplatzsperre, Standby, manuellem Sperren und Abmelden entfernt der Client sie sofort.
 - **Firmenstandard eintragen** füllt die Maske mit 5 min / 12 s / allen Sperren; danach speichern. **Bestehende Installationen** behalten beim Update ihren gespeicherten Inaktivitätswert (früher 15 min), bis er hier geändert wird.

@@ -535,12 +535,12 @@ Nach dem Unlock liegt der Benutzer-SK im Client-RAM. Der Web-Idle-Timer sperrt s
 
 Dies ist **Best-Effort-Speicherhygiene**, keine garantierte Löschung sämtlicher Kopien in JavaScript-/Go-Strings, Runtime, DOM, WebView, Swap oder Crash-Dumps. Ein bereits kompromittierter Client kann auf geladene Werte zugreifen.
 
-Kopieren eines Secrets legt Klartext in die Betriebssystem-Zwischenablage. Alle grafischen Clients leeren sie nach der Policy-Frist (`clipboard_clear_seconds`, Default 12 Sekunden), aber mit unterschiedlicher Verlässlichkeit:
+Kopieren eines Secrets legt Klartext in die Betriebssystem-Zwischenablage. Die grafischen Clients versuchen das Leeren nach der Policy-Frist (`clipboard_clear_seconds`, Standard 12 Sekunden). Die Möglichkeiten hängen vom Client ab.
 
 | Client | Verhalten nach Ablauf der Frist | Grenze |
 |---|---|---|
 | Desktop | Leert nur, wenn noch der kopierte Wert enthalten ist. Unter Windows wird der Wert vom Zwischenablageverlauf und von der Cloud-Zwischenablage ausgenommen | Unter Linux können Zwischenablage-Manager eine eigene Historie führen |
-| Web/PWA | Leert, solange die Seite aktiv ist, sonst sobald sie wieder den Fokus hat | Browser erlauben den Zugriff nur der aktiven Seite; wird sie vorher geschlossen, bleibt der Wert stehen. Kein Ausschluss aus dem Verlauf |
+| Web/PWA | Vergleicht bei Fokus und bereits erteilter Leseberechtigung den aktuellen Text mit einem Prüfwert im Arbeitsspeicher. Leert bei Gleichheit. Ohne Berechtigung erscheint ein Hinweis | Vergleich und Leeren sind getrennte Schritte. Bei geschlossenem Tab oder verweigertem Zugriff bleibt der Wert stehen. Kein Ausschluss aus dem Verlauf |
 | CLI | Keine Zwischenablage-Funktion | Ausgabe im Terminal ist Klartext |
 
 Eine andere Anwendung kann den Wert innerhalb der Frist auslesen. Bildschirmaufnahmen und Crash-Dumps sind organisatorisch beziehungsweise über Endgeräte-Policies zu behandeln.
@@ -772,6 +772,7 @@ Insbesondere:
 - Krypto-Bibliotheken werden mit dem Client ausgeliefert. Die CI prüft die Übereinstimmung der geteilten `cryptocore.js`-Kopien für Web/JS per SHA-256.
 - Security-Workflows führen unter anderem Auth-/Krypto-/Autorisierungsregressionen, Offline-Tests, Desktop-Modultests, `govulncheck`, Secret-Pattern-Scans und weitere konfigurierte Scanner aus.
 - Der Release-Workflow erzeugt SHA-256-Prüfsummen, detached Cosign-Signaturen mit Zertifikatdateien, SPDX-SBOM und GitHub-Build-Provenance für die Prüfsummendatei.
+- Die Docker-Installer prüfen bei Release-Downloads standardmäßig das signierte Manifest und den Image-Digest gegen den Workflow des gewählten Tags. Die Betriebsfreigabe umfasst auch Installer, Transport und [Zielprüfung](operations-acceptance.md).
 - Das reguläre Docker-Runtime-Image basiert auf Distroless und läuft als Nonroot. Das Unlock-Keyfile wird separat gemountet, nicht ins Image eingebaut.
 
 ### 15.2 Keine automatische Vollgarantie

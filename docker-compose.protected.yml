@@ -1,0 +1,21 @@
+# Optional Linux bind mounts. Run the preflight first (docs/operations-acceptance.md).
+# Compose merges these entries by container target. Never create missing paths.
+services:
+  teamvault:
+    volumes:
+      - type: bind
+        source: ${TEAMVAULT_DATA_HOST:?Set an existing protected data directory}
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${TEAMVAULT_BACKUP_HOST:?Set an existing protected backup directory}
+        target: /backups
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${TEAMVAULT_UNLOCK_KEY_HOST:?Set an existing unlock key file}
+        target: /run/secrets/teamvault_unlock
+        read_only: true
+        bind:
+          create_host_path: false

@@ -678,6 +678,7 @@ function setupSession(ui) {
     const details = n.querySelector("#unlockRecoveryDetails");
     if (details) details.open = true;
     wrap.hidden = !wrap.hidden;
+    showKit(false);
     btn.setAttribute("aria-expanded", wrap.hidden ? "false" : "true");
     if (!wrap.hidden) n.querySelector("#recoverKit")?.focus();
   };
@@ -692,7 +693,8 @@ function setupSession(ui) {
       const pwErr = masterPasswordError(mpw);
       if (pwErr) throw new Error(pwErr);
       await recoverVaultWithKit(kit, mpw);
-      n.querySelector("#recoverKit").value = "";
+      kitInput.value = "";
+      showKit(false);
       n.querySelector("#recoverMpw").value = "";
       n.querySelector("#recoverMpw2").value = "";
       n.querySelector("#mpw").value = "";
@@ -701,6 +703,25 @@ function setupSession(ui) {
     } catch (e) {
       err.hidden = false; err.textContent = e.message;
     }
+  };
+  const kitInput = n.querySelector("#recoverKit");
+  const kitToggle = n.querySelector("#toggleKit");
+  function showKit(visible) {
+    kitInput.type = visible ? "text" : "password";
+    kitToggle.textContent = visible ? "Kit ausblenden" : "Kit anzeigen";
+  }
+  n.querySelector("#unlockRecoveryDetails").addEventListener("toggle", (ev) => {
+    if (!ev.currentTarget.open) showKit(false);
+  });
+  kitToggle.onclick = () => showKit(kitInput.type === "password");
+  n.querySelector("#lockRecover").onclick = () => {
+    if (vault.offlineMode || !navigator.onLine) {
+      const help = n.querySelector("#lockRecoverHelp");
+      help.textContent = "Zur Wiederherstellung mit dem Firmennetz verbinden und online anmelden. Die Offline-Kopie bleibt gesperrt.";
+      help.hidden = false;
+      return;
+    }
+    tvGo("/app?recover=1");
   };
   n.querySelector("#lockNow").onclick = () => {
     lockVaultNow();

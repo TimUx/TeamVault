@@ -807,36 +807,76 @@ async function paintAbout() {
   }
 }
 
-let clipboardTimer = null;
-let clipboardState = ""; // "" | "waiting" | "due"
+// Keep a short-lived fingerprint, never the clipboard text. Reading is allowed
+// only with an existing grant. Do not trigger a permission prompt on timeout.
+let clipboardCopy = null;
+
+function cancelClipboardClear() {
+  clearTimeout(clipboardCopy?.timer);
+  clipboardCopy = null;
+}
+
+function clipboardReminder() {
+  if (document.getElementById("clipboardReminder")) return;
+  const notice = el(`<div id="clipboardReminder" class="panel" role="status">
+    Automatisches Leeren nicht möglich. Bitte die Zwischenablage selbst leeren.
+    <button class="btn-ghost" type="button">Verstanden</button></div>`);
+  notice.querySelector("button").onclick = () => notice.remove();
+  document.body.appendChild(notice);
+}
+
+async function clipboardFingerprint(value) {
+  const bytes = new TextEncoder().encode(value.replace(/\r\n/g, "\n"));
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+}
 
 async function copyText(text) {
-  await navigator.clipboard.writeText(text || "");
-  clipboardState = "waiting";
-  clearTimeout(clipboardTimer);
-  clipboardTimer = setTimeout(() => {
-    clipboardState = "due";
+  const value = text || "";
+  await navigator.clipboard.writeText(value);
+  cancelClipboardClear();
+  if (!value) return;
+  const copy = clipboardCopy = {};
+  try {
+    copy.hash = await clipboardFingerprint(value);
+  } catch {
+    if (clipboardCopy === copy) {
+      cancelClipboardClear();
+      clipboardReminder();
+    }
+    return;
+  }
+  if (clipboardCopy !== copy) return;
+  copy.timer = setTimeout(() => {
+    copy.due = true;
     clearClipboard();
   }, companyPolicy().clipboardSeconds * 1000);
 }
 
-// Browsers only let the page in use write to the clipboard. If the user is in
-// another window when the time is up, it is cleared as soon as they are back.
 async function clearClipboard() {
-  if (clipboardState !== "due") return;
+  const copy = clipboardCopy;
+  if (!copy?.due || copy.busy || !document.hasFocus()) return;
+  copy.busy = true;
   try {
+    const permission = await navigator.permissions.query({ name: "clipboard-read" });
+    if (clipboardCopy !== copy) return;
+    if (permission.state !== "granted" || !navigator.clipboard.readText) {
+      clipboardReminder();
+      return;
+    }
+    const current = await clipboardFingerprint(await navigator.clipboard.readText());
+    if (clipboardCopy !== copy || !current.every((byte, i) => byte === copy.hash[i])) return;
     await navigator.clipboard.writeText("");
-    clipboardState = "";
-  } catch (_) {}
+  } catch {
+    if (clipboardCopy === copy) clipboardReminder();
+  } finally {
+    if (clipboardCopy === copy) cancelClipboardClear();
+  }
 }
 
 function bindCompanyPolicy() {
   for (const ev of ["focus", "pointerdown", "keydown"]) window.addEventListener(ev, clearClipboard, true);
   for (const ev of ["copy", "cut"]) {
-    document.addEventListener(ev, () => {
-      clearTimeout(clipboardTimer);
-      clipboardState = "";
-    });
+    document.addEventListener(ev, cancelClipboardClear);
   }
   window.addEventListener("keydown", (ev) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key?.toLowerCase() === "p" && companyPolicy().blockPrinting) {

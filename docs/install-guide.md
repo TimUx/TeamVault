@@ -9,7 +9,7 @@ Betrieb und Admin-Themen danach: [Admin Guide](admin-guide.md).
 
 | Variante | Voraussetzung | Wann |
 |----------|---------------|------|
-| **Docker** (empfohlen) | Docker + Compose v2 | Produktion / einfacher Betrieb |
+| **Docker** (empfohlen) | Docker + Compose v2 und Cosign für den Release-Installer | Produktion / einfacher Betrieb |
 | **Go** | Go 1.25+ | Entwicklung / ohne Container |
 
 **Docker-One-Liner** fragt nach dem Installationspfad (Enter = `~/teamvault`) und legt dort nur Betriebdateien an (`docker-compose.yml`, `.env`, Unlock-Keyfile) — **kein** vollständiger Git-Clone. Das Image kommt von **GHCR**.  
@@ -37,11 +37,13 @@ Optional:
 |----------|-----------|---------|
 | `TEAMVAULT_DIR` | Installationsverzeichnis (überspringt die Abfrage) | Prompt, Vorschlag `~/teamvault` |
 | `TEAMVAULT_PORT` | Host-Port festsetzen (muss frei sein) | erster freier Port ab `8080` |
-| `TEAMVAULT_REF` | Branch/Tag für Raw-Dateien | neuester Release-Tag, sonst `main` |
+| `TEAMVAULT_REF` | Release-Tag für Docker-Dateien | neuester Release-Tag, sonst Abbruch bei aktiver Prüfung |
 | `TEAMVAULT_BUILD=1` | Lokal bauen (braucht Quellcode / Clone) statt GHCR-Pull | aus |
-| `TEAMVAULT_VERIFY_SIGNATURE=1` | Zusätzlich die Signaturen von Dateien und Image prüfen (braucht `cosign`) | aus |
+| `TEAMVAULT_VERIFY_SIGNATURE` | `1` prüft Manifest und Image. `0` schaltet die Prüfung ausdrücklich für Entwicklung ab. | `1` bei Release-Downloads |
 
-Bei Releases nach 1.6.11 vergleicht der Installer Compose- und Env-Datei mit den Prüfsummen des Releases und ändert bei einer Abweichung nichts. Die Prüfsummen liegen ebenfalls bei GitHub. Gegen ein manipuliertes Release schützt deshalb erst die Signaturprüfung. Das Skript selbst prüft niemand: Wer ganz sicher gehen will, lädt es herunter und liest es vor dem Ausführen.
+Die Docker-Installer prüfen mit Cosign das signierte Prüfsummenmanifest und das Image für genau den Release-Tag. Sie vergleichen Compose und Env-Vorlage mit dem Manifest und speichern den geprüften Image-Digest in `.env`. Fehlende Nachweise, ein mehrdeutiger Digest oder eine ungültige Signatur stoppen die Installation. Das gilt auch beim Rückfall auf `main`, für externe Raw-Quellen und Releases bis einschließlich v1.6.11 ohne signiertes Manifest. Bei gestörter Release-Abfrage einen freigegebenen Tag explizit über `TEAMVAULT_REF` auswählen.
+
+Bei `TEAMVAULT_BUILD=1` entsteht ein eigenes Image ohne Release-Prüfung. Das Installationsskript selbst vor Ausführung aus einer geprüften Quelle beziehen. Für die Übernahme ins Firmennetz gilt die [Betriebsabnahme](operations-acceptance.md).
 
 Ohne Prompt (Automation):
 
@@ -108,7 +110,7 @@ set -a; source .env; set +a
 |------|--------|-----|
 | Installationsverzeichnis | `docker-compose.yml`, `.env`, `secrets/` | `bin/teamvault`, `.env`, `secrets/`, `data/` |
 | `secrets/teamvault_unlock` | Unlock-Keyfile — **separat sichern**. Docker: Datei `644`, Verzeichnis `700` (Container = nonroot). Go: `600` reicht |
-| `.env` | Ports, Image-Tag, Keyfile-Pfad | Ports, `TEAMVAULT_ADDR`, Data-Dir |
+| `.env` | Ports, Image-Digest, Keyfile-Pfad | Ports, `TEAMVAULT_ADDR`, Data-Dir |
 | Persistenz | Docker-Volumes `teamvault_data` und `teamvault_backups` (automatische Backups) | `./data/` |
 
 Kein vollständiger Git-Clone in der Standard-Installation. `TEAMVAULT_BUILD=1` lädt den Quellcode für lokale Builds (Docker-Image bzw. Go-Entwicklung).
