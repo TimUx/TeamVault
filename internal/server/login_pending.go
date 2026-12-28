@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/teamvault/teamvault/internal/auth/ldapauth"
 	"github.com/teamvault/teamvault/internal/store"
 )
 
@@ -22,13 +23,13 @@ type pendingLogin struct {
 
 type pendingCandidate struct {
 	// UserID is empty for somebody from the directory without an account yet:
-	// it is created when the tenant is chosen, from LDAPName and LDAPDN.
-	UserID   store.UserID
-	LDAPName string
-	LDAPDN   string
-	TenantID store.TenantID
-	Slug     string
-	Name     string
+	// it is created when the tenant is chosen, from the entry used for the bind.
+	UserID    store.UserID
+	LDAPName  string
+	LDAPEntry ldapauth.DirectoryUser
+	TenantID  store.TenantID
+	Slug      string
+	Name      string
 }
 
 type pendingLoginStore struct {

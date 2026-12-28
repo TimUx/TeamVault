@@ -129,12 +129,25 @@ function escrowCopy(sk, escrowPubB64) {
  * escrow key. The server names that key and could name its own, so trusted(key)
  * has to accept it first. Returns "stored", "unconfirmed" or "" if nothing is due.
  */
-async function depositEscrowCopy(trusted) {
+async function depositEscrowCopy(trusted, migrate = false) {
+  const sk = vault.sk;
   const st = await api("/api/vault/status");
-  if (!st.escrow_deposit_needed || !vault.sk) return "";
-  if (!(await trusted(st.escrow_public_key_b64))) return "unconfirmed";
-  if (!vault.sk) return ""; // locked while the question was open
-  await api("/api/vault/escrow-envelope", { method: "POST", body: JSON.stringify(escrowCopy(vault.sk, st.escrow_public_key_b64)) });
+  if (!sk || sk !== vault.sk) return "";
+  if (!st.escrow_deposit_needed) return st.kit_pending ? "waiting" : "";
+  if (st.kit_pending && !migrate) return "kit";
+  if (!(await trusted(st.escrow_public_key_b64))) return st.kit_pending ? "kit" : "unconfirmed";
+  if (sk !== vault.sk) return ""; // locked while the question was open
+  const body = escrowCopy(sk, st.escrow_public_key_b64);
+  if (st.kit_pending) {
+    body.user_public_key_b64 = TVCrypto.b64enc(TVCrypto.publicKeyFromSecret(sk));
+    await withReauth((proof) => {
+      if (sk !== vault.sk) throw new Error("Bitte den Vault erneut entsperren.");
+      return api("/api/vault/escrow-envelope", { method: "POST", body: JSON.stringify({ ...body, ...proof }) });
+    });
+    vault.me.kit_pending = false;
+  } else {
+    await api("/api/vault/escrow-envelope", { method: "POST", body: JSON.stringify(body) });
+  }
   return "stored";
 }
 
@@ -261,7 +274,7 @@ function setupRecovery(ui) {
 
   /** Shows the user's own request in the unlock panel. */
   async function refreshOwnRecovery() {
-    const inEscrow = !!vault.me && !vault.offlineMode && vault.me.recovery_mode === "admin_escrow";
+    const inEscrow = !!vault.me && !vault.offlineMode && vault.me.recovery_mode === "admin_escrow" && !vault.me.kit_pending;
     box.hidden = !inEscrow;
     if (!inEscrow) return;
     const q = await api("/api/vault/recovery");
@@ -508,10 +521,121 @@ function setupRecovery(ui) {
   }
 
   let escrowState = null;
+  let loading = 0;
+  const rec = (id) => n.querySelector("#rec_" + id);
+  const mode = rec("mode"), allowed = rec("escrow"), save = rec("save"), phrase = rec("confirm");
+
+  function showRecoveryMode(st) {
+    const active = st.recovery_mode === "admin_escrow";
+    const waiting = st.waiting.length;
+    const steps = !active ? ["Deaktiviert", "Jede Person verwendet ihr eigenes Recovery-Kit."]
+      : !st.has_key ? ["Schlüssel fehlt", "Unter „Escrow-Schlüssel“ Verwahrer auswählen und den Schlüssel erzeugen."]
+      : waiting ? ["Zustimmungen offen", `Noch nicht zugesagt haben ${st.waiting.join(", ")}.`]
+      : st.legacy ? ["Alter Schlüssel", "Bitte den bisherigen Schlüssel durch einen Schlüssel mit Verwahrern ersetzen."]
+      : st.available < st.k ? ["Zu wenige Verwahrer", "Für die Wiederherstellung fehlen verfügbare Schlüsselanteile."]
+      : st.outdated ? ["Hinterlegung läuft", "Die betroffenen Personen müssen ihren Vault im Browser entsperren und den Escrow-Schlüssel prüfen."]
+      : st.limited_vaults ? ["Eingeschränkt", "Für einzelne Konten fehlt eine weitere Person zur Wiederherstellung."]
+      : ["Betriebsbereit", "Alle aktiven Vaults sind für den aktuellen Schlüssel hinterlegt."];
+    rec("status").textContent = "Admin-Escrow · " + steps[0];
+    rec("next").textContent = steps[1];
+    rec("counts").hidden = !active;
+    rec("coverage").hidden = !active;
+    rec("deposited").textContent = `${st.deposited} von ${st.vaults}`;
+    rec("missing").textContent = st.outdated;
+    rec("available").textContent = st.k ? `${st.available} von ${st.n} · ${st.k} nötig` : "–";
+    rec("waiting").textContent = waiting;
+    rec("coverage").textContent = [
+      "Gezählt werden aktive, eingerichtete Vaults für den aktuellen Schlüssel.",
+      st.disabled_vaults && `Deaktivierte Vaults sind ausgenommen (${st.disabled_vaults}).`,
+      st.pending_kits && `Noch gültige persönliche Recovery-Kits: ${st.pending_kits}.`,
+      st.limited_vaults && `Für ${st.limited_vaults} Vaults fehlt ein weiterer Admin oder es fehlen genügend andere Verwahrer. Das eigene Konto kann bei der Wiederherstellung nicht mitwirken.`,
+      st.blocked_kits && `Daher bleiben ${st.blocked_kits} Kits vorerst gültig.`,
+    ].filter(Boolean).join(" ");
+    rec("inventory").textContent = `Secrets in dieser Organisation: ${st.active_secrets} aktiv, ${st.trashed_secrets} im Papierkorb.`;
+    mode.disabled = false;
+    mode.value = st.recovery_mode;
+    resetChoice();
+  }
+
+  function resetChoice() {
+    phrase.value = "";
+    const targetEscrow = mode.value === "admin_escrow";
+    allowed.checked = mode.value === escrowState.recovery_mode ? escrowState.escrow_allowed : targetEscrow;
+    allowed.disabled = targetEscrow || mode.value !== escrowState.recovery_mode;
+    rec("permission").textContent = targetEscrow
+      ? "Admin-Escrow setzt die Erlaubnis voraus. Die Hinterlegung erfolgt für jeden Vault einzeln."
+      : "Die Erlaubnis allein aktiviert keine Hinterlegung. Persönliche Recovery-Kits bleiben das gewählte Verfahren.";
+    updateChoice();
+  }
+
+  function updateChoice() {
+    const changed = mode.value !== escrowState.recovery_mode;
+    const migrate = changed && mode.value === "admin_escrow";
+    const blocked = changed && !migrate && escrowState.active_secrets + escrowState.trashed_secrets > 0;
+    const warning = rec("warning");
+    warning.hidden = !changed;
+    warning.className = migrate ? "hint" : "error";
+    warning.textContent = !changed ? "" : migrate
+      ? "Vaults, Zugriffsrechte, Secrets und Papierkorb bleiben erhalten. Richten Sie danach unter „Escrow-Schlüssel“ die Verwahrer ein. Persönliche Kits bleiben bis zur jeweiligen bestätigten Hinterlegung gültig. Genügend Schlüsselanteile können alle hinterlegten Vaults öffnen."
+      : blocked ? "Der Rückwechsel ist gesperrt, solange Secrets oder Einträge im Papierkorb vorhanden sind. Er würde alle Vault-Schlüssel zurücksetzen."
+        : "Dieser Rückwechsel verwirft alle Vault-Schlüssel, Escrow-Anteile und das Schlüsselverzeichnis. Alle Benutzer müssen ihren Vault neu einrichten.";
+    const expected = migrate ? "MIGRATE" : "REONBOARD";
+    rec("confirmation").hidden = !changed || blocked;
+    rec("phrase").textContent = `Zur Bestätigung ${expected} eingeben`;
+    save.textContent = migrate ? "Admin-Escrow einrichten" : changed ? "Vaults zurücksetzen" : "Erlaubnis speichern";
+    save.className = changed && !migrate ? "btn-danger" : "btn-accent";
+    save.disabled = changed ? blocked || phrase.value.trim() !== expected : allowed.checked === escrowState.escrow_allowed;
+  }
+
+  mode.onchange = () => { rec("result").hidden = true; resetChoice(); };
+  allowed.onchange = phrase.oninput = updateChoice;
+  save.onclick = async () => {
+    if (save.disabled || !vault.sk || !escrowState) return;
+    const changed = mode.value !== escrowState.recovery_mode;
+    const reset = changed && mode.value === "user_kit";
+    const result = rec("result");
+    const body = { recovery_mode: mode.value, escrow_allowed: allowed.checked, confirm: changed ? phrase.value.trim() : "SETTINGS" };
+    save.disabled = mode.disabled = allowed.disabled = phrase.disabled = true;
+    result.hidden = true;
+    try {
+      await apiConfirmed("/api/admin/tenant/recovery", { method: "POST", body: JSON.stringify(body) });
+      if (reset) { tvGo("/onboard"); return; }
+      vault.me = await api("/api/me");
+      await loadEscrow();
+      result.className = "hint";
+      result.textContent = changed ? "Admin-Escrow eingerichtet. Erzeugen Sie jetzt unter „Escrow-Schlüssel“ den Schlüssel. Die Vaults bleiben erhalten." : "Erlaubnis gespeichert.";
+    } catch (e) {
+      result.className = "error";
+      result.textContent = e.message;
+      if (escrowState) { mode.disabled = false; resetChoice(); }
+    } finally {
+      result.hidden = false;
+      phrase.disabled = false;
+    }
+  };
 
   /** Shows the escrow key, its custodians and a running replacement to admins. */
   async function loadEscrow() {
-    const st = escrowState = await api("/api/admin/tenant/escrow");
+    const version = ++loading;
+    let st;
+    try {
+      st = await api("/api/admin/tenant/escrow");
+      if (version !== loading) return;
+      if (!Number.isInteger(st.active_secrets) || !Number.isInteger(st.trashed_secrets)) {
+        throw new Error("Bitte den Server aktualisieren.");
+      }
+    } catch (e) {
+      if (version !== loading) return;
+      escrowState = null;
+      mode.disabled = allowed.disabled = save.disabled = true;
+      rec("confirmation").hidden = rec("warning").hidden = rec("counts").hidden = rec("coverage").hidden = true;
+      rec("status").textContent = "Escrow-Status nicht verfügbar";
+      rec("next").textContent = e.message;
+      rec("inventory").textContent = "";
+      throw e;
+    }
+    escrowState = st;
+    showRecoveryMode(st);
     const show = (id, on) => { n.querySelector(id).hidden = !on; };
     const inMode = st.recovery_mode === "admin_escrow";
     const rep = st.replace;
@@ -519,8 +643,8 @@ function setupRecovery(ui) {
     const waiting = inMode && st.waiting.length > 0;
     const lines = [];
     if (!inMode) lines.push("Diese Organisation verwendet Recovery-Kits. Ein Escrow-Schlüssel wird erst im Modus Admin-Escrow gebraucht.");
-    else if (!st.has_key) lines.push("Es gibt noch keinen Escrow-Schlüssel. Vergisst jemand das Master-Passwort, ist keine Wiederherstellung möglich.");
-    else if (waiting) lines.push(`Der neue Escrow-Schlüssel von ${st.by} gilt erst, wenn alle Verwahrer angenommen haben. Es fehlen: ${st.waiting.join(", ")}.` + (st.has_former_key ? " Bis dahin gilt der bisherige Schlüssel weiter, neue Vaults werden aber noch nicht hinterlegt." : " Bis dahin ist keine Wiederherstellung möglich."));
+    else if (!st.has_key) lines.push("Es gibt noch keinen Escrow-Schlüssel. Bestehende persönliche Kits bleiben gültig. Ohne Kit ist noch keine Wiederherstellung möglich.");
+    else if (waiting) lines.push(`Der neue Escrow-Schlüssel von ${st.by} gilt erst, wenn alle Verwahrer angenommen haben. Es fehlen: ${st.waiting.join(", ")}.` + (st.has_former_key ? " Bis dahin gilt der bisherige Schlüssel weiter, neue Vaults werden aber noch nicht hinterlegt." : " Bis dahin ist nur die Wiederherstellung mit vorhandenen persönlichen Kits möglich."));
     else if (st.legacy) lines.push("Der Escrow-Schlüssel stammt aus einer früheren Version. Seine Shares lagen in einer Datei. Bitte ersetzen Sie ihn und bewahren Sie die alten Shares auf, bis alle Vaults umgestellt sind.");
     else {
       lines.push(`Für eine Wiederherstellung sind ${st.k} Shares nötig. Verwahrer: ${st.custodians.join(", ") || "keine"}.`);
@@ -545,7 +669,7 @@ function setupRecovery(ui) {
     }
     if (!n.querySelector("#escrowForm").hidden) await paintCustodians();
     n.querySelector("#escrowNotice")?.remove();
-    const warn = !inMode ? "" : !st.has_key ? "Der Escrow-Schlüssel fehlt noch. Ohne ihn ist ein vergessenes Master-Passwort nicht wiederherstellbar."
+    const warn = !inMode ? "" : !st.has_key ? "Der Escrow-Schlüssel fehlt noch. Bestehende persönliche Recovery-Kits bleiben gültig."
       : st.legacy ? "Die Shares des Escrow-Schlüssels lagen in einer Datei. Bitte den Schlüssel ersetzen."
         : tooFew(st) ? "Es gibt zu wenige Verwahrer für den Escrow-Schlüssel." : "";
     if (warn) ui.addNotice("escrowNotice", warn, { action: "Ansehen", onAction: () => openTab("escrow") });
@@ -568,11 +692,20 @@ function setupRecovery(ui) {
   /** Deposits the escrow copy if the key is trusted, otherwise asks for the comparison. */
   async function offerEscrowCopy(ask = false) {
     if (vault.offlineMode || vault.me?.recovery_mode !== "admin_escrow") return;
-    const state = await depositEscrowCopy((key) => ui.confirmEscrowKey(key, { ask }));
-    if (state === "stored") {
+    const wasKit = vault.me.kit_pending;
+    const state = await depositEscrowCopy((key) => ui.confirmEscrowKey(key, { ask }), ask);
+    if (state === "waiting") {
+      ui.addNotice("escrowDeposit", "Admin-Escrow wird eingerichtet. Für Ihren Vault ist die Hinterlegung noch nicht möglich. Ihr persönliches Recovery-Kit gilt weiterhin.");
+    } else if (state === "kit") {
+      ui.addNotice("escrowDeposit", "Ihre Organisation stellt auf Admin-Escrow um. Prüfen Sie den Fingerabdruck mit der Administration. Nach der bestätigten Hinterlegung ersetzt die Wiederherstellung durch Admin und Verwahrer Ihr bisheriges Recovery-Kit.", {
+        action: "Prüfen und hinterlegen", onAction: () => offerEscrowCopy(true).catch((e) => alert(e.message)),
+      });
+    } else if (state === "stored") {
       const st = await api("/api/vault/status");
       ui.addNotice("escrowDeposit", "Ihr Vault-Schlüssel ist jetzt für den aktuellen Escrow-Schlüssel hinterlegt. Vergessen Sie Ihr Master-Passwort, kann die Administration mit den Verwahrern helfen." +
+        (wasKit ? " Ihr bisheriges Recovery-Kit ist nicht mehr gültig." : "") +
         (st.escrow_k ? ` Verwahrer sind: ${st.escrow_custodians.join(", ")}. Kennen Sie eine dieser Personen nicht, fragen Sie bitte nach.` : ""));
+      if (!n.querySelector("#adminFull").hidden && !n.querySelector("#adminPane").hidden) await loadEscrow();
     } else if (state === "unconfirmed") {
       ui.addNotice("escrowDeposit", "Ihre Organisation möchte Ihren Vault-Schlüssel für den Notfall hinterlegen. Vergleichen Sie dazu einmal den Fingerabdruck des Escrow-Schlüssels. Bis dahin ist ein vergessenes Master-Passwort nicht wiederherstellbar.", {
         action: "Fingerabdruck vergleichen", onAction: () => offerEscrowCopy(true).catch((e) => alert(e.message)),
@@ -593,6 +726,7 @@ function setupRecovery(ui) {
 
   // People may have set up their vault since the admin area was loaded.
   const reloadEscrow = () => { if (vault.sk) loadEscrow().catch((e) => console.warn("escrow", e)); };
+  rec("refresh").onclick = reloadEscrow;
   n.querySelector('[data-panel-group="recovery"] [data-panel-tab="escrow"]').addEventListener("click", reloadEscrow);
   n.querySelector('[data-nav="admin:recovery"]').addEventListener("click", reloadEscrow);
 

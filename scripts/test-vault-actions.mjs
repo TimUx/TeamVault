@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
@@ -38,6 +38,14 @@ async function start(t) {
     await sleep(100);
   }
   throw new Error("test server not ready");
+}
+
+async function openRecovery(p) {
+  for (const selector of ["#navAdminSection > .sidebar-section-toggle", '[data-nav-subsection="admin-security"] .sidebar-subsection-toggle']) {
+    if (await p.getAttribute(selector, "aria-expanded") === "false") await p.click(selector);
+  }
+  await p.click('[data-nav="admin:recovery"]');
+  await p.waitForSelector("#rec_mode:enabled");
 }
 
 test("vault export, clipboard, lock and confirmed recovery", { timeout: 180000 }, async t => {
@@ -143,6 +151,7 @@ test("vault export, clipboard, lock and confirmed recovery", { timeout: 180000 }
   });
   await expire();
   await p.waitForSelector("#clipboardReminder");
+  await p.click("#clipboardReminder button");
   assert.equal(await p.evaluate(() => navigator.clipboard.readText()), "new");
   await p.evaluate(() => { delete navigator.permissions.query; return navigator.clipboard.writeText(""); });
 
@@ -177,6 +186,45 @@ test("vault export, clipboard, lock and confirmed recovery", { timeout: 180000 }
   await p.click("#bak_restore");
   await p.waitForFunction(() => document.getElementById("bak_restore_pw").value === "");
   assert.equal(await p.textContent("#bak_ok"), "1 Eintrag importiert");
+
+  // A populated tenant can start managed recovery. Its original personal
+  // kit must still unlock the encrypted entry below, even after reloading.
+  await openRecovery(p);
+  assert.match(await p.textContent("#rec_status"), /Deaktiviert/);
+  assert.ok(await p.isHidden("#rec_warning"));
+  assert.equal(await p.isChecked("#rec_escrow"), false);
+  await p.check("#rec_escrow");
+  assert.ok(await p.isHidden("#rec_confirmation"));
+  await p.click("#rec_save");
+  await fill({ reauthValue: pw });
+  await p.press("#reauthValue", "Enter");
+  await p.waitForSelector("#rec_result");
+  assert.equal(await p.textContent("#rec_result"), "Erlaubnis gespeichert.");
+  assert.ok(await p.isChecked("#rec_escrow"));
+  assert.match(await p.textContent("#rec_status"), /Deaktiviert/);
+  await p.selectOption("#rec_mode", "admin_escrow");
+  assert.ok(await p.isChecked("#rec_escrow"));
+  await p.fill("#rec_confirm", "REONBOARD");
+  assert.ok(await p.isDisabled("#rec_save"));
+  await p.fill("#rec_confirm", "MIGRATE");
+  await p.click("#rec_save");
+  await fill({ reauthValue: pw });
+  await p.press("#reauthValue", "Enter");
+  await p.waitForSelector("#rec_result");
+  assert.match(await p.textContent("#rec_result"), /Vaults bleiben erhalten/);
+  assert.match(await p.textContent("#rec_status"), /Schlüssel fehlt/);
+  assert.ok(await p.isChecked("#rec_escrow"));
+  assert.ok(await p.isHidden("#rec_warning"));
+  await p.selectOption("#rec_mode", "user_kit");
+  assert.match(await p.textContent("#rec_warning"), /gesperrt/);
+  assert.ok(await p.isDisabled("#rec_save"));
+  await p.selectOption("#rec_mode", "admin_escrow");
+  await p.reload();
+  await p.fill("#unlock #mpw", mpw);
+  await p.click("#ulock");
+  await entry.waitFor();
+  await p.waitForSelector("#escrowDeposit");
+  assert.match(await p.textContent("#escrowDeposit"), /Recovery-Kit gilt weiterhin/);
   await p.click("#lockNow");
   await ctx.setOffline(true);
   await p.waitForFunction(() => !navigator.onLine);
@@ -245,3 +293,135 @@ async function checkContrast(p, selector) {
     }
   }, old);
 }
+
+test("migrated vault opens after recovery with two custodians in separate browsers", { timeout: 120000 }, async t => {
+  const { base, setup_token } = await start(t);
+  const browser = await chromium.launch({ executablePath: process.env.TV_BROWSER_EXECUTABLE || undefined });
+  t.after(() => browser.close());
+  const adminPW = generate();
+  const setup = await fetch(base + "/api/setup/commit", {
+    method: "POST",
+    headers: { Origin: base, "Content-Type": "application/json", "X-TeamVault-Setup-Token": setup_token },
+    body: JSON.stringify({
+      storage: { backend: "sqlite" }, tenant: { name: "Migration", slug: "migration", recovery_mode: "user_kit" },
+      admin: { username: "admin", password: adminPW }, require_2fa: false, auto_backup: false,
+      argon2: { Time: 2, Memory: 19456, Threads: 1, KeyLen: 32 },
+    }),
+  });
+  assert.equal(setup.status, 200);
+  async function join(username, creator) {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(10000);
+    const pw = creator ? generate() : adminPW, initial = creator ? generate() : pw, mpw = generate();
+    if (creator) await creator.evaluate(({ username, initial, adminPW }) => api("/api/admin/users", {
+      method: "POST", headers: { "X-Reauth-Password": encodeURIComponent(adminPW) },
+      body: JSON.stringify({ username, password: initial }),
+    }), { username, initial, adminPW });
+    await page.goto(base + "/login");
+    await page.fill("#user", username);
+    await page.fill("#pw", initial);
+    await page.click("#doLogin");
+    if (creator) {
+      await page.fill("#opw_cur", initial);
+      await page.fill("#opw_new", pw);
+      await page.fill("#opw_new2", pw);
+      await page.press("#opw_new2", "Enter");
+    }
+    await page.fill("#mpw", mpw);
+    await page.fill("#mpw2", mpw);
+    await page.click("#doOnboard");
+    await page.check("#kitSaved");
+    await page.click("#goApp");
+    async function unlock(password = mpw) {
+      await page.fill("#unlock #mpw", password);
+      await page.click("#ulock");
+      await page.waitForSelector("#vaultui:not([hidden])");
+    }
+    await unlock();
+    async function confirm(action) {
+      await Promise.all([action, (async () => {
+        await page.fill("#reauthValue", pw);
+        await page.press("#reauthValue", "Enter");
+      })()]);
+    }
+    return { page, unlock, confirm };
+  }
+  const admin = await join("admin");
+  const holder = await join("holder", admin.page);
+  const owner = await join("owner", admin.page);
+  const p = owner.page;
+  await p.click('[data-nav="vault:create"]:visible');
+  await p.fill("#stitle", "Vor der Migration");
+  await p.fill("#suser", "Test");
+  const storedPassword = generate();
+  await p.fill("#spw", storedPassword);
+  await p.click("#screate");
+  const entry = p.getByText("Vor der Migration", { exact: true }).first();
+  await entry.waitFor();
+  const escrowKey = await admin.page.evaluate(async pw => {
+    const headers = { "X-Reauth-Password": encodeURIComponent(pw) };
+    await api("/api/admin/tenant/recovery", { method: "POST", headers, body: JSON.stringify({
+      recovery_mode: "admin_escrow", confirm: "MIGRATE",
+    }) });
+    const people = (await api("/api/users/public-keys")).filter(x => ["admin", "holder"].includes(x.username));
+    const key = createEscrowKey(2, people.map(x => ({ id: x.user_id, public_key_b64: x.public_key_b64 })));
+    await api("/api/admin/tenant/escrow-pubkey", { method: "POST", body: JSON.stringify({ ...key, reauth_password: pw }) });
+    return key.public_key_b64;
+  }, adminPW);
+  const fingerprint = createHash("sha256").update(Buffer.from(escrowKey, "base64")).digest("hex").toUpperCase();
+  await openRecovery(admin.page);
+  await admin.page.waitForFunction(() => document.querySelector("#rec_waiting").textContent === "1");
+  assert.match(await admin.page.textContent("#rec_status"), /Zustimmungen offen/);
+  assert.match(await admin.page.textContent("#rec_available"), /1 von 2/);
+  await holder.confirm(holder.page.evaluate(async () => {
+    const { shares } = await api("/api/vault/escrow-shares");
+    await answerShare(shares.find(s => s.waiting), true);
+  }));
+  await p.reload();
+  await owner.unlock();
+  await p.click("#escrowDeposit [data-action]");
+  assert.equal((await p.textContent("dialog [data-now]")).replaceAll(" ", ""), fingerprint);
+  await p.check("#keyDlgOk");
+  await owner.confirm(p.click("dialog.key-dialog .btn-accent"));
+  await p.waitForFunction(() => vault.me.kit_pending === false);
+  assert.equal(await p.evaluate(async () => !!(await api("/api/vault/keys")).recovery_salt_b64), false);
+
+  // The old key leaves memory before the real request and share release.
+  await p.reload();
+  await p.waitForSelector("#unlock #mpw");
+  const replacement = generate();
+  await owner.confirm(p.evaluate(password => requestAdminRecovery(password), replacement));
+  const request = await p.evaluate(() => api("/api/vault/recovery"));
+  await admin.confirm(admin.page.evaluate(async pub => {
+    const { items } = await api("/api/admin/recovery");
+    const q = items.find(x => x.public_key_b64 === pub && x.can_approve);
+    if (!q) throw new Error("request missing");
+    await postConfirmed("/api/admin/recovery/" + q.user_id + "/approve", { public_key_b64: pub });
+  }, request.public_key_b64));
+  await holder.confirm(holder.page.evaluate(async pub => {
+    const { cases } = await api("/api/vault/escrow-shares");
+    const c = cases.find(x => x.check_key_b64 === pub);
+    if (!c) throw new Error("share request missing");
+    await releaseEscrowShare(c);
+  }, request.public_key_b64));
+  await admin.confirm(admin.page.evaluate(async () => {
+    const { items } = await api("/api/admin/recovery");
+    await completeAdminRecovery(items.find(x => x.can_open));
+  }));
+  await owner.confirm(p.evaluate(password => finishAdminRecovery(password), replacement));
+  await p.reload();
+  await owner.unlock(replacement);
+  await entry.waitFor();
+  assert.ok(await p.evaluate(async expected => {
+    const { id } = (await api("/api/secrets")).items[0];
+    const { payload } = await decryptSecret(id, await api("/api/secrets/" + id));
+    return payload.password === expected;
+  }, storedPassword));
+  await admin.page.click("#rec_refresh");
+  await admin.page.waitForFunction(() => document.querySelector("#rec_deposited").textContent === "1 von 3");
+  assert.equal(await admin.page.textContent("#rec_missing"), "2");
+  assert.equal(await admin.page.textContent("#rec_waiting"), "0");
+  assert.match(await admin.page.textContent("#rec_available"), /2 von 2/);
+  const stats = await admin.page.evaluate(() => api("/api/admin/tenant/escrow"));
+  assert.deepEqual([stats.deposited, stats.outdated, stats.available, stats.waiting.length, stats.blocked_kits], [1, 2, 2, 0, 2]);
+});

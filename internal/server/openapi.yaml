@@ -111,9 +111,10 @@ components:
           items: { $ref: '#/components/schemas/EnvelopeIn' }
     SealedKeys:
       type: object
-      description: Key material sealed in the client. The recovery fields belong to mode user_kit, the escrow fields to admin_escrow
+      description: Key material sealed in the client. The recovery fields belong to user_kit and to accounts with kit_pending during migration. Escrow fields are for admin_escrow after migration.
       required: [encrypted_private_key_b64, encrypted_private_key_nonce_b64, salt_b64, argon2]
       properties:
+        recovery_mode: { type: string, enum: [user_kit, admin_escrow], description: At onboarding reject a stale choice of recovery mode }
         public_key_b64: { type: string, format: byte, description: 32 bytes; onboarding only }
         encrypted_private_key_b64: { type: string, format: byte }
         encrypted_private_key_nonce_b64: { type: string, format: byte, description: 24 bytes }
@@ -338,7 +339,7 @@ paths:
       summary: What the login page has to show; does not reveal the names of tenants
       responses:
         '200':
-          description: "several_tenants, optional directory_hint for separate LDAP directories, and sso (slug and button label of tenants that offer SSO)"
+          description: "several_tenants, optional directory_hint for explicit LDAP tenant selection, and sso (slug and button label of tenants that offer SSO)"
   /api/auth/logout:
     post:
       tags: [auth]
@@ -352,7 +353,7 @@ paths:
       summary: Current session user
       responses:
         '200':
-          description: user_id, roles, needs_vault_onboard, entry_format (newest entry format the server stores), …
+          description: user_id, roles, needs_vault_onboard, recovery_mode, kit_pending (this account still uses a personal kit during migration), entry_format (newest entry format the server stores), …
   /api/me/profile:
     put:
       tags: [auth]
@@ -460,7 +461,7 @@ paths:
       summary: Onboarding / recovery status
       responses:
         '200':
-          description: "onboarded, recovery_mode, has_escrow_pubkey (false until all custodians have accepted), escrow_k, escrow_custodians"
+          description: "onboarded, recovery_mode, kit_pending, escrow_deposit_needed, has_escrow_pubkey (false until all custodians have accepted or while this kit cannot safely be replaced), escrow_k, escrow_custodians"
   /api/vault/crypto-params:
     get:
       tags: [vault]
@@ -502,7 +503,7 @@ paths:
       summary: Sealed private key material (ciphertext only)
       responses:
         '200':
-          description: public_key_b64, salt, nonce, sealed SK; for user_kit optionally recovery_salt_b64, recovery_nonce_b64, encrypted_private_key_recovery_b64
+          description: public_key_b64, salt, nonce, sealed SK; for user_kit or kit_pending optionally recovery_salt_b64, recovery_nonce_b64, encrypted_private_key_recovery_b64
           content:
             application/json:
               schema:
@@ -730,7 +731,15 @@ paths:
       summary: State of the escrow key, its custodians and a running replacement (no API keys)
       responses:
         '200':
-          description: "has_key, public_key_b64, legacy, k, n, custodians, waiting (have not accepted yet), by, has_former_key, lost, outdated, replace; challenge and released shares only for the admin replacing the key"
+          description: |
+            recovery_mode, escrow_allowed, active_secrets and trashed_secrets describe this tenant.
+            vaults counts active onboarded accounts, disabled_vaults is separate. deposited counts
+            current envelopes and outdated counts missing ones in admin_escrow. pending_kits
+            counts remaining personal kits. blocked_kits counts those lacking other custodians
+            or a second administrator after acceptance. limited_vaults includes all active accounts with
+            either constraint, even after deposit. available counts active accepted custodians.
+            Also has_key, public_key_b64, legacy, k, n, custodians, waiting, by, has_former_key,
+            lost and replace. Only the replacing administrator receives the challenge and releases.
   /api/admin/tenant/escrow-pubkey:
     post:
       tags: [admin]
@@ -853,12 +862,30 @@ paths:
   /api/vault/escrow-envelope:
     post:
       tags: [vault]
-      summary: Deposit the private key for the current escrow key; refused while a current copy exists (no API keys)
+      summary: Store a client-sealed copy of the user's vault key for the current escrow key (no API keys)
+      description: |
+        For kit_pending accounts obtain explicit consent, verify trust in the escrow key and send the user's
+        current public key and proof of identity. A successful deposit retires the personal kit atomically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [escrow_envelope_b64, escrow_public_key_b64]
+              properties:
+                escrow_envelope_b64: { type: string, format: byte, description: 104 bytes }
+                escrow_public_key_b64: { type: string, format: byte }
+                user_public_key_b64: { type: string, format: byte, description: Required when kit_pending }
+                reauth_code: { type: string }
+                reauth_password: { type: string, writeOnly: true }
       responses:
         '200':
           description: Stored
+        '403':
+          description: Identity confirmation required for replacing a kit
         '409':
-          description: No new copy needed, or the escrow key has changed
+          description: Duplicate, pending recovery, stale key or insufficient available custodians or administrators
   /api/vault/escrow-pubkey:
     get:
       tags: [vault]
@@ -1843,7 +1870,10 @@ paths:
       tags: [admin]
       summary: "Set how forgotten master passwords are recovered (tenant_admin or platform_admin)"
       description: |
-        A change of the mode removes the vault keys of all users of the tenant, the escrow key and the key directory.
+        MIGRATE changes user_kit to admin_escrow without resetting accounts, keys or data, including trash.
+        Personal kits remain usable until each owner confirms a deposit. The tenant must have no escrow key yet.
+        REONBOARD is a destructive reset of all vault keys, shares and the key directory, blocked with any secrets.
+        SETTINGS changes escrow_allowed only if the mode stays the same. Admin escrow always implies permission.
       parameters:
         - $ref: '#/components/parameters/ReauthCode'
         - $ref: '#/components/parameters/ReauthPassword'
@@ -1857,7 +1887,7 @@ paths:
               properties:
                 recovery_mode: { type: string, enum: [user_kit, admin_escrow] }
                 escrow_allowed: { type: boolean }
-                confirm: { type: string, enum: [REONBOARD], description: Required when the mode changes }
+                confirm: { type: string, enum: [MIGRATE, REONBOARD, SETTINGS], description: Required when the mode changes }
       responses:
         '200':
           description: "`re_onboarded`: accounts that have to set up their vault again"
@@ -1866,7 +1896,7 @@ paths:
         '403':
           description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
         '409':
-          description: "The tenant still has secrets, the trash included"
+          description: "Reset blocked by secrets including trash, or incompatible migration state"
   /api/admin/storage:
     get:
       tags: [admin]

@@ -389,7 +389,9 @@ Der Server sieht weder SK noch Shares im Klartext. Weil `k` mindestens 2 ist, ö
 - Wer genug Shares und eine Kopie der Datenbank hat, braucht den Ablauf nicht. Das gilt auch, wenn sich genug Verwahrer absprechen.
 - Nach dem Ersetzen verpackt jeder Browser die eigene Hülle beim nächsten Entsperren um. Der Server löscht alte Shares, sobald keine Hülle sie mehr braucht. In Backups bleiben alte Hüllen und versiegelte Shares enthalten.
 - Sind weniger als `k` Verwahrer übrig, lassen sich weder Vaults wiederherstellen noch der Schlüssel ersetzen.
-- Ein Wechsel des Tenant-Recovery-Modus ist im aktuellen Server bei vorhandenen Secrets gesperrt. Beim erlaubten Wechsel ist Re-Onboarding erforderlich.
+- `MIGRATE` stellt `user_kit` auf `admin_escrow` um. Modus, Erlaubnis und Auditeintrag werden gemeinsam gespeichert. Bestehende Benutzer- und Secret-Datensätze bleiben unverändert. Persönliche Kits bleiben bei vorhandener Recovery-Hülle ohne Escrow-Hülle nutzbar (`kit_pending`). Im Übergang müssen Master-Passwortwechsel und Schlüsselerneuerung weiter eine Kit-Hülle liefern.
+- Der Browser hinterlegt während der Migration erst nach ausdrücklicher Auswahl und Vertrauensprüfung. Der Server prüft erneut die Identität, die öffentlichen Schlüssel des Kontos und der Organisation, alle Zusagen sowie ausreichend andere Verwahrer und einen anderen aktiven Admin. Zeitabhängige Sperren bei einer späteren Freigabe gelten weiterhin. Kit-Hülle entfernen, Escrow-Hülle speichern und `escrow.deposit` protokollieren bilden eine Transaktion. Der Server prüft das Format der Hülle, kann ihren Klartext aber nicht verifizieren. Ältere Backups und Offline-Kopien werden nicht umgeschrieben.
+- `REONBOARD` ist weiterhin ein Schlüsselreset und bei vorhandenen Secrets einschließlich Papierkorb gesperrt. Die Oberfläche verwendet ihn ausschließlich für den Rückwechsel zu persönlichen Kits.
 - Kein automatischer HSM-/TPM-Schutz der Escrow-Shares und kein Hardware-Nachweis unabhängiger Share-Holder.
 
 ### 7.3 Welche Änderung welchen Schlüssel ersetzt

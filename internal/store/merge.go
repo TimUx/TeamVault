@@ -51,3 +51,19 @@ func MergeKeyChange(current, before, after UserRecord, audit AuditEvent) (UserRe
 	merged, err := MergeUser(current, before, after)
 	return merged, err == nil && !reflect.DeepEqual(current, merged), err
 }
+
+// StartEscrowMigration preserves the directory and all existing vault keys.
+// Each personal kit stays usable until its owner confirms a deposit.
+func StartEscrowMigration(t Tenant, event *AuditEvent) (Tenant, error) {
+	if err := ValidateAudit(event); err != nil {
+		return t, err
+	}
+	if event.TenantID != t.ID || event.ResourceType != "tenant" || event.ResourceID != string(t.ID) || event.Action != "tenant.escrow_migration" {
+		return t, ErrAuditInvalid
+	}
+	if t.RecoveryMode != "user_kit" || len(t.EscrowPublicKey) != 0 {
+		return t, ErrConflict
+	}
+	t.RecoveryMode, t.EscrowAllowed = "admin_escrow", true
+	return t, nil
+}

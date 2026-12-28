@@ -399,7 +399,7 @@ async function unlockPrivateKeyWithCandidates(secret, salt, nonce, ciphertext, c
 
 async function recoverVaultWithKit(recoveryKitB64, newMasterPassword) {
   if (vault.offlineMode || vault.offlinePicker) throw new Error("Offline-Wiederherstellung nicht verfügbar");
-  if ((vault.me?.recovery_mode || "user_kit") !== "user_kit") {
+  if (!vault.me?.kit_pending && (vault.me?.recovery_mode || "user_kit") !== "user_kit") {
     throw new Error("Das Recovery-Kit ist in Ihrer Organisation nicht aktiviert");
   }
   const keys = await api("/api/vault/keys");

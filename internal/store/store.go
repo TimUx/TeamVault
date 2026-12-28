@@ -386,6 +386,9 @@ type VaultStore interface {
 
 	// UpdateTenant is UpdateUser for tenants.
 	UpdateTenant(ctx context.Context, before, after Tenant) error
+	// MigrateToEscrow changes only the tenant recovery policy and records the audit event atomically.
+	MigrateToEscrow(ctx context.Context, event AuditEvent) error
+	SecretCounts(ctx context.Context, tenant TenantID) (active, trashed int, err error)
 	// PutTenant writes the whole record: for new tenants only. It preserves an existing offline key requirement. Change that
 	// requirement through SetTenantSecurityPolicy instead.
 	PutTenant(ctx context.Context, t Tenant) error

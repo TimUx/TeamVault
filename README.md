@@ -13,7 +13,7 @@ Secrets und Titel werden nur auf dem Gerät der Benutzer entschlüsselt, der Ser
 | **Sharing** | Pro berechtigtem User eigene Schlüsselhülle (asymmetrisch); alle Empfänger dürfen bearbeiten; Entzug mit Pflicht-Rotation; Secrets bleiben nutzbar, wenn der Ersteller gesperrt oder gelöscht ist |
 | **Auth** | Lokales Login immer; optional LDAP/AD nur für Bind und Single Sign-on (OpenID Connect, Web); TOTP (Web: zweistufig); Passkeys (nur Login); Self-Service Passwort-Wechsel |
 | **Vault-UX** | Favoriten (im verschlüsselten Secret-Payload), Sortierung A–Z/Z–A/Recent, Suche/Tags, flache App-Shell mit abgesetzter Sidebar/Header und wählbarem Farbdesign |
-| **Onboarding** | Erzwungenes Master-Passwort + Schlüsselpaar; Recovery-Kit oder Admin-Escrow (Shamir) |
+| **Onboarding und Recovery** | Master-Passwort und Schlüsselpaar mit persönlichem Recovery-Kit oder Admin-Escrow (Shamir). [Auf Admin-Escrow umstellen](docs/admin-guide.md#bestehende-organisation-auf-admin-escrow-umstellen) auch mit vorhandenen Secrets. |
 | **Firmen-Policies** | Plattformweit für alle Mandanten: Zwischenablage leeren, Sperre bei Inaktivität/Minimieren/Standby/Arbeitsplatzsperre, Löschfrist für Offline-Daten, Drucksperre |
 | **Offline** | Verschlüsselte Kopie zum Lesen ohne Netz in Web-App und Desktop; Web-UI als App installierbar (PWA: Windows, Linux, macOS, Android, iOS) |
 | **Admin** | User/Gruppen, Firmen-CA, LDAP, SSO, SMTP, Krypto/Policy, Audit, API-Keys (`read`/`vault`/`admin`), Tenants, Storage-Migration, Instanz-Backup/Restore |

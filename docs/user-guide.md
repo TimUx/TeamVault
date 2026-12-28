@@ -41,7 +41,7 @@ Nach mehreren falschen Eingaben müssen Sie kurz warten. Gab es Fehlversuche mit
 
 Passen Ihre Zugangsdaten zu mehreren Organisationen, folgt nach dem Passwort eine Auswahl; die zuletzt gewählte ist voreingestellt.
 
-Nur bei mehreren Organisationen mit separatem Firmenverzeichnis (LDAP) erscheint **Organisation angeben**. Falls Ihre IT Ihnen ein Kürzel für dieses Verzeichnis genannt hat, tragen Sie es vor der Anmeldung ein. Der Browser übernimmt das Kürzel bei der nächsten Anmeldung nicht automatisch.
+Bei mehreren Organisationen mit aktiviertem LDAP erscheint **Organisation angeben**. Tragen Sie dort das Kürzel Ihrer Organisation ein, wenn Sie sich zum ersten Mal anmelden und die automatische Zuordnung fehlschlägt. Das gilt auch bei einem gemeinsamen Verzeichnis, etwa wenn derselbe Benutzername bereits in einer anderen Organisation vergeben ist. Der Browser übernimmt das Kürzel bei der nächsten Anmeldung nicht automatisch.
 
 Oben rechts: **Hilfe** (ohne Login) öffnet die Client-Anleitungen unter `/help`. Hinweis unter dem Formular: Version und Entwickler. Optional **Offline entsperren**, wenn bereits eine lokale Ciphertext-Kopie auf dem Gerät liegt (siehe §6). Passkeys betreffen nur den Login — der Vault braucht weiterhin das Master-Passwort.
 
@@ -328,6 +328,10 @@ Wenn das aktuelle Master-Passwort nicht mehr bekannt ist (Modus `user_kit`):
 4. **Mit Recovery-Kit wiederherstellen** ausführen und mit 2FA-Code oder Login-Passwort bestätigen.
 
 Falls Sie gerade **Offline entsperren** gewählt haben, nutzen Sie darunter **Online anmelden für Recovery**; nach erfolgreichem Login öffnet TeamVault den Recovery-Bereich automatisch. Ist der Vault bereits offline geöffnet, zuerst **Abmelden** und dann normal online anmelden.
+
+**Ihre Organisation stellt auf Admin-Escrow um?** Ihre Einträge und Ihr Master-Passwort bleiben erhalten. Solange TeamVault Ihr persönliches Recovery-Kit als gültig anzeigt, können Sie es wie oben verwenden. Bewahren Sie es weiterhin sicher auf. Wenn Sie vor der Hinterlegung das Master-Passwort regulär ändern, sichern Sie das neue Kit.
+
+Nach dem Entsperren im Browser erscheint **Prüfen und hinterlegen**, sobald die Hinterlegung für Sie möglich ist. Vergleichen Sie den Fingerabdruck persönlich oder telefonisch mit der Administration. Bei einer unerwarteten Anfrage oder einer Abweichung brechen Sie ab und fragen nach. Erst nach Ihrer Bestätigung und erfolgreicher Speicherung ersetzt Admin-Escrow Ihr bisheriges Kit. Dann können die Administration und die Verwahrer gemeinsam Ihren Vault-Zugang wiederherstellen. Mit genügend Schlüsselanteilen können hinterlegte Vaults geöffnet werden. Ältere Backups können weiterhin mit den damaligen Kits nutzbar sein.
 
 **Modus Admin-Escrow (kein Recovery-Kit):** Unter **Recovery-Optionen anzeigen** ein neues Master-Passwort wählen und **Wiederherstellung beantragen**. TeamVault nennt Ihnen einen Prüfcode und die Personen, die helfen können. Nennen Sie ihnen den Code persönlich oder am Telefon, nicht per E-Mail. Haben alle zugestimmt, melden Sie sich erneut an und schließen mit dem neuen Master-Passwort ab. Der Antrag gilt 7 Tage. Merken Sie sich das neue Passwort gut, es ist für den Abschluss nötig.
 

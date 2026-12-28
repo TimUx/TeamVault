@@ -262,12 +262,12 @@ function setupSession(ui) {
     const recoveryAvailable = (
       !!vault.me &&
       !vault.offlineMode &&
-      ((vault.me.recovery_mode || "user_kit") === "user_kit")
+      (vault.me.kit_pending || (vault.me.recovery_mode || "user_kit") === "user_kit")
     );
     const offlineRecoveryAvailable = vault.offlinePicker && !vault.me;
     onlineRow.hidden = !offlineRecoveryAvailable;
     row.hidden = !recoveryAvailable;
-    const escrowRecovery = !!vault.me && !vault.offlineMode && vault.me.recovery_mode === "admin_escrow";
+    const escrowRecovery = !!vault.me && !vault.offlineMode && vault.me.recovery_mode === "admin_escrow" && !vault.me.kit_pending;
     n.querySelector("#escrowRecovery").hidden = !escrowRecovery;
     section.hidden = !(offlineRecoveryAvailable || recoveryAvailable || escrowRecovery);
     const offlineOnlyRecovery = offlineRecoveryAvailable && !recoveryAvailable;
@@ -334,18 +334,20 @@ function setupSession(ui) {
   }
 
   /** One line above the content; closing it calls onClose. */
-  function addNotice(id, text, { action, onAction, onClose } = {}) {
+  function addNotice(id, text, { action, onAction, actions = action ? [{ action, onAction }] : [], onClose } = {}) {
     n.querySelector("#" + id)?.remove();
     const box = el(`<div class="expiry-banner notice" role="status"><span></span><div class="row row-compact">
-      <button type="button" class="btn-ghost btn-sm" data-action hidden></button>
       <button type="button" class="btn-ghost btn-sm" data-close>Verstanden</button></div></div>`);
     box.id = id;
     box.querySelector("span").textContent = text;
-    const act = box.querySelector("[data-action]");
-    act.hidden = !action;
-    act.textContent = action || "";
-    act.onclick = onAction;
-    box.querySelector("[data-close]").onclick = () => { box.remove(); onClose?.(); };
+    const close = box.querySelector("[data-close]");
+    for (const item of actions) {
+      const act = el(`<button type="button" class="btn-ghost btn-sm" data-action></button>`);
+      act.textContent = item.action;
+      act.onclick = item.onAction;
+      close.before(act);
+    }
+    close.onclick = () => { box.remove(); onClose?.(); };
     n.querySelector("#noticeBar").append(box);
   }
 
@@ -371,22 +373,49 @@ function setupSession(ui) {
     if ((me.roles || []).includes("platform_admin")) showAdminHints().catch(() => {});
   }
 
+  function openAdminSetting({ section, tab, field }) {
+    const nav = "admin:" + section;
+    if (!vault.sk || vault.offlineMode || !canAccessAdminNav(nav)) return;
+    navigateTo(nav);
+    const panel = n.querySelector(`[data-admin-section="${section}"]`);
+    const button = tab && panel.querySelector(`[data-panel-tab="${tab}"]`);
+    // Use the normal tab click so that Instanz-Backup also loads its status.
+    if (button) button.click();
+    const target = field ? panel.querySelector(field) : button;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center" });
+  }
+
   /** Settings an existing installation keeps, but should reconsider. */
   async function showAdminHints() {
     const pol = await api("/api/admin/policy");
     const open = [];
-    if (!pol.totp_required) open.push("2FA ist nicht für alle Benutzer vorgeschrieben");
-    if (!pol.auto_backup_hours) open.push("es sind keine automatischen Backups eingerichtet");
-    else if ((await api("/api/admin/backups")).last_error) open.push("das letzte automatische Backup ist fehlgeschlagen");
-    if ((await api("/api/admin/overview")).ldap_insecure) open.push("eine LDAP-Verbindung überträgt Passwörter unverschlüsselt oder ohne Zertifikatsprüfung");
-    const text = open.join(", ");
+    if (!pol.totp_required) open.push({
+      text: "2FA ist nicht für alle Benutzer vorgeschrieben",
+      label: "2FA-Pflicht", section: "crypto", tab: "policy", field: "#totp_req",
+    });
+    if (!pol.auto_backup_hours) open.push({
+      text: "es sind keine automatischen Backups eingerichtet",
+      label: "Backups einrichten", section: "crypto", tab: "policy", field: "#pol_backup_hours",
+    });
+    else if ((await api("/api/admin/backups")).last_error) open.push({
+      text: "das letzte automatische Backup ist fehlgeschlagen",
+      label: "Backup prüfen", section: "platform", tab: "instance",
+    });
+    if ((await api("/api/admin/overview")).ldap_insecure) open.push({
+      text: "eine LDAP-Verbindung überträgt Passwörter unverschlüsselt oder ohne Zertifikatsprüfung",
+      label: "LDAP", section: "ldap", field: "#ldap_tls",
+    });
+    const text = open.map(hint => hint.text).join(", ");
     const key = "tv_admin_hints";
     let seen = {};
     try { seen = JSON.parse(localStorage.getItem(key)) || {}; } catch (_) {}
     if (!text || (seen.text === text && Date.now() < seen.until)) return;
     addNotice("adminHints", `Sicherheit dieser Installation: ${text}.`, {
-      action: "Zu den Einstellungen",
-      onAction: () => ui.navigateTo("admin:crypto"),
+      actions: open.map(hint => ({
+        action: open.length === 1 ? "Zu den Einstellungen" : hint.label,
+        onAction: () => openAdminSetting(hint),
+      })),
       onClose: () => localStorage.setItem(key, JSON.stringify({ text, until: Date.now() + 30 * 86400000 })),
     });
   }
@@ -408,7 +437,7 @@ function setupSession(ui) {
       syncUnlockRecoveryUI();
       ui.refreshOwnRecovery().catch((e) => showUnlockError(e.message));
       if (recoverUrlParam && !vault.offlineMode) {
-        if ((vault.me.recovery_mode || "user_kit") === "user_kit") {
+        if (vault.me.kit_pending || (vault.me.recovery_mode || "user_kit") === "user_kit") {
           openUnlockRecoveryUI();
         } else {
           n.querySelector("#unlockRecoveryDetails").open = true;

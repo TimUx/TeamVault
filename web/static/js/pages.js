@@ -165,7 +165,14 @@ function stepView(repaint) {
       </div>
     </div>`);
     n.querySelector("#mode").value = d.tenant.recovery_mode;
-    n.querySelector("#escrow").checked = d.tenant.escrow_allowed;
+    const permission = n.querySelector("#escrow");
+    const showPermission = () => {
+      permission.disabled = n.querySelector("#mode").value === "admin_escrow";
+      permission.checked = permission.disabled || d.tenant.escrow_allowed;
+    };
+    permission.onchange = () => { d.tenant.escrow_allowed = permission.checked; };
+    n.querySelector("#mode").onchange = showPermission;
+    showPermission();
     n.querySelector("[data-b]").onclick = () => { state.step = 3; repaint(); };
     n.querySelector("[data-n]").onclick = () => {
       d.tenant.recovery_mode = n.querySelector("#mode").value;
@@ -315,7 +322,7 @@ function renderLogin(app) {
         <summary>Organisation angeben</summary>
         <label for="org">Kürzel der Organisation</label>
         <input id="org" autocomplete="organization" autocapitalize="none" spellcheck="false" aria-describedby="orgHint" />
-        <p class="hint" id="orgHint">Nur für ein eigenes Firmenverzeichnis (LDAP). Geben Sie das Kürzel ein, das Ihnen Ihre IT genannt hat.</p>
+        <p class="hint" id="orgHint">Bei der ersten LDAP-Anmeldung oder bei gleichen Benutzernamen in mehreren Organisationen hilft das Kürzel Ihrer Organisation. Sie erhalten es von Ihrer IT.</p>
       </details>
       <div class="error login-err" role="alert" hidden></div>
       <div class="row">
@@ -468,11 +475,14 @@ function renderLogin(app) {
       return btn;
     }));
   }
+  const loginButton = n.querySelector("#doLogin");
   step1.onsubmit = async (ev) => {
     ev.preventDefault();
+    if (loginButton.disabled) return;
+    loginButton.disabled = true;
     setLoginErr("");
+    const org = orgSlug();
     try {
-      const org = orgSlug();
       const res = await api("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({
@@ -484,7 +494,11 @@ function renderLogin(app) {
       });
       await finishAuth(res);
     } catch (e) {
-      setLoginErr(e.message);
+      const hint = e.code === "invalid_credentials" && !orgBox.hidden && !org
+        ? " Bei LDAP können Sie unter „Organisation angeben“ das Kürzel Ihrer Organisation eintragen." : "";
+      setLoginErr(e.message + hint);
+    } finally {
+      loginButton.disabled = false;
     }
   };
   stepTenant.onsubmit = async (ev) => {
@@ -726,6 +740,7 @@ function renderOnboard(app) {
       const params = await api("/api/vault/crypto-params");
       const id = await TVCrypto.createIdentity(mpw, params);
       const body = {
+        recovery_mode: me.recovery_mode,
         public_key_b64: TVCrypto.b64enc(id.publicKey),
         encrypted_private_key_b64: TVCrypto.b64enc(id.sealedPrivateKey),
         encrypted_private_key_nonce_b64: TVCrypto.b64enc(id.nonce),

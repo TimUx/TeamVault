@@ -414,3 +414,12 @@ VALUES(?,?,?,?,?,0)
 	}
 	return tx.Commit()
 }
+
+func (s *Store) SecretCounts(ctx context.Context, tenant store.TenantID) (active, trashed int, err error) {
+	if err = requireTenant(tenant); err != nil {
+		return
+	}
+	err = s.db.QueryRowContext(ctx, `SELECT COUNT(CASE WHEN deleted_at = '' THEN 1 END),
+COUNT(CASE WHEN deleted_at <> '' THEN 1 END) FROM secrets WHERE tenant_id = ?`, tenant).Scan(&active, &trashed)
+	return
+}

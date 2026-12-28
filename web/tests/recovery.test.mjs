@@ -117,6 +117,40 @@ test("no private key for an escrow key the user has not confirmed", async () => 
   assert.equal(sent[0][0], "/api/vault/escrow-envelope");
 });
 
+test("a personal kit survives until the owner confirms the current escrow deposit", async () => {
+  const { ctx, C, user, escrow } = await setup();
+  const key = C.b64enc(escrow.publicKey);
+  ctx.vault.me = { kit_pending: true };
+  ctx.vault.sk = user.secretKey;
+  const sent = [];
+  const status = { kit_pending: true, escrow_deposit_needed: false, escrow_public_key_b64: key };
+  ctx.api = async (path, opts) => {
+    if (path === "/api/vault/status") return status;
+    assert.equal(path, "/api/vault/escrow-envelope");
+    sent.push(JSON.parse(opts.body));
+    return {};
+  };
+  const yes = async k => k === key;
+  assert.equal(await ctx.depositEscrowCopy(yes, true), "waiting");
+  status.escrow_deposit_needed = true;
+  assert.equal(await ctx.depositEscrowCopy(yes), "kit", "trust alone must not retire the kit");
+  assert.equal(await ctx.depositEscrowCopy(async () => false, true), "kit");
+  ctx.withReauth = async () => { throw new Error("cancelled"); };
+  await assert.rejects(ctx.depositEscrowCopy(yes, true), /cancelled/);
+  ctx.withReauth = async send => { ctx.vault.sk = null; return send({}); };
+  await assert.rejects(ctx.depositEscrowCopy(yes, true), /entsperren/);
+  assert.equal(sent.length, 0);
+  assert.equal(ctx.vault.me.kit_pending, true);
+  ctx.vault.sk = user.secretKey;
+  ctx.withReauth = send => send({ reauth_code: "test" });
+  assert.equal(await ctx.depositEscrowCopy(yes, true), "stored");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].user_public_key_b64, C.b64enc(user.publicKey));
+  assert.equal(sent[0].reauth_code, "test");
+  assert.deepEqual(C.openEscrowEnvelope(C.b64dec(sent[0].escrow_envelope_b64), escrow.secretKey), user.secretKey);
+  assert.equal(ctx.vault.me.kit_pending, false);
+});
+
 test("nothing seals a private key for the escrow key without asking for trust", () => {
   const files = fs.readdirSync(new URL("../static/js", import.meta.url)).map((f) => [f, read("js/" + f)]);
   const uses = files.flatMap(([f, src]) => src.split("\n").filter((l) => /escrowCopy\(/.test(l) && !/function escrowCopy/.test(l)).map((l) => [f, l]));

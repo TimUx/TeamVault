@@ -7,7 +7,7 @@ const TV_SW_BASE = (() => {
 })();
 
 // The server fills in its version, so every release refreshes the offline shell.
-const CACHE = "teamvault-shell-v45-__TV_VERSION__";
+const CACHE = "teamvault-shell-v46-__TV_VERSION__";
 // Same value as in the page (see addAssetVersion): files of different versions
 // never share an address, so they cannot be mixed.
 const ASSETS = "?v=__TV_ASSETS__";

@@ -10,6 +10,13 @@ import (
 	"github.com/teamvault/teamvault/internal/store"
 )
 
+// Only existing kit users transition individually. No background job or
+// second copy of the user's vault key is needed to start the migration.
+func kitPending(ten *store.Tenant, u *store.UserRecord) bool {
+	return ten != nil && ten.RecoveryMode == "admin_escrow" && u.OnboardedAt != nil &&
+		len(u.EncryptedPrivateKeyRecovery) > 40 && len(u.EscrowEnvelope) == 0
+}
+
 func (a *API) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
@@ -24,6 +31,7 @@ func (a *API) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if ten != nil {
 		out["recovery_mode"] = ten.RecoveryMode
+		out["kit_pending"] = kitPending(ten, u)
 		out["escrow_allowed"] = ten.EscrowAllowed
 		if len(ten.EscrowPublicKey) > 0 {
 			users, err := a.tenantUsers(r.Context(), sess.TenantID)
@@ -32,7 +40,7 @@ func (a *API) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			c := custodiansOf(users, ten.EscrowPublicKey)
-			if len(c.Waiting) > 0 {
+			if len(c.Waiting) > 0 || (kitPending(ten, u) && !c.canRecoverWithout(u.ID)) {
 				ten.EscrowPublicKey = nil // not to be used yet
 			} else {
 				out["escrow_k"], out["escrow_custodians"] = c.K, custodianNames(users, ten.EscrowPublicKey)
@@ -50,6 +58,7 @@ func (a *API) handleCryptoParams(w http.ResponseWriter, r *http.Request) {
 }
 
 type onboardReq struct {
+	RecoveryMode                string                  `json:"recovery_mode"`
 	PublicKey                   string                  `json:"public_key_b64"`
 	EncryptedPrivateKey         string                  `json:"encrypted_private_key_b64"`
 	EncryptedPrivateKeyNonce    string                  `json:"encrypted_private_key_nonce_b64"`
@@ -65,6 +74,13 @@ type onboardReq struct {
 
 func (a *API) handleVaultOnboard(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
+	var req onboardReq
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
 	u, err := a.App.Vault.GetUser(r.Context(), sess.TenantID, sess.UserID)
 	if err != nil {
 		writeInternal(w, err)
@@ -79,9 +95,8 @@ func (a *API) handleVaultOnboard(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, err)
 		return
 	}
-	var req onboardReq
-	if err := readJSON(r, &req); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	if req.RecoveryMode != "" && req.RecoveryMode != ten.RecoveryMode {
+		writeErr(w, http.StatusConflict, "Der Recovery-Modus hat sich geändert. Bitte neu laden.")
 		return
 	}
 	if !checkSealParams(w, req.Argon2) {
@@ -162,7 +177,7 @@ func (a *API) handleVaultKeys(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, terr)
 		return
 	}
-	if ten != nil && (ten.RecoveryMode == "" || ten.RecoveryMode == "user_kit") &&
+	if ten != nil && (ten.RecoveryMode == "" || ten.RecoveryMode == "user_kit" || kitPending(ten, u)) &&
 		len(u.EncryptedPrivateKeyRecovery) >= 16+24 {
 		rs, rn, rct := u.EncryptedPrivateKeyRecovery[:16], u.EncryptedPrivateKeyRecovery[16:40], u.EncryptedPrivateKeyRecovery[40:]
 		out["recovery_salt_b64"] = base64.StdEncoding.EncodeToString(rs)
@@ -221,7 +236,7 @@ func setEscrowEnvelope(w http.ResponseWriter, u *store.UserRecord, ten *store.Te
 		return true
 	}
 	env, err := b64(req.EscrowEnvelope)
-	if err != nil || len(env) == 0 {
+	if err != nil || len(env) != escrowEnvelopeLen {
 		writeErr(w, http.StatusBadRequest, "escrow envelope required")
 		return false
 	}
@@ -247,17 +262,28 @@ func applySealedKeys(w http.ResponseWriter, u *store.UserRecord, ten *store.Tena
 	u.EncryptedPrivateKey = append(append(append([]byte{}, salt...), nonce...), ct...)
 	u.RecoveryRequestJSON = "" // finished or no longer needed
 
-	switch ten.RecoveryMode {
-	case "user_kit", "":
+	// A master-password change or key renewal may not silently retire the
+	// fallback kit. Only the dedicated, confirmed deposit can do that.
+	pending := kitPending(ten, u)
+	switch {
+	case pending || ten.RecoveryMode == "user_kit" || ten.RecoveryMode == "":
 		rct, e1 := b64(req.EncryptedPrivateKeyRecovery)
 		rn, e2 := b64(req.RecoveryNonce)
 		rs, e3 := b64(req.RecoverySalt)
+		if pending && (len(rct) != 48 || len(rn) != 24 || len(rs) != 16 || req.EscrowEnvelope != "") {
+			writeErr(w, http.StatusConflict, "Bis zur Hinterlegung ist ein Recovery-Kit erforderlich. Bitte neu laden.")
+			return false
+		}
 		if e1 != nil || e2 != nil || e3 != nil {
 			writeErr(w, http.StatusBadRequest, "recovery kit material required")
 			return false
 		}
 		u.EncryptedPrivateKeyRecovery = append(append(append([]byte{}, rs...), rn...), rct...)
-	case "admin_escrow":
+	case ten.RecoveryMode == "admin_escrow":
+		if req.EncryptedPrivateKeyRecovery != "" {
+			writeErr(w, http.StatusConflict, "Das Recovery-Kit wurde bereits abgelöst. Bitte neu laden.")
+			return false
+		}
 		if !setEscrowEnvelope(w, u, ten, req) {
 			return false
 		}
@@ -332,29 +358,59 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid mode")
 		return
 	}
+	// A separate confirmation keeps stale clients from accidentally opting
+	// an existing organization into managed recovery.
+	if body.Confirm == "MIGRATE" {
+		if ten.RecoveryMode != "user_kit" || body.RecoveryMode != "admin_escrow" {
+			writeErr(w, http.StatusConflict, "Migration nur von persönlichen Kits zu Admin-Escrow möglich. Bitte neu laden.")
+			return
+		}
+		if !a.confirmRequest(w, r, sess, "Admin-Escrow wird ohne Zurücksetzen der Vaults eingerichtet.") {
+			return
+		}
+		a.recoveryMu.Lock()
+		defer a.recoveryMu.Unlock()
+		event := a.escrowAudit(r, sess, "tenant.escrow_migration", nil)
+		if !a.storeOK(w, a.App.Vault.MigrateToEscrow(r.Context(), event)) {
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "re_onboarded": 0, "recovery_mode": "admin_escrow"})
+		return
+	}
 	modeChanged := ten.RecoveryMode != body.RecoveryMode
 	if modeChanged && body.Confirm != "REONBOARD" {
 		writeErr(w, http.StatusBadRequest, "confirm must be REONBOARD when changing recovery mode")
 		return
 	}
+	reason := "Die Escrow-Erlaubnis wird gespeichert."
 	if modeChanged {
-		metas, err := a.App.Vault.ListSecretMetas(r.Context(), ten.ID)
+		reason = "Der Recovery-Modus wird geändert. Alle Vault-Schlüssel werden zurückgesetzt."
+	}
+	if !a.confirmRequest(w, r, sess, reason) {
+		return
+	}
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
+	current, err := a.App.Vault.GetTenant(r.Context(), sess.TenantID)
+	if err != nil {
+		writeInternal(w, err)
+		return
+	}
+	if current.RecoveryMode != ten.RecoveryMode {
+		writeErr(w, http.StatusConflict, "Der Recovery-Modus hat sich geändert. Bitte neu laden.")
+		return
+	}
+	ten = current
+	if modeChanged {
+		active, trash, err := a.App.Vault.SecretCounts(r.Context(), ten.ID)
 		if err != nil {
 			writeInternal(w, err)
 			return
 		}
-		trash, err := a.App.Vault.ListTrashedSecrets(r.Context(), ten.ID)
-		if err != nil {
-			writeInternal(w, err)
-			return
-		}
-		if len(metas)+len(trash) > 0 {
+		if active+trash > 0 {
 			writeErr(w, http.StatusConflict, "cannot change recovery mode while tenant has secrets (including the trash)")
 			return
 		}
-	}
-	if !a.confirmRequest(w, r, sess, "Der Recovery-Modus wird geändert.") {
-		return
 	}
 	before := *ten
 	ten.RecoveryMode = body.RecoveryMode
@@ -364,8 +420,6 @@ func (a *API) handleAdminRecovery(w http.ResponseWriter, r *http.Request) {
 	}
 	if modeChanged {
 		// The custodians lose their vault keys, and with them the shares and the key directory.
-		a.recoveryMu.Lock()
-		defer a.recoveryMu.Unlock()
 		ten.EscrowPublicKey, ten.DirectoryJSON = nil, ""
 		delete(a.escrowReplace, ten.ID)
 	}

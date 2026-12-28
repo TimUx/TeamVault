@@ -28,27 +28,55 @@ var errLDAPIdentityTaken = errors.New("directory user already has an account")
 // ldapUserByDN returns the account that belongs to exactly this directory
 // entry. A legacy id alone proves nothing (see LegacyUserIDFromDN); it counts
 // only if the directory also names the same username.
-func (a *API) ldapUserByDN(ctx context.Context, tenantID store.TenantID, du ldapauth.DirectoryUser) (*store.UserRecord, bool) {
-	if u, err := a.App.Vault.GetUser(ctx, tenantID, store.UserID(ldapauth.UserIDFromDN(du.DN))); err == nil {
-		return u, true
+func (a *API) ldapUserByDN(ctx context.Context, tenantID store.TenantID, du ldapauth.DirectoryUser) (*store.UserRecord, error) {
+	u, err := a.App.Vault.GetUser(ctx, tenantID, store.UserID(ldapauth.UserIDFromDN(du.DN)))
+	if err == nil {
+		if u.AuthBackend != "ldap" {
+			return nil, errLDAPIdentityTaken
+		}
+		return u, nil
 	}
-	u, err := a.App.Vault.GetUser(ctx, tenantID, store.UserID(ldapauth.LegacyUserIDFromDN(du.DN)))
-	if err == nil && u.AuthBackend == "ldap" && du.Username != "" && strings.EqualFold(u.Username, du.Username) {
-		return u, true
+	if !errors.Is(err, store.ErrNotFound) {
+		return nil, err
 	}
-	return nil, false
+	// The legacy ID contained nine bytes. A shorter DN cannot have one.
+	if du.Username == "" || len(du.DN) < 9 {
+		return nil, nil
+	}
+	u, err = a.App.Vault.GetUser(ctx, tenantID, store.UserID(ldapauth.LegacyUserIDFromDN(du.DN)))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if u.AuthBackend == "ldap" && strings.EqualFold(u.Username, du.Username) {
+		return u, nil
+	}
+	return nil, nil
 }
 
-// createLDAPUser adds an account and never overwrites one: a store upsert on an
-// existing id would erase that user's vault keys.
+// Admin creation and import must still report an existing account as taken.
 func (a *API) createLDAPUser(ctx context.Context, tenantID store.TenantID, username string, du ldapauth.DirectoryUser) (*store.UserRecord, error) {
-	a.ldapCreateMu.Lock()
-	defer a.ldapCreateMu.Unlock()
-	if _, taken := a.ldapUserByDN(ctx, tenantID, du); taken {
+	u, created, err := a.ensureLDAPUser(ctx, tenantID, username, du)
+	if err == nil && !created {
 		return nil, errLDAPIdentityTaken
 	}
+	return u, err
+}
+
+// Keep the identity check and creation in one critical section. A concurrent
+// first login may reuse the same LDAP entry, never just a matching login name.
+func (a *API) ensureLDAPUser(ctx context.Context, tenantID store.TenantID, username string, du ldapauth.DirectoryUser) (*store.UserRecord, bool, error) {
+	a.ldapCreateMu.Lock()
+	defer a.ldapCreateMu.Unlock()
+	if u, err := a.ldapUserByDN(ctx, tenantID, du); err != nil || u != nil {
+		return u, false, err
+	}
 	if _, err := a.App.Vault.GetUserByUsername(ctx, tenantID, username); err == nil {
-		return nil, errLDAPIdentityTaken
+		return nil, false, errLDAPIdentityTaken
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return nil, false, err
 	}
 	display := strings.TrimSpace(du.DisplayName)
 	if display == "" {
@@ -61,34 +89,23 @@ func (a *API) createLDAPUser(ctx context.Context, tenantID store.TenantID, usern
 		AuthBackend: "ldap", Status: "pending_onboarding", RolesJSON: string(roles),
 	}
 	if err := a.App.Vault.UpsertUser(ctx, u); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return &u, nil
+	return &u, true, nil
 }
 
 // ldapFirstLogin maps a successful bind with an unknown login name to an
 // account: the existing one of that directory entry, or a new one.
-func (a *API) ldapFirstLogin(ctx context.Context, tenantID store.TenantID, cfg ldapauth.Config, username, dn string) (u *store.UserRecord, created bool, err error) {
+func (a *API) ldapFirstLogin(ctx context.Context, tenantID store.TenantID, cfg ldapauth.Config, username string, du ldapauth.DirectoryUser) (*store.UserRecord, bool, error) {
 	username = strings.TrimSpace(username)
-	du := ldapauth.DirectoryUser{DN: dn}
 	if cfg.BindDN == "" && cfg.BaseDN != "" && !strings.Contains(username, "=") {
 		// Authenticate built the DN from the typed name as "uid=<name>,<base>".
 		// uid ignores case (RFC 4519), so "Anna" and "anna" are the same entry.
 		// A DN typed by the user stays as it is: its attributes may be
 		// case-sensitive and name two different people.
-		du.DN = strings.ToLower(dn)
+		du.DN = strings.ToLower(du.DN)
 	}
-	if cfg.BindDN != "" && cfg.BaseDN != "" {
-		// Only the directory knows the canonical name behind e.g. a mail login.
-		if found, lerr := ldapauth.LookupUser(cfg, username); lerr == nil && found.DN == dn {
-			du = found
-		}
-	}
-	if u, ok := a.ldapUserByDN(ctx, tenantID, du); ok {
-		return u, false, nil
-	}
-	u, err = a.createLDAPUser(ctx, tenantID, username, du)
-	return u, err == nil, err
+	return a.ensureLDAPUser(ctx, tenantID, username, du)
 }
 
 func (a *API) provisionLDAPUser(ctx context.Context, tenantID store.TenantID, du ldapauth.DirectoryUser) (created bool, err error) {

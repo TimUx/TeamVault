@@ -426,3 +426,20 @@ func (s *Store) Initialize(ctx context.Context, p store.InitialSetup) error {
 		return s.insertAuditTx(ctx, t.q.(*sql.Tx), &p.Event)
 	})
 }
+
+func (s *Store) MigrateToEscrow(ctx context.Context, event store.AuditEvent) error {
+	return s.atomically(ctx, func(t *Store) error {
+		current, err := t.GetTenant(ctx, event.TenantID)
+		if err != nil {
+			return err
+		}
+		next, err := store.StartEscrowMigration(*current, &event)
+		if err != nil {
+			return err
+		}
+		if err := t.PutTenant(ctx, next); err != nil {
+			return err
+		}
+		return s.insertAuditTx(ctx, t.q.(*sql.Tx), &event)
+	})
+}

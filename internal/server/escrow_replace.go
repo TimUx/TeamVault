@@ -105,18 +105,25 @@ func canHoldShare(u *store.UserRecord) bool {
 
 // custodians describes who can release shares of key. K is 0 for legacy keys.
 type custodians struct {
-	K, N    int
-	Holders []store.UserRecord // able to act
-	Lost    []store.UserRecord // disabled
-	Waiting []store.UserRecord // not accepted yet; one is enough to keep the key out of use
-	By      string
-	Prev    []byte
+	K, N      int
+	admins    int
+	onlyAdmin store.UserID
+	Holders   []store.UserRecord // able to act
+	Lost      []store.UserRecord // disabled
+	Waiting   []store.UserRecord // not accepted yet; one is enough to keep the key out of use
+	By        string
+	Prev      []byte
 }
 
 func custodiansOf(users []store.UserRecord, key []byte) custodians {
 	var c custodians
 	for i := range users {
-		s := shareFor(&users[i], key)
+		u := &users[i]
+		if canHoldShare(u) && (userHasRoleJSON(u.RolesJSON, "tenant_admin") || userHasRoleJSON(u.RolesJSON, "platform_admin")) {
+			c.admins++
+			c.onlyAdmin = u.ID
+		}
+		s := shareFor(u, key)
 		if s == nil {
 			continue
 		}
@@ -133,6 +140,21 @@ func custodiansOf(users []store.UserRecord, key []byte) custodians {
 	return c
 }
 
+// Do not retire a kit if recovery would require the locked user's own
+// share or approval. A waiting key is not usable, even with a quorum.
+func (c custodians) canRecoverWithout(id store.UserID) bool {
+	if c.K < 2 || len(c.Waiting) != 0 {
+		return false
+	}
+	n := 0
+	for _, holder := range c.Holders {
+		if holder.ID != id {
+			n++
+		}
+	}
+	return n >= c.K && (c.admins > 1 || c.admins == 1 && c.onlyAdmin != id)
+}
+
 // available counts the shares the admin in charge can join: those released by
 // people who may still act, and the admin's own.
 func (c custodians) available(admin store.UserID, releases map[store.UserID][]byte) int {
@@ -146,7 +168,7 @@ func (c custodians) available(admin store.UserID, releases map[store.UserID][]by
 }
 
 func (a *API) tenantUsers(ctx context.Context, id store.TenantID) ([]store.UserRecord, error) {
-	return a.App.Vault.ListUsers(ctx, id, store.UserQuery{Limit: 10000})
+	return a.App.Vault.ListUsers(ctx, id, store.UserQuery{Limit: 1<<31 - 1})
 }
 
 type newEscrowKey struct {
@@ -351,13 +373,50 @@ func (a *API) handleEscrowState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := custodiansOf(users, ten.EscrowPublicKey)
-	outdated := 0 // vaults without a copy for the current key
+	active, trash, err := a.App.Vault.SecretCounts(r.Context(), ten.ID)
+	if err != nil {
+		writeInternal(w, err)
+		return
+	}
+	total, deposited, pendingKits, blocked, disabled := 0, 0, 0, 0, 0
+	limited := 0
 	for i := range users {
-		if canHoldShare(&users[i]) && string(users[i].EscrowEnvelopeKey) != string(ten.EscrowPublicKey) {
-			outdated++
+		u := &users[i]
+		if !canHoldShare(u) {
+			if u.Status == "disabled" && u.OnboardedAt != nil {
+				disabled++
+			}
+			continue
+		}
+		total++
+		if escrowCurrent(u, ten) {
+			deposited++
+		}
+		pending := kitPending(ten, u)
+		if pending {
+			pendingKits++
+		}
+		if c.K > 0 && len(c.Waiting) == 0 && !c.canRecoverWithout(u.ID) {
+			limited++
+			if pending {
+				blocked++
+			}
+		}
+	}
+	outdated := 0
+	if ten.RecoveryMode == "admin_escrow" {
+		outdated = total - deposited
+	}
+	available := 0
+	for _, holder := range c.Holders {
+		if !shareFor(&holder, ten.EscrowPublicKey).Waiting {
+			available++
 		}
 	}
 	out := map[string]any{
+		"escrow_allowed": ten.EscrowAllowed, "active_secrets": active, "trashed_secrets": trash,
+		"vaults": total, "deposited": deposited, "disabled_vaults": disabled, "available": available,
+		"pending_kits": pendingKits, "blocked_kits": blocked, "limited_vaults": limited,
 		"recovery_mode": ten.RecoveryMode, "has_key": len(ten.EscrowPublicKey) > 0,
 		"legacy": len(ten.EscrowPublicKey) > 0 && c.K == 0, "k": c.K, "n": c.N,
 		"custodians": userNames(c.Holders), "lost": userNames(c.Lost), "outdated": outdated,
@@ -670,7 +729,9 @@ func (a *API) handleEscrowDeposit(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	var body struct {
 		Envelope  string `json:"escrow_envelope_b64"`
+		UserKey   string `json:"user_public_key_b64"`
 		EscrowKey string `json:"escrow_public_key_b64"`
+		reauthProof
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -695,20 +756,44 @@ func (a *API) handleEscrowDeposit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := *u
+	migrating := kitPending(ten, u)
+	if (migrating || body.UserKey != "") && (!canHoldShare(u) || body.UserKey != base64.StdEncoding.EncodeToString(u.PublicKey)) {
+		writeErr(w, http.StatusConflict, "Der Vault-Schlüssel hat sich geändert. Bitte neu entsperren.")
+		return
+	}
+	if migrating {
+		users, err := a.tenantUsers(r.Context(), ten.ID)
+		if err != nil {
+			writeInternal(w, err)
+			return
+		}
+		if !custodiansOf(users, ten.EscrowPublicKey).canRecoverWithout(u.ID) {
+			writeErr(w, http.StatusConflict, "Die Wiederherstellung ist noch nicht möglich. Das Recovery-Kit bleibt gültig.")
+			return
+		}
+		if isAPIKeySession(sess) {
+			writeErr(w, http.StatusForbidden, "not available for API keys")
+			return
+		}
+		if !a.confirmIdentity(w, r, u, body.Code, body.Password, "Der Vault-Schlüssel wird hinterlegt. Das bisherige Recovery-Kit wird dadurch ungültig.") {
+			return
+		}
+		u.EncryptedPrivateKeyRecovery = nil
+	}
 	u.EscrowEnvelope, u.EscrowEnvelopeKey = env, ten.EscrowPublicKey
-	if !a.saveUser(w, r, before, u) {
+	event := a.userAudit(r, sess, "escrow.deposit", *u, map[string]any{"kit_replaced": migrating})
+	if !a.storeOK(w, a.App.Vault.UpdateUserWithAudit(r.Context(), before, *u, event)) {
 		return
 	}
-	if err := a.pruneEscrowShares(r.Context(), ten); err != nil {
-		writeInternal(w, err)
-		return
-	}
-	if !a.appendAuditStrict(w, r, a.userAudit(r, sess, "escrow.deposit", *u, nil)) {
-		return
+	if !migrating {
+		if err := a.pruneEscrowShares(r.Context(), ten); err != nil {
+			writeInternal(w, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func escrowCurrent(u *store.UserRecord, ten *store.Tenant) bool {
-	return len(u.EscrowEnvelope) > 0 && len(ten.EscrowPublicKey) == 32 && string(u.EscrowEnvelopeKey) == string(ten.EscrowPublicKey)
+	return len(u.EscrowEnvelope) == escrowEnvelopeLen && len(ten.EscrowPublicKey) == 32 && string(u.EscrowEnvelopeKey) == string(ten.EscrowPublicKey)
 }
