@@ -410,9 +410,10 @@ ${ui.escHtml(apiCmd)}</code>
 
   /** Seals a private key for the tenant's way of recovery. */
   async function recoveryMaterial(sk, params) {
-    if ((vault.me?.recovery_mode || "user_kit") === "admin_escrow") {
+    const status = await api("/api/vault/status");
+    if (status.recovery_mode === "admin_escrow" && !status.kit_pending) {
       // Without a trusted escrow key the copy follows later, see offerEscrowCopy.
-      const key = (await api("/api/vault/status")).escrow_public_key_b64;
+      const key = status.escrow_public_key_b64;
       return { kit: "", body: key && await ui.confirmEscrowKey(key) ? escrowCopy(sk, key) : {} };
     }
     const kit = TVCrypto.randomKitSecret();

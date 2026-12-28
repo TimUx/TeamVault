@@ -131,3 +131,110 @@ test("a separate directory accepts only an explicitly entered organization", asy
   assert.equal(await page.evaluate(() => window.selection), "nord");
   assert.equal(await page.locator("#slug option").count(), 0);
 });
+
+test("failed login offers explicit LDAP routing without resending the password", async (t) => {
+  const page = await openPage(t);
+  await page.evaluate(() => {
+    window.organizations = [];
+    window.api = async (path, opts) => {
+      if (path === "/api/auth/options") return { several_tenants: true, directory_hint: true, sso: [] };
+      if (path !== "/api/auth/login") return {};
+      window.organizations.push(JSON.parse(opts.body).tenant_slug);
+      throw Object.assign(new Error("Anmeldung fehlgeschlagen."), { code: "invalid_credentials" });
+    };
+    renderLogin(document.querySelector("main"));
+  });
+  await page.waitForSelector("#orgBox summary");
+  await page.fill("#user", "alex");
+  await page.fill("#pw", "synthetic");
+  await page.click("#doLogin");
+  const error = page.locator("#loginStep1 .login-err");
+  await error.waitFor();
+  assert.match(await error.textContent(), /Organisation angeben/);
+  assert.deepEqual(await page.evaluate(() => window.organizations), [""]);
+  await page.click("#orgBox summary");
+  await page.fill("#org", " West ");
+  await page.click("#doLogin");
+  assert.deepEqual(await page.evaluate(() => window.organizations), ["", "west"]);
+  assert.equal(await error.textContent(), "Anmeldung fehlgeschlagen.");
+});
+
+test("only one password submission while the login is pending", async (t) => {
+  const page = await openPage(t);
+  await page.evaluate(() => {
+    window.submissions = 0;
+    window.api = async (path) => {
+      if (path !== "/api/auth/login") return {};
+      window.submissions++;
+      await new Promise((resolve) => { window.finishLogin = resolve; });
+      throw new Error("Anmeldung fehlgeschlagen.");
+    };
+    renderLogin(document.querySelector("main"));
+  });
+  await page.fill("#user", "alex");
+  await page.fill("#pw", "synthetic");
+  await page.click("#doLogin");
+  assert.ok(await page.isDisabled("#doLogin"));
+  await page.evaluate(() => document.querySelector("#loginStep1").requestSubmit());
+  assert.equal(await page.evaluate(() => window.submissions), 1);
+  await page.evaluate(() => window.finishLogin());
+  await page.waitForSelector("#loginStep1 .login-err");
+  assert.ok(await page.isEnabled("#doLogin"));
+});
+
+async function openAdminHints(t, { totp = true, backupError = "", insecureLDAP = false } = {}) {
+  const page = await openPage(t);
+  for (const name of ["payload", "vault", "app-shell", "app-session", "app-admin"]) {
+    await page.addScriptTag({ path: file("js/" + name + ".js") });
+  }
+  await page.evaluate(async ({ totp, backupError, insecureLDAP }) => {
+    window.api = async (path) => {
+      if (path === "/api/me") return { roles: ["platform_admin"] };
+      if (path === "/api/admin/policy") return { totp_required: totp, auto_backup_hours: backupError ? 24 : 0 };
+      if (path === "/api/admin/backups") return { last_error: backupError, items: [], directory: "/backups" };
+      if (path === "/api/admin/overview") return { ldap_insecure: insecureLDAP };
+      return {};
+    };
+    document.body.classList.add("app-wide");
+    const n = el(appShellHTML());
+    document.querySelector("main").append(n);
+    const ui = { n, backdrop: document.createElement("div"), refreshOwnRecovery: async () => {} };
+    setupSession(ui);
+    setupAdmin(ui);
+    bindPanelTabs(n, "crypto");
+    bindPanelTabs(n, "platform");
+    await ui.initAppSession();
+    vault.sk = {};
+    n.querySelector("#unlock").hidden = true;
+    n.querySelector("#vaultui").hidden = false;
+    n.querySelector("#adminPane").hidden = false;
+  }, { totp, backupError, insecureLDAP });
+  await page.waitForSelector("#adminHints");
+  return page;
+}
+
+test("missing automatic backups opens the policy tab at the interval field", async (t) => {
+  const page = await openAdminHints(t);
+  await page.getByRole("button", { name: "Zu den Einstellungen" }).click();
+  assert.equal(await page.getAttribute('[data-panel-tab="policy"]', "aria-selected"), "true");
+  assert.ok(await page.isVisible("#pol_backup_hours:focus"));
+  assert.equal(await page.isVisible("#arg_mem"), false);
+  assert.ok(await page.locator("#pol_backup_hours").evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight;
+  }));
+});
+
+test("each installation warning opens its own settings", async (t) => {
+  const page = await openAdminHints(t, { totp: false, backupError: "Testfehler", insecureLDAP: true });
+  const hints = page.locator("#adminHints");
+  await hints.getByRole("button", { name: /2FA/ }).click();
+  assert.ok(await page.isVisible("#totp_req:focus"));
+  await hints.getByRole("button", { name: /Backup/ }).click();
+  await page.waitForSelector("#srv_bak_warn");
+  assert.match(await page.textContent("#srv_bak_warn"), /Testfehler/);
+  await hints.getByRole("button", { name: /LDAP/ }).click();
+  assert.ok(await page.isVisible("#ldap_tls:focus"));
+  await hints.getByRole("button", { name: "Verstanden" }).click();
+  assert.equal(await hints.count(), 0);
+});

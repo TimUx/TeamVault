@@ -1345,3 +1345,49 @@ func (s *Store) Initialize(ctx context.Context, p store.InitialSetup) error {
 	}
 	return nil
 }
+
+func (s *Store) MigrateToEscrow(ctx context.Context, event store.AuditEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	id := string(event.TenantID)
+	current, ok := s.data.Tenants[id]
+	if !ok {
+		return store.ErrNotFound
+	}
+	next, err := store.StartEscrowMigration(current, &event)
+	if err != nil {
+		return err
+	}
+	events, head := s.data.Audit, s.data.AuditHead
+	next.UpdatedAt = time.Now().UTC()
+	s.data.Tenants[id] = next
+	s.appendAuditLocked(&event)
+	if err := s.flush(); err != nil {
+		s.data.Tenants[id] = current
+		s.data.Audit, s.data.AuditHead = events, head
+		return err
+	}
+	return nil
+}
+
+func (s *Store) SecretCounts(_ context.Context, tenant store.TenantID) (active, trashed int, err error) {
+	if err = requireTenant(tenant); err != nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, m := range s.data.Secrets {
+		if m.TenantID == tenant {
+			active++
+		}
+	}
+	for _, t := range s.data.Trash {
+		if t.Meta.TenantID == tenant {
+			trashed++
+		}
+	}
+	return
+}

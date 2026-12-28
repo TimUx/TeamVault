@@ -39,6 +39,7 @@ func (a *API) handleMe(w http.ResponseWriter, r *http.Request) {
 			creds, _ := a.App.Vault.ListWebAuthnCredentials(r.Context(), sess.TenantID, sess.UserID)
 			return len(creds)
 		}(),
+		"kit_pending": kitPending(ten, u),
 		"recovery_mode": func() string {
 			if ten != nil {
 				return ten.RecoveryMode

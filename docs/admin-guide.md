@@ -264,6 +264,22 @@ Sidebar **Administration → LDAP**:
 - **Globale Verbindung:** Sie gilt für Mandanten ohne eigene Verbindung, denen ein `platform_admin` das zentrale LDAP erlaubt hat (**Tenants & Migration**, Knopf **Zentrales LDAP erlauben/sperren**), und ist nur durch `platform_admin` änderbar. Neue Mandanten haben die Erlaubnis nicht; beim Update behalten alle vorhandenen sie. Mit der Erlaubnis kann sich jede Person, die der Verzeichnisfilter zulässt, bei diesem Mandanten anmelden und wird dort Mitglied. Nach dem Update deshalb die Liste durchgehen und die Erlaubnis entziehen, wo sie nicht gewollt ist. Beim Sperren werden die LDAP-Benutzer des Mandanten abgemeldet; bereits angelegte Konten bleiben bestehen. Speichert ein `tenant_admin` LDAP-Einstellungen, betrifft das ausschließlich den eigenen Mandanten
 - **Nach dem Update von 1.5.42 oder älter prüfen:** (1) Zeigt die globale Verbindung noch auf den richtigen Server? Bis 1.5.42 konnte ein `tenant_admin` sie über die API überschreiben. (2) Fehlen LDAP-Benutzer oder müssen sie sich unerwartet neu einrichten? Bis 1.5.42 konnten sich Benutzer mit gleichem DN-Anfang (z. B. gleichem Vornamen) ein Konto teilen und dessen Schlüssel überschreiben; diese lassen sich nur aus einem Backup wiederherstellen
 
+#### LDAP-Anmeldung eingrenzen
+
+Bei mehreren Organisationen zuerst das Kürzel unter **Organisation angeben** eintragen. Das ist bei einem eigenen Verzeichnis vor der ersten Anmeldung erforderlich und hilft auch bei gleichnamigen Konten in verschiedenen Organisationen. TeamVault probiert das Passwort nicht automatisch bei allen Verzeichnissen aus.
+
+Im Audit-Log der betroffenen Organisation nach `auth.login_failed` zum Zeitpunkt des Versuchs suchen. Die Login-Seite bleibt bei fehlendem Treffer und abgelehntem Benutzer-Bind bewusst allgemein. Bei unbekannten Konten wird der eingegebene Name nicht im Audit gespeichert. Ohne eindeutige Organisationszuordnung kann ein Eintrag fehlen.
+
+| Grund | Was prüfen? |
+|---|---|
+| `ldap_not_found` | Die Suche ergab keinen Treffer. Base DN, Suchrechte des Dienstkontos und den Benutzer-Filter für den eingegebenen Namen prüfen. Für einen AD-Kurznamen kommt etwa `(sAMAccountName=%s)` infrage. |
+| `ldap_bind_rejected` | Der Verzeichnisdienst hat den Benutzer-Bind abgelehnt. Kontostatus, Anmeldeformat und serverseitige Meldung am tatsächlich verwendeten LDAP-Server zum selben Zeitpunkt prüfen. Bei direktem Bind ohne Dienstkonto verwendet TeamVault bei gesetzter Base DN für Kurznamen `uid=<Name>,<Base DN>`. |
+| `ldap_error` | Die Suche ist fehlgeschlagen. Suchbasis, Filter und Eindeutigkeit des Treffers prüfen. |
+| `ldap_down` | Erreichbarkeit, TLS-Vertrauen und Dienstkonto prüfen. Bei wechselnden Verzeichnisservern die betroffenen Server und Uhrzeiten abgleichen. |
+| `password` oder `ldap_off` | Das Anmeldeverfahren des bestehenden TeamVault-Kontos und die LDAP-Freigabe der Organisation prüfen. |
+
+Der **Test-Bind** prüft die Verbindung und gegebenenfalls das Dienstkonto. Für die Benutzeranmeldung folgen je nach Konfiguration noch die Suche und die Prüfung des Benutzerpassworts. Für die Diagnose reichen Uhrzeit, Version, Organisationszuordnung und Fehlergrund. Keine Passwörter oder Bind-Geheimnisse weitergeben.
+
 #### Single Sign-on (OpenID Connect)
 
 Sidebar **Administration → SSO**. Gilt nur für den eigenen Mandanten und ersetzt nur das Login-Passwort: Master-Passwort, Rollen und TeamVault-2FA bleiben unverändert.
@@ -307,7 +323,8 @@ Sidebar **Administration → Krypto & Policy**:
 - TOTP-Pflicht auf **Plattform-Ebene** (erzwingt 2FA für alle Tenants)
 - Wenn Plattform-TOTP aus ist: Tenant-Admins können die 2FA-Pflicht je Tenant unter **Recovery & Escrow** individuell aktivieren/deaktivieren.
 - Die 2FA-Pflicht (Plattform oder Tenant) gilt **sofort, auch für bereits angemeldete User** und gemerkte Anmeldungen. Wer noch kein 2FA hat, sieht beim nächsten Zugriff einen Hinweis und richtet es im Browser ein; bis dahin ist alles andere gesperrt, auch in Desktop und CLI. Nicht gespeicherte Eingaben gehen dabei verloren. API-Keys sind nicht betroffen. Neue User richten zuerst 2FA und danach ihr Master-Passwort ein.
-- **Bestehende Installationen** stellt ein Update nicht um. Solange 2FA-Pflicht oder automatische Backups fehlen oder das letzte Backup fehlschlug, sehen Plattform-Admins einen Hinweis über dem Vault.
+- **Bestehende Installationen** behalten beim Update ihre Einstellungen. Plattform-Admins sehen über dem Vault einen Hinweis, wenn die 2FA-Pflicht oder automatische Backups fehlen, das letzte automatische Backup fehlschlug oder eine LDAP-Verbindung unsicher ist.
+- **Zu den Einstellungen** öffnet bei fehlenden Backups direkt **Krypto & Policy → Policy** und setzt den Fokus auf das Backup-Intervall. Bei einem fehlgeschlagenen Backup öffnet sich **Tenants & Migration → Instanz-Backup** mit der Fehlermeldung. Bei mehreren Warnungen hat jede ein eigenes Ziel.
 - **Anmeldung nur mit Passkey** (Standard: freiwillig): für Administratoren oder alle Benutzer. Wer noch keinen Passkey hat, richtet ihn bei der nächsten Anmeldung ein.
   - Betroffene können Desktop und CLI nicht mehr nutzen, denn diese kennen keine Passkeys. API-Keys und SSO bleiben möglich.
   - Voraussetzung sind HTTPS und eine funktionierende Passkey-Anmeldung. Vorher mit dem eigenen Konto testen.
@@ -378,7 +395,27 @@ Sidebar **Administration → Client-Integrationen** (nur Plattform-Administrator
 
 ### 3.10 Escrow & Shamir
 
-Im Recovery-Modus **Admin-Escrow** (im Wizard gewählt oder später umgeschaltet, Bestätigung `REONBOARD`) liegt der Vault-Schlüssel jedes Benutzers zusätzlich verschlüsselt für den Escrow-Schlüssel auf dem Server. Der Escrow-Schlüssel ist in Shares geteilt. Jeder Share gehört einer Person, dem **Verwahrer**, und liegt verschlüsselt in deren Vault. TeamVault zeigt Shares nicht an und speichert sie nicht als Datei.
+Mit **Admin-Escrow** können ein Admin und mehrere Verwahrer gemeinsam bei einem vergessenen Master-Passwort helfen. Der Browser verschlüsselt dafür eine Kopie des persönlichen Vault-Schlüssels für den Escrow-Schlüssel. Dessen private Anteile (Shares) liegen verschlüsselt in den Vaults der Verwahrer. Genügend Anteile zusammen ermöglichen den Zugriff auf alle hinterlegten Vaults. Escrow ersetzt kein Instanz-Backup.
+
+#### Bestehende Organisation auf Admin-Escrow umstellen
+
+1. **Vorbereiten.** Vor dem Wechsel ein aktuelles Instanz-Backup prüfen und das Unlock-Keyfile getrennt sichern. Die Benutzer über den neuen Zugriff und den Fingerabdruckvergleich informieren. Für vollständige Abdeckung mindestens zwei einsatzfähige Admins und mehr Verwahrer als nötige Anteile einplanen, beispielsweise drei von fünf. Während der Umstellung die aktualisierte Web-App verwenden.
+2. **Recovery & Escrow → Recovery-Modus.** Aktive Secrets und Einträge im Papierkorb werden getrennt gezählt. **Escrow erlauben** zeigt die gespeicherte Erlaubnis an. Im Kit-Modus ändert die Erlaubnis allein das Wiederherstellungsverfahren nicht. Bei Auswahl von **Admin-Escrow** ist sie verpflichtend.
+3. **Admin-Escrow** wählen, `MIGRATE` eingeben, **Admin-Escrow einrichten** anklicken und die Identität bestätigen. Die Umstellung betrifft nur diese Organisation. Vaults, Kontostatus, Schlüsselverzeichnis, Freigaben, Einträge, Versionen und Papierkorb bleiben erhalten. Es ist keine Neueinrichtung erforderlich. Im Audit erscheint `tenant.escrow_migration`.
+4. **Escrow-Schlüssel** öffnen, den Schlüssel wie unten beschrieben erzeugen und alle Zusagen abwarten. Bei Ablehnung bleiben vorhandene Kits nutzbar. Neue Konten erhalten ab dem Moduswechsel kein persönliches Kit. Bis zur Hinterlegung ist für sie keine Wiederherstellung möglich.
+5. **Hinterlegen.** Bestehende Benutzer entsperren ihren Vault online im Browser, wählen **Prüfen und hinterlegen**, prüfen den Fingerabdruck und bestätigen die Hinterlegung. Erst mit dem Speichern der verschlüsselten Kopie endet die Nutzung des jeweiligen Kits in dieser Installation. Ein Abbruch lässt das Kit gültig. Im Audit steht `escrow.deposit` mit `kit_replaced`. Bei einem normalen Master-Passwortwechsel vor der Hinterlegung das neu erzeugte Kit sichern.
+6. **Kontrollieren.** Mit **Aktualisieren** den Stand prüfen. Erst wenn alle aktiven Vaults hinterlegt sind, ist die Umstellung für sie vollständig. Die Wiederherstellung an einem Testkonto erproben. Deaktivierte Konten nach erneuter Aktivierung gesondert prüfen.
+
+| Anzeige | Bedeutung und nächster Schritt |
+|---|---|
+| Deaktiviert | Die Organisation verwendet persönliche Kits. |
+| Schlüssel fehlt / Zustimmungen offen | Schlüssel erzeugen oder auf alle Verwahrer warten. Bei einem Ersatz bleibt währenddessen der bisherige Schlüssel für bestehende Hinterlegungen nutzbar. |
+| Hinterlegung läuft | **Vaults hinterlegt** und **Hinterlegung offen** beziehen sich auf aktive, eingerichtete Vaults und den aktuellen Schlüssel. Persönliche Kits bleiben bei ausstehender Migration gültig. Für den Wechsel braucht jede Person einen anderen Admin und ausreichend andere Verwahrer. |
+| Eingeschränkt | Die Hinterlegungen sind vollständig, doch einzelnen Konten fehlen ein weiterer Admin oder genügend andere Verwahrer. |
+| Zu wenige Verwahrer / Alter Schlüssel | Verfügbarkeit der Verwahrer prüfen oder die Ablösung des bisherigen Schlüssels planen. |
+| Betriebsbereit | Alle erfassten Vaults sind hinterlegt. Die konkrete Freigabe hängt zusätzlich von der Verfügbarkeit und Berechtigung der Beteiligten ab. |
+
+**Rückwechsel:** `REONBOARD` ist ein Zurücksetzen. Sobald aktive Secrets oder Einträge im Papierkorb vorhanden sind, sperren Oberfläche und Server den Rückwechsel. Bei leerer Organisation verwirft er alle Vault-Schlüssel, Escrow-Anteile, laufenden Wiederherstellungsanträge und das Schlüsselverzeichnis. Alle Benutzer müssen ihren Vault neu einrichten. Für eine Migration zu Admin-Escrow keine Einträge löschen.
 
 #### Escrow-Schlüssel erzeugen
 
@@ -386,7 +423,7 @@ Im Recovery-Modus **Admin-Escrow** (im Wizard gewählt oder später umgeschaltet
 2. **Recovery & Escrow → Escrow-Schlüssel:** Verwahrer auswählen und festlegen, wie viele Shares nötig sind (mindestens 2, Vorgabe aus der Plattform-Policy). Verwahrer müssen keine Admins sein.
 3. **Escrow-Schlüssel erzeugen.** Die Ansicht zeigt den Fingerabdruck des Schlüssels und wie viele Vaults noch nicht dafür hinterlegt sind.
 4. **Verwahrer nehmen an.** Jede ausgewählte Person sieht nach dem Entsperren einen Hinweis und bestätigt mit 2FA-Code oder Login-Passwort. Der Schlüssel gilt erst, wenn alle angenommen haben. Lehnt jemand ab, wird er verworfen und Sie wählen neu. Reagiert jemand nicht: **Neuen Schlüssel zurückziehen**. Wer den Schlüssel erzeugt und selbst Verwahrer ist, hat damit schon angenommen.
-5. **Fingerabdruck weitergeben**, persönlich, am Telefon oder als Aushang, nicht über TeamVault. Nach dem Entsperren in der Web-App bittet TeamVault jede Person, ihn einmal je Gerät zu vergleichen. Erst danach wird ihr Vault hinterlegt. Führt die Organisation ein Schlüsselverzeichnis, signiert ein Admin mit Signierrecht den Escrow-Schlüssel mit (beim Erzeugen automatisch, sonst **Vergleichen und signieren**). Wer das Verzeichnis bestätigt hat, wird dann nicht mehr gefragt.
+5. **Fingerabdruck weitergeben**, persönlich, am Telefon oder als Aushang, nicht über TeamVault. Nach dem Entsperren in der Web-App bittet TeamVault jede Person, ihn einmal je Gerät zu vergleichen. Bei der Migration eines persönlichen Kits muss die Person zusätzlich die Hinterlegung bestätigen. Führt die Organisation ein Schlüsselverzeichnis, signiert ein Admin mit Signierrecht den Escrow-Schlüssel mit (beim Erzeugen automatisch, sonst **Vergleichen und signieren**). Wer das Verzeichnis bestätigt hat, wird dann nicht mehr gefragt.
 
 - **Meldet sich jemand wegen dieser Frage, ohne dass Sie einen Schlüssel erzeugt haben, nicht bestätigen lassen** und das Audit-Log sowie den Zugriff auf Server und Datenbank prüfen.
 
@@ -406,8 +443,6 @@ Alte Shares bleiben in den Vaults der bisherigen Verwahrer, bis kein Konto sie m
 **Update von einer Version bis 1.6.6:** Der bisherige Schlüssel gilt weiter, seine Shares liegen aber als Datei oder Ausdruck vor. Ersetzen Sie ihn unter **Escrow-Schlüssel**, dafür geben Sie die alten Shares ein letztes Mal ein. Heben Sie sie auf, bis die Ansicht keine ausstehenden Vaults mehr zeigt, und vernichten Sie sie dann. Für alte Backups gilt: Wer ein Backup und genug alte Shares hat, kann die Vaults darin weiterhin öffnen.
 
 ![Escrow / Recovery](images/admin-recovery.png)
-
-**Hinweis:** Mode-Wechsel (`user_kit` ↔ `admin_escrow`) ist **blockiert**, solange der Tenant Secrets hat (kein Key-Wipe mit Datenverlust). Ein Wechsel verwirft auch den Escrow-Schlüssel und alle Shares.
 
 #### Vergessenes Master-Passwort wiederherstellen (Admin-Escrow)
 
@@ -436,14 +471,14 @@ Vor dem ersten Teilen muss jede Person den Fingerabdruck der anderen vergleichen
 
 - Neue Personen und erneuerte Schlüssel stehen als offen in der Liste und müssen neu verglichen werden. Admins mit Signierrecht signieren ihren eigenen erneuerten Schlüssel automatisch.
 - **Verzeichnis ersetzen**, wenn niemand mehr signieren kann, ein Admin mit Signierrecht ausscheidet oder ein Schlüssel gestohlen wurde. Danach alle Schlüssel neu signieren, und alle vergleichen den neuen Fingerabdruck.
-- Ein Wechsel des Recovery-Modus löscht das Verzeichnis.
+- Bei der Migration zu Admin-Escrow bleibt das Schlüsselverzeichnis erhalten. Ein Zurücksetzen mit `REONBOARD` löscht es. Den neuen Escrow-Schlüssel wie oben beschrieben signieren.
 - Warnt die Seite vor einem fremden Verzeichnis, den Fingerabdruck nicht weitergeben und zuerst klären, wer es ersetzt hat (Audit-Log: `directory.create`).
 
 ### 3.11 Audit & API-Keys
 
 ![API-Keys](images/admin-apikeys.png)
 
-- Audit-Liste (Tenant-Ereignisse) — Fehlerhinweise erscheinen oben im Admin-Bereich; kritische Vault-Mutationen (Create/Share/Rotate/Delete) sowie Recovery-Reonboard und zentrale Admin-Mutationen scheitern, wenn der Audit-Schreibvorgang fehlschlägt
+- Audit-Liste (Tenant-Ereignisse) — Fehlerhinweise erscheinen oben im Admin-Bereich; kritische Vault-Mutationen (Create/Share/Rotate/Delete) sowie Escrow-Migration, Recovery-Reset und zentrale Admin-Mutationen scheitern, wenn der Audit-Schreibvorgang fehlschlägt
 - **Suche:** Der Filter nach der Aktion durchsucht das ganze Protokoll. **Ältere laden** blättert weiter.
 - **Lesezugriffe** stehen als `secret.read` im Protokoll, je Benutzer und Secret einmal am Tag. Die Clients laden Einträge auch von selbst, zum Beispiel nach dem Entsperren oder für die Offline-Kopie. Ein Eintrag heißt also: Der Inhalt wurde verschlüsselt an den Client ausgeliefert, nicht: Jemand hat ihn angesehen.
 - **Prüfung auf Änderungen:** Die Einträge sind mit einem Schlüssel aus dem Unlock-Keyfile verkettet. Beim Öffnen der Audit-Seite prüft TeamVault die Kette über alle Mandanten, außerdem einmal täglich mit einer Warnung im Server-Log. So fällt auf, wenn jemand Einträge direkt in der Datenbank ändert, löscht oder einfügt. Beim Update werden vorhandene Einträge in die Kette aufgenommen; Änderungen davor lassen sich nicht erkennen. Eine Warnung bleibt dauerhaft stehen.
@@ -762,7 +797,7 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 | Setup erscheint erneut | Falsches Data-Dir/Volume oder anderes Unlock-Keyfile? |
 | Start schlägt fehl „permission denied“ Unlock-Key | Datei von Container-UID lesbar? `chmod 700 secrets && chmod 644 secrets/teamvault_unlock` (Image = nonroot) |
 | GHCR-Pull fehlgeschlagen | `docker login ghcr.io`; Image `ghcr.io/timux/teamvault` sichtbar? Sonst lokal bauen (`docker-compose.build.yml`) |
-| LDAP-Login fehl | Grund im Audit-Log ansehen; Test-Bind; Filter; User lokal nicht disabled |
+| LDAP-Login fehlgeschlagen | [LDAP-Anmeldung eingrenzen](#ldap-anmeldung-eingrenzen) und Kontostatus prüfen |
 | Meldung „Der Verzeichnisdienst (LDAP) ist nicht erreichbar“ | Der LDAP-Server antwortet nicht oder lehnt das Bind-Konto ab. Die Ursache steht im Server-Log (`WARN: ldap …`), im Audit-Log steht „LDAP nicht erreichbar“. Lokale Konten können sich weiter anmelden; bei falschem Passwort sehen auch sie solange diese Meldung, damit niemand lokale Konten erkennen kann |
 | LDAP TLS `unknown authority` | Firmen-Root-CA unter Administration → Firmen-CA hochladen; Host = Zertifikatsname; nur notfalls „TLS-Zertifikatsfehler ignorieren“ |
 | SSO: „nicht verfügbar“ oder „fehlgeschlagen“ | Server-Log (Zeilen mit `sso:`); Issuer-URL exakt wie beim Anbieter; Redirect-URI eingetragen; Client-Secret gültig; Uhrzeit des Servers |

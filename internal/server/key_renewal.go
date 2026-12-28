@@ -88,6 +88,11 @@ func (a *API) handleRenewKeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := *u
+	if ten.RecoveryMode == "admin_escrow" && !kitPending(ten, u) {
+		// Old records can contain both seals. Never revive a superseded kit
+		// when discarding the envelope for the previous private key.
+		u.EncryptedPrivateKeyRecovery = nil
+	}
 	u.EscrowEnvelope, u.EscrowEnvelopeKey = nil, nil // holds the former private key
 	if !applySealedKeys(w, u, ten, req.onboardReq) {
 		return

@@ -47,7 +47,7 @@ func TestFindingLDAPOutageIsNamed(t *testing.T) {
 	}
 	// Up: anna, nina, nobody. Down, each with and without tenant: anna and nobody
 	// could not be checked, nina's local password was wrong.
-	if reasons["ldap_down"] < 3 || reasons["password"] != 4 {
+	if reasons["ldap_down"] < 3 || reasons["password"] != 3 || reasons["ldap_bind_rejected"] != 2 {
 		t.Errorf("reasons: %v", reasons)
 	}
 }

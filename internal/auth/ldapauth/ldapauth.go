@@ -23,7 +23,8 @@ var (
 	// ErrMisconfigured: the directory answered, but could not look up the user.
 	ErrMisconfigured = errors.New("directory lookup failed")
 
-	errUserNotFound = errors.New("user not found in directory")
+	ErrUserNotFound = errors.New("user not found in directory")
+	ErrBindRejected = errors.New("user bind failed")
 )
 
 const (
@@ -73,45 +74,52 @@ func LegacyUserIDFromDN(dn string) string {
 // Authenticate tries a user bind. Returns DN on success.
 // Security: LDAP is login-only — never used for authorization (Prinzip 6).
 func Authenticate(cfg Config, username, password string) (dn string, err error) {
+	user, err := AuthenticateUser(cfg, username, password)
+	return user.DN, err
+}
+
+// AuthenticateUser returns the exact directory entry used for the successful
+// bind. Direct binds have only a DN. Never return an entry on failure.
+func AuthenticateUser(cfg Config, username, password string) (DirectoryUser, error) {
 	if !cfg.Enabled {
-		return "", fmt.Errorf("ldap disabled")
+		return DirectoryUser{}, fmt.Errorf("ldap disabled")
 	}
 	if cfg.Host == "" || username == "" || password == "" {
-		return "", fmt.Errorf("invalid ldap credentials")
+		return DirectoryUser{}, fmt.Errorf("invalid ldap credentials")
 	}
 	conn, err := dial(cfg)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return DirectoryUser{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer conn.Close()
 
-	userDN := username
+	user := DirectoryUser{DN: username}
 	if cfg.BindDN != "" && cfg.BaseDN != "" {
 		if err := conn.Bind(cfg.BindDN, cfg.BindPassword); err != nil {
-			return "", fmt.Errorf("%w: service bind: %w", ErrUnavailable, err)
+			return DirectoryUser{}, fmt.Errorf("%w: service bind: %w", ErrUnavailable, err)
 		}
 		du, err := lookupUser(conn, cfg, username)
 		switch {
 		case err == nil:
-		case errors.Is(err, errUserNotFound):
-			return "", err
+		case errors.Is(err, ErrUserNotFound):
+			return DirectoryUser{}, err
 		case unavailable(err):
-			return "", fmt.Errorf("%w: %w", ErrUnavailable, err)
+			return DirectoryUser{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 		default:
-			return "", fmt.Errorf("%w: %w", ErrMisconfigured, err)
+			return DirectoryUser{}, fmt.Errorf("%w: %w", ErrMisconfigured, err)
 		}
-		userDN = du.DN
+		user = du
 	} else if !strings.Contains(username, "=") && cfg.BaseDN != "" {
-		userDN = fmt.Sprintf("uid=%s,%s", ldap.EscapeDN(username), cfg.BaseDN)
+		user.DN = fmt.Sprintf("uid=%s,%s", ldap.EscapeDN(username), cfg.BaseDN)
 	}
 
-	if err := conn.Bind(userDN, password); err != nil {
+	if err := conn.Bind(user.DN, password); err != nil {
 		if unavailable(err) {
-			return "", fmt.Errorf("%w: %w", ErrUnavailable, err)
+			return DirectoryUser{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
-		return "", fmt.Errorf("user bind failed")
+		return DirectoryUser{}, ErrBindRejected
 	}
-	return userDN, nil
+	return user, nil
 }
 
 // unavailable reports whether err says nothing about the user or the password.
@@ -193,7 +201,7 @@ func SearchUsers(cfg Config, query string, limit int) ([]DirectoryUser, error) {
 func UserExists(cfg Config, username string) (bool, error) {
 	_, err := LookupUser(cfg, username)
 	if err != nil {
-		if errors.Is(err, errUserNotFound) {
+		if errors.Is(err, ErrUserNotFound) {
 			return false, nil
 		}
 		return false, err
@@ -225,7 +233,10 @@ func lookupUser(conn *ldap.Conn, cfg Config, username string) (DirectoryUser, er
 		return DirectoryUser{}, err
 	}
 	if len(sr.Entries) == 0 {
-		return DirectoryUser{}, errUserNotFound
+		return DirectoryUser{}, ErrUserNotFound
+	}
+	if len(sr.Entries) != 1 || sr.Entries[0].DN == "" {
+		return DirectoryUser{}, errors.New("directory lookup requires one entry with a DN")
 	}
 	return entryToDirectoryUser(sr.Entries[0]), nil
 }

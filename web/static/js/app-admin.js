@@ -268,10 +268,6 @@ function setupAdmin(ui) {
         th.textContent = "Firmen-CA und SMTP werden vom Plattform-Administrator verwaltet.";
       }
     }
-    try {
-      const me = vault.me;
-      if (me?.recovery_mode) n.querySelector("#rec_mode").value = me.recovery_mode;
-    } catch (_) {}
     await ui.loadRecoveryRequests();
     await ui.loadEscrow();
     await ui.loadDirectory();
@@ -372,6 +368,8 @@ function setupAdmin(ui) {
     const reasons = {
       password: "falsches Passwort", totp: "falscher 2FA-Code", passkey: "Passkey nicht bestätigt",
       disabled: "Konto gesperrt", unknown_user: "unbekannter Benutzer",
+      ldap_not_found: "LDAP-Suche ohne Treffer. Suchbasis und Benutzer-Filter prüfen",
+      ldap_bind_rejected: "LDAP hat die Benutzeranmeldung abgelehnt. Kontostatus und Anmeldedaten prüfen",
       ldap_off: "LDAP ist ausgeschaltet", tenant_disabled: "Organisation gesperrt", ldap_down: "LDAP nicht erreichbar, Passwort nicht geprüft",
       ldap_error: "LDAP-Suche fehlgeschlagen, Passwort nicht geprüft; Einstellungen prüfen", no_password: "Konto ohne Login-Passwort",
       sso: "SSO-Antwort ungültig", sso_name_taken: "SSO-Benutzername schon vergeben",
@@ -419,6 +417,7 @@ function setupAdmin(ui) {
       case "escrow.share_accept": return `${actor} hat die Rolle als Verwahrer angenommen.`;
       case "escrow.share_decline": return `${actor} hat die Rolle als Verwahrer abgelehnt. Der neue Escrow-Schlüssel von ${meta.created_by || "—"} wurde verworfen.`;
       case "escrow.pending_discard": return `${actor} hat den neuen Escrow-Schlüssel zurückgezogen, bevor alle Verwahrer angenommen hatten.`;
+      case "tenant.escrow_migration": return `${actor} hat die Umstellung auf Admin-Escrow ohne Zurücksetzen der Vaults gestartet.`;
       case "escrow.deposit": return `${actor} hat den Vault-Schlüssel für den aktuellen Escrow-Schlüssel hinterlegt.`;
       case "admin.tenant.create": return `${actor} hat einen Tenant angelegt (${entry.resource_id}).`;
       case "admin.tenant.admin_create": return `${actor} hat ${target} als ersten Administrator des Tenants ${meta.tenant_name || "—"} angelegt.`;
@@ -781,27 +780,6 @@ function setupAdmin(ui) {
       ui.updateOfflineAccountUI(vault.offlineCacheEnvelope);
       await refreshAdmin();
     } catch (e) { err.hidden = false; err.textContent = e.message; }
-  };
-  n.querySelector("#rec_save").onclick = async () => {
-    const err = n.querySelector("#aerr"); err.hidden = true;
-    try {
-      if (n.querySelector("#rec_confirm").value.trim() !== "REONBOARD") {
-        throw new Error('Bestätigung muss genau "REONBOARD" sein');
-      }
-      await apiConfirmed("/api/admin/tenant/recovery", {
-        method: "POST",
-        body: JSON.stringify({
-          recovery_mode: n.querySelector("#rec_mode").value,
-          escrow_allowed: n.querySelector("#rec_escrow").checked,
-          confirm: "REONBOARD",
-        }),
-      });
-      n.querySelector("#rec_confirm").value = "";
-      err.hidden = false; err.style.color = "var(--color-ok)";
-      err.textContent = "Recovery-Modus geändert — alle Benutzer müssen ihren Vault neu einrichten.";
-    } catch (e) {
-      err.hidden = false; err.style.color = ""; err.textContent = e.message;
-    }
   };
   n.querySelector("#ldap_sync").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;

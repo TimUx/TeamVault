@@ -962,6 +962,20 @@ function appShellHTML() {
                     <button type="button" class="panel-tab" role="tab" data-panel-tab="requests" aria-selected="false">Anträge</button>
                     <button type="button" class="panel-tab" role="tab" data-panel-tab="directory" aria-selected="false">Schlüsselverzeichnis</button>
                   </div>
+                  <section class="escrow-summary" aria-labelledby="rec_status" aria-live="polite">
+                    <div class="row row-compact">
+                      <strong id="rec_status">Escrow-Status wird geladen …</strong>
+                      <button class="btn-ghost btn-sm" type="button" id="rec_refresh">Aktualisieren</button>
+                    </div>
+                    <p class="hint" id="rec_next"></p>
+                    <dl id="rec_counts" hidden>
+                      <div><dt>Vaults hinterlegt</dt><dd id="rec_deposited"></dd></div>
+                      <div><dt>Hinterlegung offen</dt><dd id="rec_missing"></dd></div>
+                      <div><dt>Verwahrer verfügbar</dt><dd id="rec_available"></dd></div>
+                      <div><dt>Zusagen offen</dt><dd id="rec_waiting"></dd></div>
+                    </dl>
+                    <p class="hint" id="rec_coverage" hidden></p>
+                  </section>
                   <div class="panel-tab-pane active" role="tabpanel" data-panel-pane="mode">
                     ${hintBox("2FA-Pflicht für diesen Tenant. Sie gilt sofort, auch für bereits angemeldete Benutzer: Wer noch kein 2FA hat, muss es beim nächsten Zugriff einrichten. Ist sie auf Plattform-Ebene aktiviert, ist diese Option hier gesperrt.", { id: "tenant_totp_hint" })}
                     <label class="inline"><input id="tenant_totp_req" type="checkbox" /> 2FA für diesen Tenant verpflichtend</label>
@@ -975,15 +989,22 @@ function appShellHTML() {
                     <p class="hint" id="tenant_offline_hint"></p>
                     <div class="row"><button class="btn-accent" type="button" id="tenant_policy_save" disabled>Tenant-Policy speichern</button></div>
                     <hr />
-                    ${hintBox("Nach dem Wechsel müssen alle Benutzer ihren Vault neu einrichten. Erzeugen Sie bei Admin-Escrow danach unter „Escrow-Schlüssel“ den Schlüssel, sobald die Verwahrer ihren Vault eingerichtet haben. Bestätigung: <code>REONBOARD</code>")}
+                    <h3>Wiederherstellung</h3>
+                    <p class="hint" id="rec_inventory"></p>
                     <label for="rec_mode">Modus</label>
-                    <select id="rec_mode">
+                    <select id="rec_mode" disabled>
                       <option value="user_kit">Recovery-Kit pro Benutzer</option>
                       <option value="admin_escrow">Admin-Escrow</option>
                     </select>
-                    <label class="inline"><input id="rec_escrow" type="checkbox" /> Escrow erlauben</label>
-                    <label for="rec_confirm">Bestätigung</label><input id="rec_confirm" placeholder="REONBOARD" autocomplete="off" />
-                    <div class="row"><button class="btn-danger" type="button" id="rec_save">Recovery-Modus ändern</button></div>
+                    <label class="inline"><input id="rec_escrow" type="checkbox" disabled aria-describedby="rec_permission" /> Escrow erlauben</label>
+                    <p class="hint" id="rec_permission"></p>
+                    <p class="hint" id="rec_warning" role="status" hidden></p>
+                    <div id="rec_confirmation" hidden>
+                      <label for="rec_confirm" id="rec_phrase"></label>
+                      <input id="rec_confirm" autocomplete="off" spellcheck="false" aria-describedby="rec_warning" />
+                    </div>
+                    <div class="row"><button class="btn-accent" type="button" id="rec_save" disabled>Änderungen speichern</button></div>
+                    <p id="rec_result" role="status" hidden></p>
                   </div>
                   <div class="panel-tab-pane" role="tabpanel" data-panel-pane="escrow" hidden>
                     ${hintBox("Der Escrow-Schlüssel öffnet die hinterlegten Vault-Schlüssel, wenn jemand das Master-Passwort vergisst. Er entsteht im Browser und wird sofort in Shares geteilt. Jeder Share liegt verschlüsselt im Vault einer Person, des Verwahrers. Angezeigt oder als Datei gespeichert wird nichts.")}

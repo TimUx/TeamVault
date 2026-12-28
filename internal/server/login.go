@@ -47,14 +47,14 @@ func (a *API) handleAuthOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	b := a.bundle()
 	sso, active := []row{}, 0
-	ownDirectory := false
+	hasLDAP := false
 	for _, t := range list {
 		if t.Status == "disabled" {
 			continue
 		}
 		active++
-		if b.HasOwnLDAP(string(t.ID)) && b.LDAPForTenant(string(t.ID)).Enabled {
-			ownDirectory = true
+		if b.LDAPForTenant(string(t.ID)).Enabled {
+			hasLDAP = true
 		}
 		if label := ssoLabel(b.OIDCForTenant(string(t.ID))); label != "" {
 			sso = append(sso, row{Slug: t.Slug, Label: label})
@@ -62,9 +62,9 @@ func (a *API) handleAuthOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	slices.SortFunc(sso, func(x, y row) int { return cmp.Or(cmp.Compare(x.Label, y.Label), cmp.Compare(x.Slug, y.Slug)) })
 	options := map[string]any{"several_tenants": active > 1, "sso": sso}
-	// Only a separate directory can require explicit routing before login.
-	// Keep the names of all other organizations private.
-	if active > 1 && ownDirectory {
+	// An existing name in another tenant can also prevent a first login
+	// via shared LDAP. Offer explicit routing without disclosing any names.
+	if active > 1 && hasLDAP {
 		options["directory_hint"] = true
 	}
 	writeJSON(w, http.StatusOK, options)
@@ -92,7 +92,7 @@ func (a *API) candidateUser(r *http.Request, c pendingCandidate) (*store.UserRec
 	if b.HasOwnLDAP(string(c.TenantID)) || !b.LDAPShared(string(c.TenantID)) || !b.LDAP.Enabled {
 		return nil, store.ErrNotFound // changed in the meantime
 	}
-	u, created, err := a.ldapFirstLogin(r.Context(), c.TenantID, b.WithTrust(b.LDAP), c.LDAPName, c.LDAPDN)
+	u, created, err := a.ldapFirstLogin(r.Context(), c.TenantID, b.WithTrust(b.LDAP), c.LDAPName, c.LDAPEntry)
 	if created {
 		a.auditAccount(r, c.TenantID, u, "auth.ldap_provision", nil)
 	}
@@ -171,25 +171,28 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := a.App.Vault.GetUserByUsername(r.Context(), tenant.ID, req.Username)
 	ldapCfg := a.ldapConfigFor(tenant.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		writeInternal(w, err)
+		return
+	}
 	if err != nil {
 		// JIT LDAP provision on first successful bind
-		reason, dn := "unknown_user", ""
+		reason := "unknown_user"
+		var entry ldapauth.DirectoryUser
 		if ldapCfg.Enabled && !disabled {
 			var lerr error
-			if dn, lerr = ldapauth.Authenticate(ldapCfg, req.Username, req.Password); lerr != nil {
-				if why := a.ldapFailure(ldapCfg, lerr); why != "password" {
-					reason = why
-				}
+			if entry, lerr = ldapauth.AuthenticateUser(ldapCfg, req.Username, req.Password); lerr != nil {
+				reason = a.ldapFailure(ldapCfg, lerr)
 			}
 		}
-		if dn == "" {
+		if entry.DN == "" {
 			password.Burn(req.Password)
 			a.loginGuard.failed(key, ip, nil)
 			a.auditLoginFailed(r, tenant.ID, nil, reason)
 			a.writeLoginFailed(w, ldapCfg, reason == "ldap_down")
 			return
 		}
-		u, created, perr := a.ldapFirstLogin(r.Context(), tenant.ID, ldapCfg, req.Username, dn)
+		u, created, perr := a.ldapFirstLogin(r.Context(), tenant.ID, ldapCfg, req.Username, entry)
 		if perr != nil {
 			writeErr(w, http.StatusInternalServerError, "provision failed")
 			return
@@ -299,6 +302,10 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 			continue
 		}
 		if uerr != nil {
+			if !errors.Is(uerr, store.ErrNotFound) {
+				writeInternal(w, uerr)
+				return
+			}
 			unknown = append(unknown, x.key)
 			if !ownLDAP && b.LDAPShared(string(tenant.ID)) {
 				fresh = append(fresh, tenant)
@@ -311,14 +318,16 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 		}
 		check(x)
 	}
+	var firstFailure string
 	if !checked && wait == 0 {
 		// First login of somebody from the instance-wide directory.
 		if len(fresh) > 0 && b.LDAP.Enabled {
-			if dn, err := ldapauth.Authenticate(central, req.Username, req.Password); err != nil {
-				down = a.ldapFailure(central, err) == "ldap_down"
+			if entry, err := ldapauth.AuthenticateUser(central, req.Username, req.Password); err != nil {
+				firstFailure = a.ldapFailure(central, err)
+				down = firstFailure == "ldap_down"
 			} else {
 				for _, t := range fresh {
-					matches = append(matches, pendingCandidate{LDAPName: req.Username, LDAPDN: dn, TenantID: t.ID, Slug: t.Slug, Name: t.Name})
+					matches = append(matches, pendingCandidate{LDAPName: req.Username, LDAPEntry: entry, TenantID: t.ID, Slug: t.Slug, Name: t.Name})
 				}
 			}
 		}
@@ -328,6 +337,10 @@ func (a *API) handleTenantlessLogin(w http.ResponseWriter, r *http.Request, req 
 		}
 	}
 	if len(matches) == 0 {
+		// Never distribute an unassigned login attempt across tenants.
+		if firstFailure != "" && len(fresh) == 1 && !checked && len(own) == 0 {
+			a.auditLoginFailed(r, fresh[0].ID, nil, firstFailure)
+		}
 		for i, u := range failed {
 			a.auditLoginFailed(r, u.TenantID, u, reasons[i])
 		}
@@ -406,6 +419,10 @@ func (a *API) checkPassword(tenant store.TenantID, user *store.UserRecord, pass 
 func (a *API) ldapFailure(cfg ldapauth.Config, err error) string {
 	reason := "password"
 	switch {
+	case errors.Is(err, ldapauth.ErrUserNotFound):
+		return "ldap_not_found"
+	case errors.Is(err, ldapauth.ErrBindRejected):
+		return "ldap_bind_rejected"
 	case errors.Is(err, ldapauth.ErrUnavailable):
 		reason = "ldap_down"
 	case errors.Is(err, ldapauth.ErrMisconfigured):
