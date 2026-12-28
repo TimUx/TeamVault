@@ -82,14 +82,65 @@ function setupTransfer(ui) {
     } catch (e) { alert(e.message); }
   }
 
+  function backupPassword(count) {
+    return new Promise((resolve) => {
+      const dialog = el(`<dialog class="panel reauth-dialog" aria-labelledby="backupHeading">
+        <form novalidate>
+          <h2 id="backupHeading">Verschlüsselte Sicherung erstellen</h2>
+          <p>Einträge: ${count}. Wählen Sie ein eigenes Passwort mit mindestens 12 Zeichen und bewahren Sie es getrennt von der Datei auf.</p>
+          <label for="bak_pw">Backup-Passwort</label>
+          <input id="bak_pw" type="password" autocomplete="new-password" required minlength="12" autofocus aria-describedby="bak_problem" />
+          <label for="bak_pw2">Backup-Passwort wiederholen</label>
+          <input id="bak_pw2" type="password" autocomplete="new-password" required aria-describedby="bak_problem" />
+          <p id="bak_problem" class="error" role="alert"></p>
+          <div class="row">
+            <button class="btn-accent" type="submit">Sicherung herunterladen</button>
+            <button class="btn-ghost" type="button">Abbrechen</button>
+          </div>
+        </form></dialog>`);
+      const form = dialog.querySelector("form");
+      const password = form.querySelector("#bak_pw");
+      const repeat = form.querySelector("#bak_pw2");
+      let accepted = false;
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        const short = password.value.length < 12;
+        password.removeAttribute("aria-invalid");
+        repeat.removeAttribute("aria-invalid");
+        if (short || password.value !== repeat.value) {
+          const field = short ? password : repeat;
+          form.querySelector("#bak_problem").textContent = short
+            ? "Bitte mindestens 12 Zeichen eingeben." : "Die Passwörter stimmen nicht überein.";
+          field.setAttribute("aria-invalid", "true");
+          field.focus();
+          return;
+        }
+        accepted = true;
+        dialog.close();
+      };
+      form.querySelector('button[type="button"]').onclick = () => dialog.close();
+      dialog.onclose = () => {
+        const value = accepted ? password.value : null;
+        form.reset();
+        dialog.remove();
+        resolve(value);
+      };
+      document.body.appendChild(dialog);
+      dialog.showModal();
+    });
+  }
+
   async function runEncryptedExport(ids) {
-    const pw = prompt("Backup-Passwort (mind. 12 Zeichen). Die Datei ist ohne dieses Passwort wertlos.");
-    if (pw == null) return;
-    if (pw.length < 12) throw new Error("Backup-Passwort mindestens 12 Zeichen");
+    if (!ids.length) throw new Error("Keine Einträge zum Sichern");
+    const locks = vault.lockCount;
+    const pw = await backupPassword(ids.length);
+    if (!pw || locks !== vault.lockCount) return 0;
     const items = await collectDecryptedExportItems(ids);
-    if (!items.length) throw new Error("Keine Secrets zum Export");
+    if (!items.length) throw new Error("Keine Einträge zum Export");
     const wrapped = await TVVaultIO.wrapBackup(TVVaultIO.toTeamVaultJSON(items), pw, vault.params || {});
+    assertStillOpen(locks);
     downloadBlob("teamvault-backup.tvbak", JSON.stringify(wrapped, null, 2), "application/json");
+    return items.length;
   }
 
   n.querySelector("#sExportTv").onclick = () => runPlainExport("teamvault");
@@ -100,7 +151,6 @@ function setupTransfer(ui) {
       await ui.ensureFilterReady();
       const ids = selectedExportIds();
       if (!ids.length) throw new Error("Keine Secrets zum Export");
-      if (!confirm(`Verschlüsselte Sicherung von ${ids.length} Secrets erzeugen?`)) return;
       await runEncryptedExport(ids);
     } catch (e) { alert(e.message); }
   };
@@ -360,7 +410,7 @@ function setupTransfer(ui) {
     okEl.hidden = false;
     okEl.textContent = failed
       ? `${done} importiert, ${failed} fehlgeschlagen`
-      : `${done} Einträge importiert`;
+      : done === 1 ? "1 Eintrag importiert" : `${done} Einträge importiert`;
     await ui.refreshSecrets();
   }
 
@@ -389,19 +439,12 @@ function setupTransfer(ui) {
     const ok = n.querySelector("#bak_ok");
     err.hidden = true; ok.hidden = true;
     try {
-      const pw = n.querySelector("#bak_pw").value;
-      const pw2 = n.querySelector("#bak_pw2").value;
-      if (pw !== pw2) throw new Error("Passwörter stimmen nicht überein");
       await ensureAllSecretsLoaded();
       const ids = vault.secretsCache.filter((it) => it.has_access).map((it) => it.id);
-      if (!ids.length) throw new Error("Keine Secrets zum Sichern");
-      const items = await collectDecryptedExportItems(ids);
-      const wrapped = await TVVaultIO.wrapBackup(TVVaultIO.toTeamVaultJSON(items), pw, vault.params || {});
-      downloadBlob("teamvault-backup.tvbak", JSON.stringify(wrapped, null, 2), "application/json");
-      n.querySelector("#bak_pw").value = "";
-      n.querySelector("#bak_pw2").value = "";
+      const count = await runEncryptedExport(ids);
+      if (!count) return;
       ok.hidden = false;
-      ok.textContent = `${items.length} Secrets gesichert (verschlüsselt). Datei und Passwort getrennt aufbewahren.`;
+      ok.textContent = `${count === 1 ? "1 Eintrag" : count + " Einträge"} gesichert. Datei und Passwort getrennt aufbewahren.`;
     } catch (e) {
       err.hidden = false; err.textContent = e.message;
     }

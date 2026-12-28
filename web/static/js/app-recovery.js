@@ -374,6 +374,7 @@ function setupRecovery(ui) {
           if (!answer) return "";
           shares = answer.shares;
         }
+        if (!confirm(`Bei der Übergabe verarbeitet dieser Browser vorübergehend den privaten Vault-Schlüssel von ${it.username}. Ist die Identität geprüft und dieser Arbeitsplatz für die Wiederherstellung freigegeben?`)) return "";
         await completeAdminRecovery(it, shares);
         return `Wiederherstellung übergeben. ${it.username} kann sie jetzt mit dem neuen Master-Passwort abschließen.`;
       });
@@ -618,6 +619,10 @@ function setupRecovery(ui) {
       const name = p.username || p.user_id;
       if (!(await ui.confirmRecipientKey(p.user_id, name, p.public_key_b64, { ask: true }))) throw new Error(`Der Schlüssel von ${name} ist nicht bestätigt. Es wurde nichts geändert.`);
       people.push({ id: p.user_id, public_key_b64: p.public_key_b64 });
+    }
+    if (people.length >= 2 && people.length === neededShares() &&
+        !confirm("Alle ausgewählten Verwahrer werden benötigt. Fällt eine Person aus, ist keine Wiederherstellung möglich. Trotzdem ohne Ersatzperson fortfahren?")) {
+      throw new Error("Abgebrochen. Wählen Sie zusätzliche Verwahrer aus.");
     }
     return people;
   }

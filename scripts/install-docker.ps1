@@ -4,10 +4,10 @@
 #
 # Optional:
 #   $env:TEAMVAULT_DIR = "D:\teamvault"   # skips path prompt when set
-#   $env:TEAMVAULT_REF = "main"   # default: latest release, else main
+#   $env:TEAMVAULT_REF = "<release-tag>"   # default: latest signed release required
 #   $env:TEAMVAULT_PORT = "9090"   # optional pin; default = first free from 8080
 #   $env:TEAMVAULT_BUILD = "1"     # local build (clones full repo)
-#   $env:TEAMVAULT_VERIFY_SIGNATURE = "1"   # also check the release signatures (needs cosign)
+#   $env:TEAMVAULT_VERIFY_SIGNATURE = "0"   # development only, skip signature checks
 
 $ErrorActionPreference = "Stop"
 
@@ -24,7 +24,11 @@ $RepoRef = if ($env:TEAMVAULT_REF) { $env:TEAMVAULT_REF } else { Get-LatestRelea
 $Image = "teamvault:local"
 $ForceBuild = $env:TEAMVAULT_BUILD -eq "1"
 $RawBase = if ($env:TEAMVAULT_RAW_BASE) { $env:TEAMVAULT_RAW_BASE } else { "https://raw.githubusercontent.com/TimUx/TeamVault/$RepoRef" }
-$VerifySignature = $env:TEAMVAULT_VERIFY_SIGNATURE -eq "1"
+if ($env:TEAMVAULT_VERIFY_SIGNATURE -and $env:TEAMVAULT_VERIFY_SIGNATURE -notin @("0", "1")) {
+  throw "TEAMVAULT_VERIFY_SIGNATURE muss 0 oder 1 sein."
+}
+$VerifySignature = if ($env:TEAMVAULT_VERIFY_SIGNATURE) { $env:TEAMVAULT_VERIFY_SIGNATURE -eq "1" } else { -not $ForceBuild }
+if (-not $VerifySignature) { Write-Warning "Signaturprüfung ausgeschaltet." }
 $ReleaseUrl = "https://github.com/TimUx/TeamVault/releases/download/$RepoRef"
 $SignedBy = @(
   "--certificate-identity", "https://github.com/TimUx/TeamVault/.github/workflows/release.yml@refs/tags/$RepoRef"
@@ -168,6 +172,7 @@ function Accept-Downloads {
       }
       Write-Host "    Prüfsummen stimmen."
     }
+    if ($VerifySignature) { Confirm-Image }
     foreach ($f in $files) { Move-Item -Force "$f.tmp" $f }
   } finally {
     Remove-Item -Force -ErrorAction SilentlyContinue "docker-compose.yml.tmp", ".env.example.tmp", $sums, "$sums.sig", "$sums.pem"
@@ -176,10 +181,21 @@ function Accept-Downloads {
 
 # Checks exactly the image that was pulled, not whatever the tag points to now.
 function Confirm-Image {
-  $ref = & docker image inspect --format '{{index .RepoDigests 0}}' $Image
+  $tag = "ghcr.io/timux/teamvault:" + $RepoRef.Substring(1)
+  & docker pull $tag | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Image konnte nicht geladen werden." }
+  $refs = & docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' $tag
+  if ($LASTEXITCODE -ne 0) { throw "Image-Digest fehlt." }
+  $valid = @($refs | Where-Object { $_ -cmatch '^ghcr\.io/timux/teamvault@sha256:[0-9a-f]{64}$' })
+  if ($valid.Count -ne 1) { throw "Kein eindeutiger Image-Digest." }
+  $ref = $valid[0]
   & cosign verify $ref @SignedBy | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "Die Signatur des Images ist ungültig. Der Container wurde nicht gestartet." }
-  Write-Host "==> Signatur des Images stimmt."
+  if ($env:TEAMVAULT_IMAGE -and $env:TEAMVAULT_IMAGE -cne $ref) {
+    throw "TEAMVAULT_IMAGE in der Shell weicht vom geprüften Digest ab. Nichts geändert."
+  }
+  $script:VerifiedImage = $ref
+  Write-Host "==> Signatur des Images stimmt. Geprüfte Version: $RepoRef ($ref)"
 }
 
 function Ensure-SourceForBuild {
@@ -236,7 +252,9 @@ if ($ForceBuild) {
   Fetch-Raw "docker-compose.yml" "docker-compose.yml"
   Fetch-Raw ".env.example" ".env.example"
   Accept-Downloads
-  if ($RepoRef -match '^v(\d+\.\d+\.\d+)$') {
+  if ($VerifySignature) {
+    $Image = $script:VerifiedImage
+  } elseif ($RepoRef -match '^v(\d+\.\d+\.\d+)$') {
     $Image = "ghcr.io/timux/teamvault:$($Matches[1])"
   } else {
     $Image = (Get-Content ".env.example" | Where-Object { $_ -match '^TEAMVAULT_IMAGE=' }) -replace '^TEAMVAULT_IMAGE=', ''
@@ -299,12 +317,14 @@ if ($ForceBuild) {
   & docker compose @composeArgs up -d --build
   if ($LASTEXITCODE -ne 0) { throw "docker compose build/up fehlgeschlagen" }
 } else {
+  if (-not $VerifySignature -and $env:TEAMVAULT_IMAGE -and $env:TEAMVAULT_IMAGE -cne $Image) {
+    throw "TEAMVAULT_IMAGE in der Shell überschreibt die Installation. Variable entfernen und erneut starten."
+  }
   Set-EnvKey ".env" "TEAMVAULT_IMAGE" $Image
   & docker compose @composeArgs pull
   if ($LASTEXITCODE -ne 0) {
     throw "GHCR-Pull fehlgeschlagen. docker login ghcr.io prüfen oder TEAMVAULT_BUILD=1 für lokalen Build."
   }
-  if ($VerifySignature) { Confirm-Image }
   & docker compose @composeArgs up -d
   if ($LASTEXITCODE -ne 0) { throw "docker compose up fehlgeschlagen" }
 }

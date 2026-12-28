@@ -57,6 +57,7 @@ function stepView(repaint) {
       <h1>Datenspeicher wählen</h1>
       <label for="backend">Speicherformat</label>
       <select id="backend"><option value="sqlite">SQLite</option><option value="json">JSON-Datei</option></select>
+      <p class="hint">Für mehrere Benutzer empfehlen wir SQLite. JSON schreibt bei jeder Änderung die gesamte Datei neu. Konten, Gruppen und Protokolle enthalten lesbare Metadaten. Schützen Sie Datenträger und Sicherungen durch Verschlüsselung und eingeschränkte Zugriffsrechte.</p>
       <label for="dsn">Dateipfad auf dem Server (optional)</label>
       <input id="dsn" placeholder="Standard unter data/" />
       <div class="row">

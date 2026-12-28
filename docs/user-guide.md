@@ -65,6 +65,8 @@ Ohne Master-Passwort **und** ohne Recovery-Kit (bzw. ohne Admin-Escrow-Prozess) 
 
 ## 4. Vault entsperren
 
+Am Sperrbildschirm führt **Master-Passwort vergessen?** online zur Wiederherstellung. Offline zuerst die Verbindung wiederherstellen. Das Kit bleibt verdeckt, bis **Kit anzeigen** gewählt wird.
+
 Nach dem Login erscheint **Vault entsperren**. Master-Passwort eingeben → **Entsperren** (auch mit **Enter**).
 
 - Bei Inaktivität (Default ca. 15 Minuten) sperrt die App den Vault erneut (opakes Overlay).
@@ -139,6 +141,8 @@ Hat jemand anderes das Secret in der Zwischenzeit geändert, warnt TeamVault bei
 
 ![Secret-Detail (Modal)](images/vault-secret-detail.png)
 
+**Zwischenablage im Browser.** TeamVault versucht nach der eingestellten Frist, den eigenen unveränderten Text zu entfernen. Ohne erteilte Leseberechtigung bitte selbst leeren. Auch nach dem Schließen des Tabs oder bei aktiver Zwischenablagehistorie können Kopien erhalten bleiben.
+
 ### Teilen
 
 Im Secret-Detail unter **Zugriff** verfügbare User und Gruppen auswählen (Klick, Leertaste oder nach rechts ziehen), die Rechte prüfen und mit **Mit … teilen** bestätigen. Erst dann wird geteilt. Wer nur das Recht **Teilen** hat, kann die Rechte anderer erweitern, aber nicht kürzen. Entfernen rotiert den Datenschlüssel (alter Schlüssel wird ungültig).  
@@ -210,6 +214,8 @@ Im Secret-Detail: **Dieses Secret exportieren**. Bestätigung, weil Klartext auf
 ![Export-Buttons](images/vault-export.png)
 
 ### Sicherung (Backup / Restore)
+
+Bei jedem verschlüsselten Export das Backup-Passwort zweimal verdeckt eingeben. Bei einer Abweichung entsteht keine Datei. Escape bricht den Dialog ab.
 
 Sidebar **Sicherung**: alle für Sie entschlüsselbaren Secrets als verschlüsselte `.tvbak` herunterladen. Wiederherstellen legt die Einträge **neu** an (bestehende bleiben). Backup-Passwort mindestens 12 Zeichen, getrennt vom Master-Passwort und Unlock-Key aufbewahren.
 

@@ -51,6 +51,12 @@ jobs:
             echo "Not formatted, run gofmt -w on:"; echo "$out"; exit 1
           fi
 
+      - name: Deployment checks
+        run: |
+          python3 scripts/test-deployment.py
+          TEAMVAULT_DATA_HOST=/srv/tv/data TEAMVAULT_BACKUP_HOST=/srv/backup/tv TEAMVAULT_UNLOCK_KEY_HOST=/srv/keys/key \
+            docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.protected.yml config --quiet
+
       - name: Docker installer test
         run: bash scripts/test-install-docker.sh
 
@@ -107,10 +113,18 @@ jobs:
           npm ci --prefix scripts
           npx --prefix scripts playwright install --with-deps chromium
 
-      - name: Run offline, setup and login tests
+      - name: Set up Go for the browser test server
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+
+      - name: Run offline, setup, login and vault tests
         run: |
           node --test web/tests/*.mjs
           node --test scripts/test-offline-hardware.mjs scripts/test-setup-login.mjs
+          go build -o "$RUNNER_TEMP/teamvault" ./cmd/teamvault
+          go build -o "$RUNNER_TEMP/tvcli" ./cmd/tvcli
+          TV_TEST_SERVER="$RUNNER_TEMP/teamvault" TV_TEST_CLI="$RUNNER_TEMP/tvcli" node --test scripts/test-vault-actions.mjs
 
   desktop-go-tests-linux:
     name: Desktop module tests (linux)
@@ -154,6 +168,9 @@ jobs:
         with:
           go-version-file: clients/desktop/go.mod
           cache-dependency-path: clients/desktop/go.sum
+
+      - name: Run CLI process tests
+        run: go test ./cmd/tvcli -count=1 -timeout 10m
 
       - name: Run desktop module tests
         working-directory: clients/desktop

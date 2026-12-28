@@ -261,6 +261,8 @@ function lockVaultNow() {
   if (overlay) overlay.hidden = false; // first, so that nothing stays visible
   vault.clearView?.();
   if (!overlay) return;
+  const help = document.getElementById("lockRecoverHelp");
+  if (help) help.hidden = true;
   const status = document.getElementById("securityStatus");
   if (status) status.textContent = "Vault gesperrt";
   const mpw = overlay.querySelector("#lockMpw");
@@ -271,7 +273,7 @@ function lockVaultNow() {
   if (overlay._escLock) document.removeEventListener("keydown", overlay._escLock);
   overlay._focusTrap = (ev) => {
     if (ev.key !== "Tab" || overlay.hidden) return;
-    const focusable = overlay.querySelectorAll("input, button");
+    const focusable = [...overlay.querySelectorAll("input, button")].filter((el) => !el.disabled && el.getClientRects().length);
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];

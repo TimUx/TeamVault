@@ -183,6 +183,21 @@ test("released shares recover a vault, one share does not", async () => {
   assert.equal(Buffer.from(ctx.vault.sk).toString("hex"), secret);
 });
 
+test("a substitute custodian completes a two-of-three recovery", async () => {
+  const { ctx, db, user, as, request } = await custodians(2);
+  const original = Buffer.from(user.secretKey);
+  await ctx.requestAdminRecovery(NEW);
+  const it = { ...item(db), legacy: false };
+  as(0);
+  await assert.rejects(ctx.completeAdminRecovery(it, ""), /Anzahl Shares/);
+  as(2); // custodian 1 is unavailable
+  await ctx.releaseEscrowShare(request("recovery"));
+  as(0);
+  await ctx.completeAdminRecovery(it, "");
+  await ctx.finishAdminRecovery(NEW);
+  assert.ok(original.equals(Buffer.from(ctx.vault.sk)));
+});
+
 test("the escrow key is replaced with released shares", async () => {
   const { ctx, C, db, as, request, made, people } = await custodians(2);
   const env = C.sealDataKeyForRecipient(C.randomKitSecret().fill(5), C.b64dec(made.public_key_b64), 1);
