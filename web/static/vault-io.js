@@ -30,20 +30,22 @@
 
   function toBitwardenJSON(rows) {
     const folders = [];
-    const folderIds = {};
-    let n = 0;
+    const folderIds = Object.create(null);
     const items = toExportItems(rows).map((it) => {
       let folderId = null;
       if (it.collection_id) {
         if (!folderIds[it.collection_id]) {
-          folderIds[it.collection_id] = "f" + ++n;
+          folderIds[it.collection_id] = crypto.randomUUID();
           folders.push({ id: folderIds[it.collection_id], name: it.collection_id });
         }
         folderId = folderIds[it.collection_id];
       }
       return {
+        id: crypto.randomUUID(),
         type: 1,
+        reprompt: 0,
         name: it.title,
+        fields: it.extra.map((f) => ({ name: f.label || f.type, value: f.value, type: 1 })),
         folderId,
         favorite: !!it.favorite,
         notes: it.notes || "",

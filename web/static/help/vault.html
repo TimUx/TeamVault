@@ -76,7 +76,10 @@
             <li><strong>Favoriten:</strong> Stern in der Zeile markiert Einträge; Sidebar <strong>Favoriten</strong> zeigt nur diese. Der Favoriten-Status wird im verschlüsselten Secret-Payload gespeichert.</li>
             <li><strong>Suche:</strong> direkt über der Liste, auch auf dem Smartphone.</li>
             <li><strong>Tags:</strong> immer sichtbar als abgerundete, klickbare Filter-Chips (mehrere Tags = UND).</li>
-            <li><strong>Export:</strong> beschriftete Schaltflächen je Format. Nur <code>.tvbak</code> ist verschlüsselt.</li>
+            <li>Unter <strong>Export</strong> wählen Sie das Format für die markierten Einträge. Ohne Auswahl exportieren Sie alle Einträge der gefilterten Ansicht.</li>
+            <li>Unter <strong>Verschlüsselt</strong> stehen TeamVault (<code>.tvbak</code>), KeePass (<code>.kdbx</code>), Bitwarden (JSON), OpenPGP und ZIP (AES-256) zur Wahl. ZIP enthält wahlweise JSON oder CSV.</li>
+            <li>Wählen oder generieren Sie ein Passwort mit mindestens zwölf Zeichen und wiederholen Sie es. Für OpenPGP können Sie auch den hinterlegten öffentlichen Schlüssel der Organisation verwenden. Prüfen Sie dazu den Fingerabdruck.</li>
+            <li><strong>Unverschlüsselt</strong> sind TeamVault und Bitwarden als JSON, KeePass als XML und die CSV-Tabelle. Diese Dateien enthalten Passwörter im Klartext. Die Auswahl ist eingeklappt und kann von der Organisation gesperrt werden.</li>
           </ul>
         </div>
 
@@ -134,9 +137,13 @@
         <div class="help-step">
           <h3>Unterstützte Formate</h3>
           <ul>
-            <li>Bitwarden JSON · KeePass XML · KeePassXC/Chrome/Firefox/LastPass/1Password-CSV</li>
+            <li>Unverschlüsseltes Bitwarden JSON · KeePass KDBX und XML · KeePassXC/Chrome/Firefox/LastPass/1Password-CSV</li>
             <li>1Password 1PUX · Proton Pass JSON · TeamVault JSON/.tvbak · generisches CSV</li>
           </ul>
+        </div>
+        <div class="help-step">
+          <h3>KeePass-Datenbank</h3>
+          <p>Wählen Sie die <code>.kdbx</code>-Datei (bis 64 MiB), geben Sie das Passwort ein und klicken Sie auf <strong>Datei entsperren</strong>. Wählen Sie anschließend die Einträge in der Vorschau. Zusätzliche Schlüsseldateien werden nicht unterstützt. Anhänge, Papierkorb und frühere Versionen werden ausgelassen.</p>
         </div>
         <div class="help-step">
           <h3>Beispiel: Bitwarden JSON (Auszug)</h3>

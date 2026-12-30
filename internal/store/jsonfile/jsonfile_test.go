@@ -34,7 +34,10 @@ func TestOfflineKeyPolicySurvivesStaleTenantUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	requirement := "HARDWARE"
-	if err := s.SetTenantSecurityPolicy(ctx, "t1", false, &requirement); err != nil {
+	block, recipient := true, "tenant export key"
+	if err := s.SetTenantSecurityPolicy(ctx, "t1", store.TenantSecurityPolicy{
+		OfflineKeyRequirement: &requirement, BlockPlainExports: &block, ExportPublicKey: &recipient,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	stale.Name = "Renamed"
@@ -42,14 +45,17 @@ func TestOfflineKeyPolicySurvivesStaleTenantUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	current, err := s.GetTenant(ctx, "t1")
-	if err != nil || current.OfflineKeyRequirement != "HARDWARE" || current.Name != "Renamed" {
+	if err != nil || current.OfflineKeyRequirement != "HARDWARE" ||
+		!current.BlockPlainExports || current.ExportPublicKey != recipient || current.Name != "Renamed" {
 		t.Fatalf("tenant = %+v, %v", current, err)
 	}
-	if err := s.SetTenantSecurityPolicy(ctx, "t1", true, nil); err != nil {
+	requireTOTP := true
+	if err := s.SetTenantSecurityPolicy(ctx, "t1", store.TenantSecurityPolicy{TOTPRequired: &requireTOTP}); err != nil {
 		t.Fatal(err)
 	}
 	current, err = s.GetTenant(ctx, "t1")
-	if err != nil || current.OfflineKeyRequirement != "HARDWARE" || !current.TOTPRequired {
+	if err != nil || current.OfflineKeyRequirement != "HARDWARE" ||
+		!current.BlockPlainExports || current.ExportPublicKey != recipient || !current.TOTPRequired {
 		t.Fatalf("legacy update = %+v, %v", current, err)
 	}
 	snapshot, err := s.ExportSnapshot(ctx, nil)
@@ -57,14 +63,18 @@ func TestOfflineKeyPolicySurvivesStaleTenantUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	weaker := "ANY"
-	if err := s.SetTenantSecurityPolicy(ctx, "t1", false, &weaker); err != nil {
+	allow, empty := false, ""
+	if err := s.SetTenantSecurityPolicy(ctx, "t1", store.TenantSecurityPolicy{
+		OfflineKeyRequirement: &weaker, BlockPlainExports: &allow, ExportPublicKey: &empty,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ImportSnapshot(ctx, *snapshot, store.ImportMerge); err != nil {
 		t.Fatal(err)
 	}
 	current, err = s.GetTenant(ctx, "t1")
-	if err != nil || current.OfflineKeyRequirement != "HARDWARE" || !current.TOTPRequired {
+	if err != nil || current.OfflineKeyRequirement != "HARDWARE" ||
+		!current.BlockPlainExports || current.ExportPublicKey != recipient || !current.TOTPRequired {
 		t.Fatalf("restored tenant = %+v, %v", current, err)
 	}
 }

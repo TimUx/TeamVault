@@ -7,7 +7,7 @@ const TV_SW_BASE = (() => {
 })();
 
 // The server fills in its version, so every release refreshes the offline shell.
-const CACHE = "teamvault-shell-v46-__TV_VERSION__";
+const CACHE = "teamvault-shell-v48-__TV_VERSION__";
 // Same value as in the page (see addAssetVersion): files of different versions
 // never share an address, so they cannot be mixed.
 const ASSETS = "?v=__TV_ASSETS__";
@@ -15,6 +15,8 @@ const ASSETS = "?v=__TV_ASSETS__";
 const APP_PARTS = [
   "/js/core.js",
   "/js/payload.js",
+  "/js/encrypted-export.js",
+  "/js/keepass.js",
   "/js/vault.js",
   "/js/pages.js",
   "/js/app-shell.js",
@@ -49,6 +51,9 @@ const PRECACHE = [
   "/manifest.webmanifest",
   "/vendor/nacl-fast.min.js",
   "/vendor/argon2.umd.min.js",
+  "/vendor/kdbxweb.min.js",
+  "/vendor/openpgp.min.js",
+  "/vendor/zip-core.min.js",
   "/vendor/secrets.min.js",
   "/icons/icon.svg",
 ].map((path) => TV_SW_BASE + path);

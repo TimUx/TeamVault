@@ -1,6 +1,36 @@
 // Markup of the app page.
 // Classic script: all files in js/ and app.js share one global scope.
 
+const EXPORT_FORMATS = {
+  backup: { id: "sExportBak", icon: "appBackup", name: "TeamVault", ext: "tvbak", encrypted: true },
+  kdbx: { id: "sExportKdbx", icon: "key", name: "KeePass", ext: "kdbx", encrypted: true },
+  "bitwarden-encrypted": { id: "sExportBwEncrypted", icon: "appBitwarden", name: "Bitwarden", ext: "json", encrypted: true },
+  pgp: { id: "sExportPgp", icon: "mail", name: "OpenPGP", ext: "gpg", encrypted: true },
+  zip: { id: "sExportZip", icon: "appBackup", name: "ZIP (AES-256)", ext: "zip", encrypted: true },
+  teamvault: { id: "sExportTv", icon: "appTeamvault", name: "TeamVault", ext: "json" },
+  bitwarden: { id: "sExportJson", icon: "appBitwarden", name: "Bitwarden", ext: "json" },
+  xml: { id: "sExportXml", icon: "key", name: "KeePass", ext: "xml" },
+  csv: { id: "sExportCsv", icon: "appCsv", name: "Tabelle", ext: "csv" },
+};
+
+function exportFormatsHTML(single = false) {
+  function group(encrypted, label, symbol) {
+    const buttons = Object.entries(EXPORT_FORMATS).filter(([, f]) => !!f.encrypted === encrypted)
+      .map(([format, f]) => `<button type="button" class="btn-ghost btn-sm btn-with-ico"
+        ${single ? "" : `id="${f.id}"`} data-export="${format}">
+        ${btnLabel(f.icon, f.name)} <span class="export-ext">.${f.ext}</span></button>`).join("");
+    const heading = icon(symbol) + label;
+    const tools = `<div class="secrets-actions-tools" role="group" aria-label="${label}">${buttons}</div>`;
+    if (encrypted) return `<div class="export-group encrypted"><div class="export-heading">${heading}</div>${tools}</div>`;
+    const blocked = vault.policy?.block_plain_exports === true;
+    return `<details class="export-group" data-plain-export ${blocked ? "hidden" : ""}>
+      <summary class="export-heading">${heading}</summary>${tools}
+    </details>
+    <p class="hint export-policy" data-export-blocked ${blocked ? "" : "hidden"}>Ihre Organisation erlaubt nur verschlüsselte Exporte.</p>`;
+  }
+  return group(true, "Verschlüsselt", "lock") + group(false, "Unverschlüsselt", "unlock");
+}
+
 function appShellHTML() {
   return `<div class="app-frame">
     <aside class="app-sidebar" id="appSidebar">
@@ -197,18 +227,13 @@ function appShellHTML() {
                   </div>
                   <div class="secrets-sidebar-section secrets-sidebar-static" id="sActionsWrap">
                     <p class="secrets-actions-heading">Export</p>
-                    <div class="secrets-actions-tools" role="group" aria-label="Export für Auswahl oder sichtbare Einträge">
-                      <button type="button" class="btn-ghost btn-sm btn-with-ico" id="sExportTv" title="Unverschlüsselt exportieren">${btnLabel("appTeamvault", "TeamVault (JSON)")}</button>
-                      <button type="button" class="btn-ghost btn-sm btn-with-ico" id="sExportJson" title="Unverschlüsselt exportieren">${btnLabel("appBitwarden", "Bitwarden (JSON)")}</button>
-                      <button type="button" class="btn-ghost btn-sm btn-with-ico" id="sExportCsv" title="Unverschlüsselt exportieren">${btnLabel("appCsv", "Tabelle (CSV)")}</button>
-                      <button type="button" class="btn-ghost btn-sm btn-with-ico" id="sExportBak" title="Mit eigenem Passwort verschlüsselt exportieren (.tvbak)">${btnLabel("appBackup", "Verschlüsselt (.tvbak)")}</button>
-                    </div>
+                    ${exportFormatsHTML()}
                     <div class="secrets-sidebar-status">
                       <span class="hint" id="sCount"></span>
                       <span class="hint secrets-status-sep">–</span>
                       <span class="hint secrets-actions-meta" id="selCount">Keine Auswahl</span>
                     </div>
-                    ${hintBox("Exportiert die angehakten Einträge, ohne Häkchen alle dieser Ansicht, auch noch nicht angezeigte. Nur .tvbak ist verschlüsselt.", { className: "hint-box-compact secrets-export-note", id: "sExportSummary" })}
+                    ${hintBox("Ohne Auswahl werden alle Einträge der aktuellen Ansicht exportiert, auch die noch nicht angezeigten.", { className: "hint-box-compact secrets-export-note", id: "sExportSummary" })}
                     <div class="secrets-load-more" id="sLoadMoreWrap" hidden>
                       <p class="hint" id="sLoadMoreHint"></p>
                       <button type="button" class="btn-ghost btn-sm" id="sMore">Weitere anzeigen</button>
@@ -443,13 +468,13 @@ function appShellHTML() {
 
             <div class="vault-section" data-vault="import">
               <div class="panel">
-                ${hintBox("Unterstützt: TeamVault JSON/.tvbak, Bitwarden JSON, KeePass XML, KeePassXC/Chrome/Firefox/LastPass/1Password-CSV, Proton Pass JSON, 1Password 1PUX (<code>export.data</code>). Parsing und Verschlüsselung nur im Browser.")}
-                <input id="simport" type="file" aria-label="Datei für den Import" accept=".json,.csv,.xml,.tvbak,text/csv,application/json,text/xml" />
+                ${hintBox("Unterstützt: TeamVault JSON/.tvbak, Bitwarden JSON, KeePass XML und passwortgeschützte KDBX, KeePassXC/Chrome/Firefox/LastPass/1Password-CSV, Proton Pass JSON, 1Password 1PUX (<code>export.data</code>). Parsing und Verschlüsselung nur im Browser.")}
+                <input id="simport" type="file" aria-label="Datei für den Import" accept=".json,.csv,.xml,.tvbak,.kdbx,text/csv,application/json,text/xml" />
                 <div id="simportPwWrap" hidden>
-                  <label for="simportPw">Backup-Passwort</label>
+                  <label for="simportPw">Dateipasswort</label>
                   <input id="simportPw" type="password" autocomplete="off" />
                   <div class="row">
-                    <button class="btn-accent btn-with-ico" type="button" id="simportUnlock">${btnLabel("unlock", "Sicherung entsperren")}</button>
+                    <button class="btn-accent btn-with-ico" type="button" id="simportUnlock">${btnLabel("unlock", "Datei entsperren")}</button>
                   </div>
                 </div>
                 <div id="simportPreviewWrap" hidden>
@@ -987,6 +1012,11 @@ function appShellHTML() {
                       <option value="COMBINED">Software-Key und FIDO2-Key verlangen</option>
                     </select>
                     <p class="hint" id="tenant_offline_hint"></p>
+                    <h3>Exporte</h3>
+                    <label class="inline"><input id="tenant_block_plain" type="checkbox" /> Nur verschlüsselte Exporte erlauben</label>
+                    <label for="tenant_export_key">Öffentlicher OpenPGP-Schlüssel der Organisation (optional)</label>
+                    <textarea id="tenant_export_key" rows="5" spellcheck="false" autocomplete="off" maxlength="65536" placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----"></textarea>
+                    <p class="hint" id="tenant_key_hint">Der Schlüssel kann für OpenPGP-Exporte gewählt werden. Nur den öffentlichen Schlüssel einfügen.</p>
                     <div class="row"><button class="btn-accent" type="button" id="tenant_policy_save" disabled>Tenant-Policy speichern</button></div>
                     <hr />
                     <h3>Wiederherstellung</h3>

@@ -1098,19 +1098,52 @@ h1 .heading-ico,
   margin: 0.35rem 0 0;
   font-size: 0.78rem;
 }
-.secrets-actions-tools {
+.export-group + .export-group {
+  margin-top: 0.75rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--color-border);
+}
+.export-heading {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+  color: var(--color-error);
+  font-size: 0.82rem;
+  font-weight: 600;
 }
-#sActionsWrap .secrets-actions-tools {
+.export-group.encrypted .export-heading { color: var(--color-ok); }
+.export-group summary { cursor: pointer; margin: 0; }
+.export-group summary::after {
+  content: "";
+  margin-left: auto;
+  margin-right: 0.3rem;
+  width: 0.42rem;
+  height: 0.42rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.export-group[open] summary { margin-bottom: 0.5rem; }
+.export-group[open] summary::after { transform: rotate(225deg); }
+.export-group summary::-webkit-details-marker { display: none; }
+.export-policy { font-size: 0.8rem; }
+.export-fingerprint { overflow-wrap: anywhere; font-family: monospace; }
+.export-password-tools { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.export-group .secrets-actions-tools {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.3rem;
 }
-#sActionsWrap .secrets-actions-tools button {
+.export-group button {
   justify-content: flex-start;
-  font-size: 0.78rem;
-  padding-inline: 0.5rem;
+  padding-inline: 0.6rem;
+}
+.export-ext {
+  margin-left: auto;
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--color-hint);
 }
 .secrets-export-note,
 .tag-filter-hint-box,
@@ -1144,7 +1177,7 @@ h1 .heading-ico,
   width: 1.1rem;
   height: 1.1rem;
 }
-.secrets-actions-tools + .secrets-sidebar-status .hint { margin: 0; }
+.export-policy + .secrets-sidebar-status .hint { margin: 0; }
 .detail-rec-head {
   display: inline-block;
   margin-bottom: 0.3rem;

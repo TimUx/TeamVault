@@ -60,6 +60,7 @@ func (a *API) registerPhase6(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/backups/{name}/restore", a.requireAuth(a.requirePlatformAdmin(a.handleRestoreBackup)))
 	mux.HandleFunc("GET /api/admin/tenant/settings", a.requireAuth(a.requireAdmin(a.handleGetTenantSettings)))
 	mux.HandleFunc("PUT /api/admin/tenant/settings", a.requireAuth(a.requireAdmin(a.handlePutTenantSettings)))
+	mux.HandleFunc("POST /api/vault/export", a.requireAuth(a.handleVaultExport))
 	mux.HandleFunc("GET /api/vault/escrow-pubkey", a.requireAuth(a.handleEscrowPubKeyGet))
 }
 
@@ -702,6 +703,8 @@ func (a *API) handleGetTenantSettings(w http.ResponseWriter, r *http.Request) {
 		"id": t.ID, "name": t.Name, "slug": t.Slug, "status": t.Status,
 		"recovery_mode": t.RecoveryMode, "escrow_allowed": t.EscrowAllowed,
 		"has_escrow_pubkey":                len(t.EscrowPublicKey) > 0,
+		"block_plain_exports":              t.BlockPlainExports,
+		"export_public_key":                t.ExportPublicKey,
 		"platform_totp_required":           platformTOTP,
 		"tenant_totp_required":             t.TOTPRequired,
 		"totp_required":                    effectiveTOTP,
@@ -714,13 +717,18 @@ func (a *API) handleGetTenantSettings(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) handlePutTenantSettings(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
-	var body struct {
-		TOTPRequired          bool    `json:"totp_required"`
-		OfflineKeyRequirement *string `json:"offline_key_requirement"`
-	}
+	var body store.TenantSecurityPolicy
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if body.ExportPublicKey != nil {
+		key := strings.TrimSpace(strings.ReplaceAll(*body.ExportPublicKey, "\r\n", "\n"))
+		if key != "" && !validExportKeyArmor(key) {
+			writeErr(w, http.StatusBadRequest, "Ungültiger öffentlicher OpenPGP-Schlüssel.")
+			return
+		}
+		body.ExportPublicKey = &key
 	}
 	if body.OfflineKeyRequirement != nil {
 		if err := offlinepolicy.Validate(*body.OfflineKeyRequirement); err != nil {
@@ -745,23 +753,40 @@ func (a *API) handlePutTenantSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "invalid offline key policy")
 		return
 	}
-	if platformTOTP && !body.TOTPRequired {
+	if platformTOTP && body.TOTPRequired != nil && !*body.TOTPRequired {
 		writeErr(w, http.StatusConflict, "platform policy requires totp")
 		return
 	}
 	if !a.confirmRequest(w, r, sess, "Die Sicherheitsvorgaben der Organisation werden geändert.") {
 		return
 	}
-	tenantTOTP := body.TOTPRequired || platformTOTP
-	if err := a.App.Vault.SetTenantSecurityPolicy(r.Context(), t.ID, tenantTOTP, body.OfflineKeyRequirement); err != nil {
+	tenantTOTP := t.TOTPRequired
+	if body.TOTPRequired != nil {
+		tenantTOTP = *body.TOTPRequired
+	}
+	if err := a.App.Vault.SetTenantSecurityPolicy(r.Context(), t.ID, body); err != nil {
 		writeInternal(w, err)
 		return
 	}
-	if !a.appendAuditStrict(w, r, store.AuditEvent{
+	if body.TOTPRequired != nil && !a.appendAuditStrict(w, r, store.AuditEvent{
 		TenantID: sess.TenantID, ActorID: string(sess.UserID),
 		Action: "tenant.policy.totp_required", ResourceType: "tenant", ResourceID: string(t.ID),
 	}) {
 		return
+	}
+	blockPlain := t.BlockPlainExports
+	if body.BlockPlainExports != nil {
+		blockPlain = *body.BlockPlainExports
+	}
+	recipientChanged := body.ExportPublicKey != nil && *body.ExportPublicKey != t.ExportPublicKey
+	if blockPlain != t.BlockPlainExports || recipientChanged {
+		event := a.mutationAudit(r, sess, "tenant.policy.export", "tenant", string(t.ID))
+		event.Metadata, _ = json.Marshal(map[string]any{
+			"block_plain_exports": blockPlain, "recipient_changed": recipientChanged,
+		})
+		if !a.appendAuditStrict(w, r, event) {
+			return
+		}
 	}
 	if body.OfflineKeyRequirement != nil && !a.appendAuditStrict(w, r, store.AuditEvent{
 		TenantID: sess.TenantID, ActorID: string(sess.UserID),

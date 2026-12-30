@@ -53,6 +53,8 @@ func (a *API) handleClientPolicy(w http.ResponseWriter, r *http.Request) {
 		"lock_on_minimize":            p.LockOnMinimizeEnabled(),
 		"lock_on_screen_lock":         p.LockOnScreenLockEnabled(),
 		"block_printing":              p.BlockPrintingEnabled(),
+		"block_plain_exports":         tenant.BlockPlainExports,
+		"export_public_key":           tenant.ExportPublicKey,
 		"ssh_agent_minutes":           p.SSHAgentMinutesValue(),
 		"read_only_shares_allowed":    p.ReadOnlySharesEnabled(),
 		"trash_retention_days":        p.TrashRetentionDaysValue(),

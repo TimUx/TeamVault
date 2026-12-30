@@ -127,6 +127,38 @@ test("vault export, clipboard, lock and confirmed recovery", { timeout: 180000 }
     return data.items.length === 1 && data.items[0].password === spw;
   }, {raw, backup, spw}));
 
+  const encrypted = p.getByRole("group", { name: "Verschlüsselt", exact: true });
+  const plain = p.getByRole("group", { name: "Unverschlüsselt", exact: true });
+  await encrypted.locator("#sExportKdbx").click();
+  await fill({ bak_pw: backup, bak_pw2: backup });
+  const database = p.waitForEvent("download");
+  await p.press("#bak_pw2", "Enter");
+  const kdbx = await database;
+  assert.equal(kdbx.suggestedFilename(), "teamvault-export.kdbx");
+  const bytes = readFileSync(await kdbx.path());
+  assert.equal(bytes.readUInt32LE(0), 0x9aa2d903);
+  assert.ok(!bytes.includes(spw));
+
+  await encrypted.locator("#sExportZip").click();
+  await p.click("#bak_gen");
+  await p.waitForSelector("dialog .pw-strength:visible");
+  assert.equal((await p.inputValue("#bak_pw")).length, 28);
+  assert.equal(await p.inputValue("#bak_pw2"), "");
+  await p.click("#bak_cancel");
+  assert.ok(await p.isHidden("#sExportXml"));
+  await p.click("#sActionsWrap summary");
+  const xmlFile = p.waitForEvent("download");
+  p.once("dialog", dialog => {
+    assert.match(dialog.message(), /Klartext/);
+    return dialog.accept();
+  });
+  await plain.locator("#sExportXml").click();
+  const xml = readFileSync(await (await xmlFile).path(), "utf8");
+  assert.ok(await p.evaluate(({xml, spw}) => {
+    const { items } = TVImport.detectAndParse("test.xml", xml);
+    return items.length === 1 && items[0].password === spw;
+  }, {xml, spw}));
+
   const expire = () => p.evaluate(() => { clipboardCopy.due = true; return clearClipboard(); });
   await p.click('[data-copy-field="password"]:visible');
   await p.waitForFunction(() => !!clipboardCopy?.hash);
@@ -166,10 +198,10 @@ test("vault export, clipboard, lock and confirmed recovery", { timeout: 180000 }
   await p.click("#lockUnlock");
   await entry.waitFor();
   await p.click(".secret-open-btn:visible");
-  p.once("dialog", dialog => dialog.accept("backup"));
   await p.click("#sExportOne");
+  await p.click('dialog [data-export="backup"]');
   await p.waitForSelector("#bak_pw:focus");
-  await p.click('dialog button[type="button"]');
+  await p.click("#bak_cancel");
   await p.click("#sdetailClose");
   await p.locator('[data-nav="vault:backup"]:visible').first().click();
   await p.click("#bak_create");
@@ -178,7 +210,7 @@ test("vault export, clipboard, lock and confirmed recovery", { timeout: 180000 }
   await p.press("#bak_pw2", "Enter");
   await p.waitForSelector('#bak_pw[aria-invalid="true"]:focus');
   await p.keyboard.press("Escape");
-  assert.equal(downloads, 1);
+  assert.equal(downloads, 3);
   await p.click('[data-panel-group="backup"] [data-panel-tab="restore"]');
   await p.setInputFiles("#bak_file", { name: "test.tvbak", mimeType: "application/json", buffer: Buffer.from(raw) });
   await fill({ bak_restore_pw: backup });
@@ -186,6 +218,53 @@ test("vault export, clipboard, lock and confirmed recovery", { timeout: 180000 }
   await p.click("#bak_restore");
   await p.waitForFunction(() => document.getElementById("bak_restore_pw").value === "");
   assert.equal(await p.textContent("#bak_ok"), "1 Eintrag importiert");
+
+  // Load a real KDBX download, reject a bad password and import the selected entry.
+  await p.locator('[data-nav="vault:import"]:visible').first().click();
+  await p.setInputFiles("#simport", { name: "test.kdbx", mimeType: "application/octet-stream", buffer: bytes });
+  await fill({ simportPw: generate() });
+  await p.click("#simportUnlock");
+  await p.waitForSelector("#ierr:visible");
+  assert.ok(await p.isHidden("#simportPreviewWrap"));
+  await fill({ simportPw: backup });
+  await p.click("#simportUnlock");
+  await p.waitForSelector("#simportPreviewWrap:visible");
+  assert.equal(await p.inputValue("#simportPw"), "");
+  assert.equal(await p.textContent("#simportPreview tbody tr td:nth-child(2)"), "Pruefobjekt");
+  await p.click("#simportRun");
+  await p.waitForSelector("#iok:visible");
+  assert.equal(await p.textContent("#iok"), "1 Eintrag importiert");
+
+  // Tenant configuration still uses the existing admin confirmation.
+  await openRecovery(p);
+  const publicKey = await p.evaluate(async () => {
+    const keys = await openpgp.generateKey({
+      type: "ecc", curve: "curve25519Legacy", userIDs: [{ name: "Test" }],
+    });
+    window.testExportRecipient = await openpgp.readPrivateKey({ armoredKey: keys.privateKey });
+    return keys.publicKey;
+  });
+  await p.check("#tenant_block_plain");
+  await p.fill("#tenant_export_key", publicKey);
+  p.once("dialog", dialog => dialog.accept());
+  await p.click("#tenant_policy_save");
+  await fill({ reauthValue: pw });
+  await p.press("#reauthValue", "Enter");
+  await p.waitForFunction(() => vault.policy?.export_public_key && vault.policy.block_plain_exports);
+  await p.locator('[data-nav="vault:mine"]:visible').first().click();
+  assert.ok(await p.isHidden("#sActionsWrap [data-plain-export]"));
+  await p.click("#sExportPgp");
+  await p.selectOption("#export_recipient", "pgp-key");
+  await p.waitForSelector("dialog .export-fingerprint:not(:empty)");
+  const pgpDownload = p.waitForEvent("download");
+  await p.click('dialog button[type="submit"]');
+  const pgp = readFileSync(await (await pgpDownload).path());
+  assert.ok(await p.evaluate(async ({ file, spw }) => {
+    const message = await openpgp.readMessage({ binaryMessage: TVCrypto.b64dec(file) });
+    const result = await openpgp.decrypt({ message, decryptionKeys: window.testExportRecipient });
+    delete window.testExportRecipient;
+    return JSON.parse(result.data).items.every(it => it.password === spw);
+  }, { file: pgp.toString("base64"), spw }));
 
   // A populated tenant can start managed recovery. Its original personal
   // kit must still unlock the encrypted entry below, even after reloading.
