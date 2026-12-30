@@ -73,7 +73,7 @@ chmod 644 secrets/teamvault_unlock   # Image = nonroot (UID 65532); Verzeichnis 
 # .env enthält z. B.:
 #   TEAMVAULT_UNLOCK_KEY_HOST=./secrets/teamvault_unlock
 #   TEAMVAULT_PUBLISH_PORT=8080
-#   TEAMVAULT_IMAGE=ghcr.io/timux/teamvault@sha256:8e4d3adfbeb2f65cfa78d7495927e5e4419a71091837d83a42eba4fca323b335
+#   TEAMVAULT_IMAGE=ghcr.io/timux/teamvault@sha256:b520afe67a84685dfa8567e18e56100bddb84f8ebdbcad9fea2fa2e9666c1973
 ```
 
 ```powershell
@@ -544,7 +544,7 @@ Siehe [Installationsanleitung](install-guide.md) und Root-[README](../README.md#
 - Volume `/data` — Vault/Config
 - Unlock-Datei → `/run/secrets/teamvault_unlock` (read-only), Host-Pfad über `TEAMVAULT_UNLOCK_KEY_HOST`
 
-Die Compose-Vorlage bindet das Image von Release 1.8.2 über seinen Digest. Der Release-Installer trägt standardmäßig den geprüften Image-Digest in `.env` ein. Bestehende Installationen behalten beim Austausch der Compose-Datei die Angaben in `.env`. Dort vor dem Update `TEAMVAULT_IMAGE` auf den geprüften Digest des Ziel-Releases setzen. Ein Pull allein wechselt die festgelegte Version nicht.
+Die Compose-Vorlage bindet das Image von Release 1.8.3 über seinen Digest. Der Release-Installer trägt standardmäßig den geprüften Image-Digest in `.env` ein. Bestehende Installationen behalten beim Austausch der Compose-Datei die Angaben in `.env`. Dort vor dem Update `TEAMVAULT_IMAGE` auf den geprüften Digest des Ziel-Releases setzen. Ein Pull allein wechselt die festgelegte Version nicht.
 
 Der Container läuft ohne Root, mit schreibgeschütztem Dateisystem, ohne Capabilities und mit eigenem Healthcheck (`docker ps` zeigt `healthy`). Der Port liegt nur auf `127.0.0.1`; siehe [Installationsanleitung](install-guide.md#env-und-unlock-key) für den HTTPS-Proxy und Server ohne Internet.
 
