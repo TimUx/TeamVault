@@ -18,7 +18,7 @@ while IFS= read -r f; do
   case "$f" in
     web/static/help/img/*) ;; # output of the screenshot run, must not start another
     web/static/help/*) help_changed=true ;;
-    web/static/*) ui_changed=true ;;
+    web/static/*|scripts/capture-docs-screenshots.mjs) ui_changed=true ;;
     docs/*.md|docs/planning/*.md) docs_md_changed=true ;;
   esac
 done <<< "$changed"
