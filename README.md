@@ -169,7 +169,7 @@ docker pull ghcr.io/timux/teamvault@sha256:b520afe67a84685dfa8567e18e56100bddb84
 
 Die Compose-Vorlage und `.env.example` verwenden den Digest von Release 1.8.3. Bei bestehenden Installationen den Wert von `TEAMVAULT_IMAGE` in `.env` aktualisieren.
 
-### Gitea Actions (lokal, Firmenproxy)
+### Gitea Actions (lokal)
 
 Die [Hinweise für eine lokale Gitea-Instanz](docs/gitea-ci.md) beschreiben einen optionalen Eigenbau. Die Workflow-Datei dafür muss lokal bereitgestellt werden. Für diese Images ist ein eigener Signatur- und Freigabeprozess erforderlich.
 

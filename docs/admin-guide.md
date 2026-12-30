@@ -834,7 +834,7 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 
 ### Screenshots & Online-Hilfe (Maintainer)
 
-**Empfohlen:** GitHub Actions Workflow [`.github/workflows/docs.yml`](../.github/workflows/docs.yml) — läuft auf `ubuntu-latest` mit Playwright-Chromium, ohne Firmenproxy.
+**Empfohlen:** Der GitHub-Actions-Workflow [`.github/workflows/docs.yml`](../.github/workflows/docs.yml) läuft auf `ubuntu-latest` mit Playwright-Chromium.
 
 | Auslöser | Verhalten |
 |----------|-----------|
@@ -894,4 +894,4 @@ node scripts/capture-docs-screenshots.mjs
 node scripts/capture-desktop-screenshots.mjs
 ```
 
-Neu seit den Firmen-Policies: `admin-policy.png`, `app-no-connection.png`, `pwa-mobile.png`, `desktop-settings.png`, `desktop-no-connection.png`, `desktop-outdated.png`. Falls Playwright-Chromium nicht geladen werden kann (z. B. hinter Firmenproxy), einen installierten Browser über `TV_BROWSER_CHANNEL=msedge` oder `TV_BROWSER_EXECUTABLE` verwenden.
+Neu seit den Firmen-Policies: `admin-policy.png`, `app-no-connection.png`, `pwa-mobile.png`, `desktop-settings.png`, `desktop-no-connection.png`, `desktop-outdated.png`. Falls Playwright-Chromium nicht geladen werden kann, einen installierten Browser über `TV_BROWSER_CHANNEL=msedge` oder `TV_BROWSER_EXECUTABLE` verwenden.
