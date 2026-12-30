@@ -550,9 +550,12 @@ async function main() {
   await page.click('[data-nav="vault:import"]');
   await shot(page, "vault-import.png", { fullPage: true });
   await page.click('[data-nav="vault:mine"]');
-  await page.waitForSelector("#sExportTv", { timeout: 10000 });
-  await page.waitForTimeout(400);
-  await shot(page, "vault-export.png", { fullPage: true });
+  const plainExports = page.locator("#sActionsWrap [data-plain-export]");
+  if (!(await plainExports.evaluate(group => group.open))) {
+    await plainExports.locator("summary").click();
+  }
+  await plainExports.locator("#sExportTv").waitFor({ state: "visible", timeout: 10000 });
+  await shotElement(page, "#sActionsWrap", "vault-export.png");
 
   await unlockVault(page);
   await showAccountTab(page, "totp");
