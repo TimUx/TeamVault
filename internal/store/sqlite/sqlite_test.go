@@ -42,12 +42,15 @@ INSERT INTO tenants VALUES ('t1', 'Tenant', 'tenant', 'user_kit', 1, 0, NULL,
 	}
 	ctx := context.Background()
 	tenant, err := s.GetTenant(ctx, "t1")
-	if err != nil || tenant.OfflineKeyRequirement != "" {
+	if err != nil || tenant.OfflineKeyRequirement != "" || tenant.BlockPlainExports || tenant.ExportPublicKey != "" {
 		t.Fatalf("legacy tenant: %+v, %v", tenant, err)
 	}
 	stale := *tenant
 	requirement := "HARDWARE"
-	if err := s.SetTenantSecurityPolicy(ctx, tenant.ID, false, &requirement); err != nil {
+	block, recipient := true, "tenant export key"
+	if err := s.SetTenantSecurityPolicy(ctx, tenant.ID, store.TenantSecurityPolicy{
+		OfflineKeyRequirement: &requirement, BlockPlainExports: &block, ExportPublicKey: &recipient,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	stale.Name = "Tenant renamed"
@@ -63,7 +66,8 @@ INSERT INTO tenants VALUES ('t1', 'Tenant', 'tenant', 'user_kit', 1, 0, NULL,
 	}
 	defer s.Close()
 	tenant, err = s.GetTenantBySlug(ctx, "tenant")
-	if err != nil || tenant.OfflineKeyRequirement != "HARDWARE" {
+	if err != nil || tenant.OfflineKeyRequirement != "HARDWARE" ||
+		!tenant.BlockPlainExports || tenant.ExportPublicKey != recipient {
 		t.Fatalf("persisted tenant: %+v, %v", tenant, err)
 	}
 	tenants, err := s.ListTenants(ctx)
@@ -75,14 +79,18 @@ INSERT INTO tenants VALUES ('t1', 'Tenant', 'tenant', 'user_kit', 1, 0, NULL,
 		t.Fatal(err)
 	}
 	weaker := "ANY"
-	if err := s.SetTenantSecurityPolicy(ctx, "t1", false, &weaker); err != nil {
+	allow, empty := false, ""
+	if err := s.SetTenantSecurityPolicy(ctx, "t1", store.TenantSecurityPolicy{
+		OfflineKeyRequirement: &weaker, BlockPlainExports: &allow, ExportPublicKey: &empty,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ImportSnapshot(ctx, *snapshot, store.ImportMerge); err != nil {
 		t.Fatal(err)
 	}
 	tenant, err = s.GetTenant(ctx, "t1")
-	if err != nil || tenant.OfflineKeyRequirement != "HARDWARE" {
+	if err != nil || tenant.OfflineKeyRequirement != "HARDWARE" ||
+		!tenant.BlockPlainExports || tenant.ExportPublicKey != recipient {
 		t.Fatalf("restored tenant: %+v, %v", tenant, err)
 	}
 }

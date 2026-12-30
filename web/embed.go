@@ -126,7 +126,8 @@ func buildScriptSRI(sub fs.FS) map[string]string {
 	out := map[string]string{}
 	names := []string{"cryptocore.js", "app.js", "vault-io.js", "secret-check.js", "offline-store.js", "offline-hardware.js"}
 	parts, _ := fs.Glob(sub, "js/*.js")
-	for _, name := range append(names, parts...) {
+	vendors, _ := fs.Glob(sub, "vendor/*.js")
+	for _, name := range append(append(names, parts...), vendors...) {
 		raw, err := fs.ReadFile(sub, name)
 		if err != nil {
 			continue

@@ -17,6 +17,15 @@ type TenantID string
 type UserID string
 type SecretID string
 
+// TenantSecurityPolicy updates only the supplied optional settings so older
+// clients cannot accidentally remove an export restriction or recipient.
+type TenantSecurityPolicy struct {
+	TOTPRequired          *bool   `json:"totp_required"`
+	OfflineKeyRequirement *string `json:"offline_key_requirement"`
+	BlockPlainExports     *bool   `json:"block_plain_exports"`
+	ExportPublicKey       *string `json:"export_public_key"`
+}
+
 type Tenant struct {
 	ID                    TenantID
 	Name                  string
@@ -25,6 +34,8 @@ type Tenant struct {
 	EscrowAllowed         bool
 	TOTPRequired          bool
 	OfflineKeyRequirement string
+	BlockPlainExports     bool
+	ExportPublicKey       string
 	EscrowPublicKey       []byte // X25519 pub for admin escrow envelopes
 	DirectoryJSON         string // signed vault keys, see server/directory.go
 	Status                string
@@ -389,12 +400,11 @@ type VaultStore interface {
 	// MigrateToEscrow changes only the tenant recovery policy and records the audit event atomically.
 	MigrateToEscrow(ctx context.Context, event AuditEvent) error
 	SecretCounts(ctx context.Context, tenant TenantID) (active, trashed int, err error)
-	// PutTenant writes the whole record: for new tenants only. It preserves an existing offline key requirement. Change that
-	// requirement through SetTenantSecurityPolicy instead.
+	// PutTenant preserves existing offline and export settings.
+	// Change those through SetTenantSecurityPolicy instead.
 	PutTenant(ctx context.Context, t Tenant) error
-	// SetTenantSecurityPolicy changes the TOTP setting and, when non-nil,
-	// the offline requirement without overwriting other tenant fields.
-	SetTenantSecurityPolicy(ctx context.Context, id TenantID, totp bool, offlineRequirement *string) error
+	// SetTenantSecurityPolicy only updates the non-nil fields.
+	SetTenantSecurityPolicy(ctx context.Context, id TenantID, policy TenantSecurityPolicy) error
 	GetTenant(ctx context.Context, id TenantID) (*Tenant, error)
 	GetTenantBySlug(ctx context.Context, slug string) (*Tenant, error)
 	ListTenants(ctx context.Context) ([]Tenant, error)

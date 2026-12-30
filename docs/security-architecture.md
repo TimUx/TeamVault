@@ -715,14 +715,20 @@ Passwortabfragen verwenden einen verdeckten Terminal-Eingabepfad. Ausgaben geöf
 
 ## 13. Exporte, Backups und Wiederherstellung
 
-### 13.1 Vier unterschiedliche Sicherungsarten
+### 13.1 Export- und Sicherungsarten
 
 | Art | Schutz und Inhalt | Wesentliche Grenze |
 |---|---|---|
-| Klartext-JSON/CSV/kompatibler Export | Client entschlüsselt Inhalte und schreibt sie lesbar in eine Datei | Enthält Passwörter/TOTP-Seeds; keine Verschlüsselung |
+| Klartext-Export als JSON, CSV oder XML | Client entschlüsselt Inhalte und schreibt sie lesbar in eine Datei | Enthält Passwörter/TOTP-Seeds; keine Verschlüsselung |
+| KeePass-Datenbank `.kdbx` | [KDBX 4.1](https://keepass.info/help/kb/kdbx.html) mit eigenem Passwort, Argon2id (64 MiB, 3 Iterationen, 1 Thread), AES-256-CBC und HMAC-SHA-256 | Passwortbasierter Import über kdbxweb, ohne Schlüsseldatei. |
+| Bitwarden JSON mit Passwort | [Bitwarden-Exportformat](https://bitwarden.com/help/encrypted-export/) mit Argon2id und AES-256-CBC mit HMAC-SHA-256 | Für den Import in Bitwarden |
+| OpenPGP `.gpg` | OpenPGP.js verschlüsselt TeamVault JSON mit einem Passwort oder dem öffentlichen Schlüssel des Mandanten | Bei Schlüsselwechsel muss der bisherige private Schlüssel für ältere Dateien verfügbar bleiben |
+| ZIP `.zip` | zip.js mit WinZip AES-256, wahlweise JSON oder CSV | Der Dateiname im Archiv ist sichtbar. Entpackte Inhalte liegen im Klartext vor. |
 | Benutzer-Backup `.tvbak` | Exportinhalt lokal unter eigenem Backup-Passwort verschlüsselt | Nach Entschlüsselung Klartext-Export; unabhängig vom normalen Vault-/Offline-Schlüsselschutz |
 | Instanz-Backup `.tvsnap` | Vault-Ciphertexte, Kontodatensätze, Metadaten, Gruppen, Freigaben, Login-Passkey-Daten und Konfiguration, verschlüsselt mit AES-256-GCM (Schlüssel per HKDF-SHA256 aus dem Unlock-Key) | Wer Backup und Unlock-Key hat, liest Metadaten, Hashes und Betriebsgeheimnisse; Secret-Inhalte bleiben Ende-zu-Ende verschlüsselt |
 | Vollständiges Host-/Volume-Backup | Alle tatsächlich kopierten Daten-/Config-/Sitzungsdateien | Kann zusätzlich gültige Sitzungstoken und Betriebsgeheimnisse enthalten |
+
+Vor jedem Download prüft `POST /api/vault/export` die aktuelle Mandantenvorgabe und schreibt den Audit-Eintrag. Der Browser überträgt Format und Anzahl, bei Verwendung des Firmenschlüssels zusätzlich dessen SHA-256-Prüfsumme zum Abgleich. Bei einem Fehler unterbleibt der Download. Das Verfahren schützt den regulären Ablauf in der Web-App. Der Server kann weder das lokale Speichern schon entschlüsselter Daten verhindern noch überprüfen, welche Datei ein veränderter Client tatsächlich schreibt.
 
 ### 13.2 `.tvbak`
 
@@ -956,7 +962,7 @@ Die folgenden Pfade sind die maßgeblichen Einstiegspunkte zur technischen Nachp
 | Hardware-Offline | [`web/static/offline-hardware.js`](../web/static/offline-hardware.js): `slotKey`, `checkAuthenticatorData`, `registerKey`, `rotateKeyset`, `snapshotAAD` |
 | Offline-Policy-Kombination | [`internal/offlinepolicy/policy.go`](../internal/offlinepolicy/policy.go): `Combine`, `Allows`; Desktop: [`vaultops.go`](../clients/desktop/backend/vaultops.go): `checkOfflinePolicy`, `SyncOfflineSnapshot` |
 | Desktop-Persistenz/Lock/Privacy | [`clients/desktop/app.go`](../clients/desktop/app.go); [`backend/offline.go`](../clients/desktop/backend/offline.go); [`backend/remembered_login.go`](../clients/desktop/backend/remembered_login.go); [`backend/privacy_windows.go`](../clients/desktop/backend/privacy_windows.go); [`frontend/app.js`](../clients/desktop/frontend/app.js) |
-| Export/Backup | [`web/static/vault-io.js`](../web/static/vault-io.js): `wrapBackup`, `unwrapBackup`; [`internal/backup/backup.go`](../internal/backup/backup.go); [`internal/bootstrap/restore.go`](../internal/bootstrap/restore.go); [`internal/server/backup.go`](../internal/server/backup.go); [`internal/store/snapshot.go`](../internal/store/snapshot.go) |
+| Export/Backup | [`web/static/js/keepass.js`](../web/static/js/keepass.js), [`web/static/vault-io.js`](../web/static/vault-io.js): `wrapBackup`, `unwrapBackup`; [`internal/backup/backup.go`](../internal/backup/backup.go); [`internal/bootstrap/restore.go`](../internal/bootstrap/restore.go); [`internal/server/backup.go`](../internal/server/backup.go); [`internal/store/snapshot.go`](../internal/store/snapshot.go) |
 | Audit | [`internal/store/audit_chain.go`](../internal/store/audit_chain.go): `AuditChain`, `VerifyAudit`; [`internal/server/audit_log.go`](../internal/server/audit_log.go); [`internal/server/audit.go`](../internal/server/audit.go); ausgewählte Handler in den übrigen Dateien von `internal/server` |
 | Build und Release | [`Dockerfile`](../Dockerfile); [`docker-compose.yml`](../docker-compose.yml); [Security-Workflow](../.github/workflows/security.yml); [Release-Workflow](../.github/workflows/release.yml) |
 

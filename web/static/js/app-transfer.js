@@ -39,8 +39,8 @@ function setupTransfer(ui) {
     return items;
   }
 
-  function downloadBlob(filename, text, mime) {
-    const blob = new Blob([text], { type: mime || "text/plain" });
+  function downloadBlob(filename, data, mime) {
+    const blob = new Blob([data], { type: mime || "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = filename;
@@ -56,103 +56,203 @@ function setupTransfer(ui) {
     return visible.filter((it) => it.has_access).map((it) => it.id);
   }
 
-  function confirmPlainExport(kind, count) {
-    const scope = vault.selectedIds.size ? `${count} ausgewählten` : `allen ${count} passenden`;
-    return confirm(
-      `Klartext-Export (${kind}) von ${scope} Secrets speichern? Die Datei enthält Passwörter im Klartext — sicher ablegen und danach löschen.`
-    );
-  }
-
-  async function runPlainExport(format) {
-    try {
-      if (!window.TVVaultIO) throw new Error("Export-Modul nicht geladen");
-      await ui.ensureFilterReady();
-      const ids = selectedExportIds();
-      if (!ids.length) throw new Error("Keine Secrets zum Export");
-      const label = format === "csv" ? "CSV" : format === "bitwarden" ? "Bitwarden-JSON" : "TeamVault-JSON";
-      if (!confirmPlainExport(label, ids.length)) return;
-      const items = await collectDecryptedExportItems(ids);
-      if (format === "csv") {
-        downloadBlob("teamvault-export.csv", TVVaultIO.toCSV(items), "text/csv");
-      } else if (format === "bitwarden") {
-        downloadBlob("teamvault-export.json", JSON.stringify(TVVaultIO.toBitwardenJSON(items), null, 2), "application/json");
-      } else {
-        downloadBlob("teamvault-export.json", JSON.stringify(TVVaultIO.toTeamVaultJSON(items), null, 2), "application/json");
-      }
-    } catch (e) { alert(e.message); }
-  }
-
-  function backupPassword(count) {
+  function exportOptions(count, format) {
+    const { name, ext } = EXPORT_FORMATS[format];
+    const armor = format === "pgp" && vault.policy?.export_public_key;
+    const label = format === "backup" ? "Backup-Passwort" : "Dateipasswort";
     return new Promise((resolve) => {
       const dialog = el(`<dialog class="panel reauth-dialog" aria-labelledby="backupHeading">
         <form novalidate>
-          <h2 id="backupHeading">Verschlüsselte Sicherung erstellen</h2>
-          <p>Einträge: ${count}. Wählen Sie ein eigenes Passwort mit mindestens 12 Zeichen und bewahren Sie es getrennt von der Datei auf.</p>
-          <label for="bak_pw">Backup-Passwort</label>
-          <input id="bak_pw" type="password" autocomplete="new-password" required minlength="12" autofocus aria-describedby="bak_problem" />
-          <label for="bak_pw2">Backup-Passwort wiederholen</label>
-          <input id="bak_pw2" type="password" autocomplete="new-password" required aria-describedby="bak_problem" />
+          <h2 id="backupHeading">${name} (.${ext}) exportieren</h2>
+          <p>Sie exportieren ${count === 1 ? "einen Eintrag" : count + " Einträge"}.</p>
+          ${format === "zip" ? `<label for="export_content">Inhalt des Archivs</label>
+            <select id="export_content">
+              <option value="zip-json">TeamVault JSON mit Zusatzfeldern</option>
+              <option value="zip-csv">Tabelle (CSV)</option>
+            </select>
+            <p class="hint">Zum Öffnen benötigen Sie ein Programm mit AES-Unterstützung, z. B. 7-Zip. Entpackte Dateien sind unverschlüsselt.</p>` : ""}
+          ${format === "pgp" ? '<p class="hint">Enthält TeamVault JSON mit allen Zusatzfeldern.</p>' : ""}
+          ${armor ? `<label for="export_recipient">Verschlüsselung</label>
+            <select id="export_recipient">
+              <option value="pgp">Eigenes Passwort</option>
+              <option value="pgp-key">Öffentlicher Schlüssel der Organisation</option>
+            </select>
+            <div id="export_recipient_info" hidden>
+              <p>Nur mit dem zugehörigen privaten Schlüssel lässt sich die Datei öffnen. Prüfen Sie den Fingerabdruck vor dem Export.</p>
+              <p class="export-fingerprint"></p>
+            </div>` : ""}
+          <div id="export_password">
+            <p class="hint">Wählen Sie mindestens 12 Zeichen und bewahren Sie das Passwort getrennt von der Datei auf.</p>
+            <label for="bak_pw">${label}</label>
+            <input id="bak_pw" type="password" data-strength autocomplete="new-password" required minlength="12" autofocus aria-describedby="bak_problem" />
+            <div class="export-password-tools">
+              <button type="button" class="btn-ghost btn-sm" id="bak_gen">Generieren</button>
+              <button type="button" class="btn-ghost btn-sm" id="bak_show">Anzeigen</button>
+              <button type="button" class="btn-ghost btn-sm btn-with-ico" id="bak_copy">${btnLabel("copy", "Kopieren")}</button>
+            </div>
+            <label for="bak_pw2">${label} wiederholen</label>
+            <input id="bak_pw2" type="password" autocomplete="new-password" required aria-describedby="bak_problem" />
+          </div>
           <p id="bak_problem" class="error" role="alert"></p>
           <div class="row">
-            <button class="btn-accent" type="submit">Sicherung herunterladen</button>
-            <button class="btn-ghost" type="button">Abbrechen</button>
+            <button class="btn-accent" type="submit">Herunterladen</button>
+            <button class="btn-ghost" type="button" id="bak_cancel">Abbrechen</button>
           </div>
         </form></dialog>`);
       const form = dialog.querySelector("form");
       const password = form.querySelector("#bak_pw");
       const repeat = form.querySelector("#bak_pw2");
-      let accepted = false;
+      const problem = form.querySelector("#bak_problem");
+      const mode = form.querySelector("#export_recipient");
+      const submit = form.querySelector('[type="submit"]');
+      const show = form.querySelector("#bak_show");
+      let accepted = null;
+      let key = null;
+      function reveal(visible) {
+        password.type = visible ? "text" : "password";
+        show.textContent = visible ? "Verbergen" : "Anzeigen";
+      }
+      show.onclick = () => reveal(password.type === "password");
+      form.querySelector("#bak_gen").onclick = () => {
+        password.value = generatePassword(28);
+        repeat.value = "";
+        reveal(true);
+        paintStrength(password);
+        problem.textContent = "";
+        password.select();
+      };
+      form.querySelector("#bak_copy").onclick = async (e) => {
+        if (!password.value) return;
+        try {
+          await copyText(password.value);
+          flashCopy(e.target.closest("button"));
+        } catch { problem.textContent = "Kopieren nicht möglich. Bitte das Passwort manuell kopieren."; }
+      };
+      if (mode) mode.onchange = async () => {
+        const useKey = mode.value === "pgp-key";
+        form.querySelector("#export_password").hidden = useKey;
+        const info = form.querySelector("#export_recipient_info");
+        info.hidden = !useKey;
+        problem.textContent = "";
+        submit.disabled = useKey;
+        if (!useKey) return;
+        try {
+          key = await TVEncryptedExport.recipient(armor);
+          info.querySelector(".export-fingerprint").textContent = key.getFingerprint().toUpperCase().match(/.{1,4}/g).join(" ");
+          submit.disabled = false;
+        } catch (e) { if (mode.value === "pgp-key") problem.textContent = e.message; }
+      };
       form.onsubmit = (event) => {
         event.preventDefault();
-        const short = password.value.length < 12;
-        password.removeAttribute("aria-invalid");
-        repeat.removeAttribute("aria-invalid");
-        if (short || password.value !== repeat.value) {
-          const field = short ? password : repeat;
-          form.querySelector("#bak_problem").textContent = short
-            ? "Bitte mindestens 12 Zeichen eingeben." : "Die Passwörter stimmen nicht überein.";
-          field.setAttribute("aria-invalid", "true");
-          field.focus();
-          return;
+        if (mode?.value === "pgp-key") {
+          if (!key || submit.disabled) return;
+          accepted = { format: "pgp-key", key, armor };
+        } else {
+          const short = password.value.length < 12;
+          password.removeAttribute("aria-invalid");
+          repeat.removeAttribute("aria-invalid");
+          if (short || password.value !== repeat.value) {
+            const field = short ? password : repeat;
+            problem.textContent = short ? "Bitte mindestens 12 Zeichen eingeben." : "Die Passwörter stimmen nicht überein.";
+            field.setAttribute("aria-invalid", "true");
+            field.focus();
+            return;
+          }
+          accepted = { format: form.querySelector("#export_content")?.value || format, password: password.value };
         }
-        accepted = true;
         dialog.close();
       };
-      form.querySelector('button[type="button"]').onclick = () => dialog.close();
+      form.querySelector("#bak_cancel").onclick = () => dialog.close();
       dialog.onclose = () => {
-        const value = accepted ? password.value : null;
         form.reset();
         dialog.remove();
-        resolve(value);
+        resolve(accepted);
       };
       document.body.appendChild(dialog);
       dialog.showModal();
     });
   }
 
-  async function runEncryptedExport(ids) {
-    if (!ids.length) throw new Error("Keine Einträge zum Sichern");
+  async function exportData(items, options) {
+    const { format, password, key } = options;
+    const json = (obj) => JSON.stringify(obj, null, 2);
+    switch (format) {
+      case "backup": return json(await TVVaultIO.wrapBackup(TVVaultIO.toTeamVaultJSON(items), password, vault.params || {}));
+      case "kdbx": return TVKeePass.toKDBX(items, password);
+      case "bitwarden-encrypted": return json(await TVEncryptedExport.bitwarden(items, password));
+      case "pgp":
+      case "pgp-key": return TVEncryptedExport.pgp(items, password, key);
+      case "zip-json":
+      case "zip-csv": return TVEncryptedExport.archive(items, password, format === "zip-csv");
+      case "xml": return TVKeePass.toXML(items);
+      case "csv": return TVVaultIO.toCSV(items);
+      case "bitwarden": return json(TVVaultIO.toBitwardenJSON(items));
+      case "teamvault": return json(TVVaultIO.toTeamVaultJSON(items));
+      default: throw new Error("Unbekanntes Format");
+    }
+  }
+
+  async function runExport(ids, format, single = false) {
+    if (!ids.length) throw new Error("Keine Einträge zum Export");
     const locks = vault.lockCount;
-    const pw = await backupPassword(ids.length);
-    if (!pw || locks !== vault.lockCount) return 0;
+    const { name, ext, encrypted } = EXPORT_FORMATS[format];
+    let options = { format };
+    if (encrypted) {
+      options = await exportOptions(ids.length, format);
+      if (!options || locks !== vault.lockCount) return 0;
+    } else {
+      if (vault.policy?.block_plain_exports) throw new Error("Ihre Organisation erlaubt nur verschlüsselte Exporte.");
+      const scope = ids.length === 1 ? "Diesen Eintrag" : vault.selectedIds.size
+        ? `${ids.length} ausgewählte Einträge` : `Alle ${ids.length} passenden Einträge`;
+      if (!confirm(`${scope} als ${name} (.${ext}) exportieren? Die Datei enthält Passwörter im Klartext. Bitte sicher ablegen und danach löschen.`)) return 0;
+    }
     const items = await collectDecryptedExportItems(ids);
     if (!items.length) throw new Error("Keine Einträge zum Export");
-    const wrapped = await TVVaultIO.wrapBackup(TVVaultIO.toTeamVaultJSON(items), pw, vault.params || {});
+    const data = await exportData(items, options);
+    const request = { format: options.format, count: items.length };
+    if (options.key) request.key_sha256 = await TVEncryptedExport.keyHash(options.armor);
     assertStillOpen(locks);
-    downloadBlob("teamvault-backup.tvbak", JSON.stringify(wrapped, null, 2), "application/json");
+    const audit = await api("/api/vault/export", { method: "POST", body: JSON.stringify(request) });
+    assertStillOpen(locks);
+    if (audit.allowed !== true) throw new Error("Export wurde nicht freigegeben.");
+    const base = format === "backup" ? "teamvault-backup" : single ? "teamvault-secret" : "teamvault-export";
+    const mime = { json: "application/json", tvbak: "application/json", xml: "application/xml", csv: "text/csv", zip: "application/zip", gpg: "application/pgp-encrypted" };
+    downloadBlob(base + "." + ext, data, mime[ext] || "application/octet-stream");
     return items.length;
   }
 
-  n.querySelector("#sExportTv").onclick = () => runPlainExport("teamvault");
-  n.querySelector("#sExportJson").onclick = () => runPlainExport("bitwarden");
-  n.querySelector("#sExportCsv").onclick = () => runPlainExport("csv");
-  n.querySelector("#sExportBak").onclick = async () => {
-    try {
-      await ui.ensureFilterReady();
-      const ids = selectedExportIds();
-      if (!ids.length) throw new Error("Keine Secrets zum Export");
-      await runEncryptedExport(ids);
-    } catch (e) { alert(e.message); }
+  n.querySelectorAll("#sActionsWrap [data-export]").forEach((button) => {
+    button.onclick = async () => {
+      try {
+        await ui.ensureFilterReady();
+        const ids = selectedExportIds();
+        await runExport(ids, button.dataset.export);
+      } catch (e) { alert(e.message); }
+    };
+  });
+
+  n.querySelector("#sExportOne").onclick = () => {
+    if (!ui.currentSecret) return;
+    const id = ui.currentSecret.id;
+    const locks = vault.lockCount;
+    const dialog = el(`<dialog class="panel reauth-dialog" aria-labelledby="exportHeading">
+      <h2 id="exportHeading">Eintrag exportieren</h2>
+      ${exportFormatsHTML(true)}
+      <div class="row"><button type="button" class="btn-ghost">Abbrechen</button></div>
+    </dialog>`);
+    dialog.querySelector(".row button").onclick = () => dialog.close();
+    dialog.querySelectorAll("[data-export]").forEach((button) => {
+      button.onclick = () => dialog.close(button.dataset.export);
+    });
+    dialog.onclose = async () => {
+      dialog.remove();
+      if (!dialog.returnValue || locks !== vault.lockCount) return;
+      try {
+        await runExport([id], dialog.returnValue, true);
+      } catch (e) { alert(e.message); }
+    };
+    document.body.appendChild(dialog);
+    dialog.showModal();
   };
 
   function setCreateVisibility(vis) {
@@ -234,6 +334,8 @@ function setupTransfer(ui) {
   function resetImportUi() {
     importPending = [];
     importEncryptedRaw = null;
+    n.querySelector("#simportPw").value = "";
+    n.querySelector("#simportUnlock").disabled = false;
     n.querySelector("#simportRun").disabled = true;
     n.querySelector("#simportPreviewWrap").hidden = true;
     n.querySelector("#simportPwWrap").hidden = true;
@@ -275,7 +377,16 @@ function setupTransfer(ui) {
     if (!file) return;
     try {
       if (!window.TVImport) throw new Error("Import-Modul nicht geladen");
+      const locks = vault.lockCount;
+      if (/\.kdbx$/i.test(file.name)) {
+        if (file.size > 64 * 1024 * 1024) throw new Error("KeePass-Datei zu groß (maximal 64 MiB).");
+        importEncryptedRaw = file;
+        n.querySelector("#simportPwWrap").hidden = false;
+        n.querySelector("#simportHint").textContent = "KeePass-Datenbank mit Passwort öffnen. Anhänge, Papierkorb und frühere Versionen werden ausgelassen.";
+        return;
+      }
       const text = await file.text();
+      if (locks !== vault.lockCount || file !== n.querySelector("#simport").files?.[0]) return;
       const parsed = TVImport.detectAndParse(file.name, text);
       if (parsed.encrypted) {
         importEncryptedRaw = parsed.raw;
@@ -294,16 +405,32 @@ function setupTransfer(ui) {
 
   n.querySelector("#simportUnlock").onclick = async () => {
     const err = n.querySelector("#ierr"); err.hidden = true;
+    const source = importEncryptedRaw;
+    if (!source) return;
+    const locks = vault.lockCount;
+    const password = n.querySelector("#simportPw");
+    const button = n.querySelector("#simportUnlock");
+    const keepass = source instanceof File;
+    const pw = password.value;
+    password.value = "";
+    button.disabled = true;
     try {
-      if (!importEncryptedRaw) throw new Error("Keine Sicherung geladen");
-      const pw = n.querySelector("#simportPw").value;
-      const data = await TVVaultIO.unwrapBackup(importEncryptedRaw, pw);
+      const data = keepass ? await TVKeePass.fromKDBX(await source.arrayBuffer(), pw)
+        : await TVVaultIO.unwrapBackup(source, pw);
+      if (source !== importEncryptedRaw || locks !== vault.lockCount) return;
       importPending = (data.items || []).map((it) => TVImport.normalizeItem(it));
+      n.querySelector("#simportHint").textContent =
+        `${keepass ? "KeePass" : "TeamVault"} · ${importPending.length} Einträge` +
+        (data.attachments ? ` · ${data.attachments} Anhänge ausgelassen` : "");
       n.querySelector("#simportPwWrap").hidden = true;
-      n.querySelector("#simportHint").textContent = `teamvault-backup: ${importPending.length} Einträge`;
       renderImportPreview(importPending);
+      importEncryptedRaw = null;
     } catch (e) {
+      if (source !== importEncryptedRaw || locks !== vault.lockCount) return;
       err.hidden = false; err.textContent = e.message;
+      password.focus();
+    } finally {
+      if (source === importEncryptedRaw) button.disabled = false;
     }
   };
 
@@ -441,7 +568,7 @@ function setupTransfer(ui) {
     try {
       await ensureAllSecretsLoaded();
       const ids = vault.secretsCache.filter((it) => it.has_access).map((it) => it.id);
-      const count = await runEncryptedExport(ids);
+      const count = await runExport(ids, "backup");
       if (!count) return;
       ok.hidden = false;
       ok.textContent = `${count === 1 ? "1 Eintrag" : count + " Einträge"} gesichert. Datei und Passwort getrennt aufbewahren.`;
@@ -487,29 +614,5 @@ function setupTransfer(ui) {
     } catch (e) {
       err.hidden = false; err.textContent = e.message;
     }
-  };
-
-  n.querySelector("#sExportOne").onclick = async () => {
-    if (!ui.currentSecret) return;
-    try {
-      const fmt = (prompt("Format: json, bitwarden, csv oder backup", "json") || "").trim().toLowerCase();
-      if (!fmt) return;
-      const ids = [ui.currentSecret.id];
-      if (fmt === "backup") {
-        await runEncryptedExport(ids);
-        return;
-      }
-      if (!["json", "bitwarden", "csv"].includes(fmt)) throw new Error("Unbekanntes Format");
-      if (!confirmPlainExport(fmt, 1)) return;
-      const items = await collectDecryptedExportItems(ids);
-      if (!items.length) throw new Error("Secret nicht entschlüsselbar");
-      if (fmt === "csv") {
-        downloadBlob("teamvault-secret.csv", TVVaultIO.toCSV(items), "text/csv");
-      } else if (fmt === "bitwarden") {
-        downloadBlob("teamvault-secret.json", JSON.stringify(TVVaultIO.toBitwardenJSON(items), null, 2), "application/json");
-      } else {
-        downloadBlob("teamvault-secret.json", JSON.stringify(TVVaultIO.toTeamVaultJSON(items), null, 2), "application/json");
-      }
-    } catch (e) { alert(e.message); }
   };
 }

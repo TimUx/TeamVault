@@ -25,5 +25,32 @@
     "path": "secrets.min.js",
     "license": "MIT",
     "sha256": "21d0a557e512703eaf7a0ae51b80eb31347a63917a914f8c20079278f4a415c2"
+  },
+  {
+    "file": "kdbxweb.min.js",
+    "package": "kdbxweb",
+    "version": "2.1.1",
+    "source": "https://registry.npmjs.org/kdbxweb/-/kdbxweb-2.1.1.tgz",
+    "path": "dist/kdbxweb.min.js",
+    "license": "MIT",
+    "sha256": "d11e4d4f5316adcaadb349dad6df568e7a861faf0582bcc948a40efb21a41f98"
+  },
+  {
+    "file": "openpgp.min.js",
+    "package": "openpgp",
+    "version": "6.4.0",
+    "source": "https://registry.npmjs.org/openpgp/-/openpgp-6.4.0.tgz",
+    "path": "dist/openpgp.min.js",
+    "license": "LGPL-3.0+",
+    "sha256": "422c635be12123da2c20fbd1bbdcae5d0e919da16918ebbcf9ea5c729d47d133"
+  },
+  {
+    "file": "zip-core.min.js",
+    "package": "@zip.js/zip.js",
+    "version": "2.31.0",
+    "source": "https://registry.npmjs.org/@zip.js/zip.js/-/zip.js-2.31.0.tgz",
+    "path": "dist/zip-core.min.js",
+    "license": "BSD-3-Clause",
+    "sha256": "d83070f91c974e9fadaf230e3b0c0dee2ed21605744d463442831d0be88d1cd8"
   }
 ]

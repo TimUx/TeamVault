@@ -454,7 +454,33 @@ paths:
       summary: "Policies that clients have to follow, for the own tenant"
       responses:
         '200':
-          description: "Among others session_hours, unlock_idle_seconds, clipboard_clear_seconds, lock_on_minimize, lock_on_screen_lock, offline_cache_allowed, offline_key_requirement, offline_retention_days, breach_check (off, local, online), min_client_version and totp_required"
+          description: "Among others block_plain_exports, export_public_key, session_hours, unlock_idle_seconds, clipboard_clear_seconds, lock_on_minimize, lock_on_screen_lock, offline_cache_allowed, offline_key_requirement, offline_retention_days, breach_check (off, local, online), min_client_version and totp_required"
+  /api/vault/export:
+    post:
+      tags: [vault]
+      summary: "Check tenant export policy and audit the requested client-side download"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format, count]
+              properties:
+                format: { type: string, enum: [backup, kdbx, bitwarden-encrypted, pgp, pgp-key, zip-json, zip-csv, teamvault, bitwarden, xml, csv] }
+                count: { type: integer, minimum: 1 }
+                key_sha256: { type: string, description: "For pgp-key only, SHA-256 of the current armored public key as lowercase hex" }
+      responses:
+        '200':
+          description: "Download allowed and audited. No vault contents are transferred."
+        '400':
+          description: Invalid format or count
+        '403':
+          description: Plain exports disabled
+        '409':
+          description: OpenPGP recipient missing or changed
+        '500':
+          description: Policy check or audit failed
   /api/vault/status:
     get:
       tags: [vault]
@@ -1839,7 +1865,7 @@ paths:
       summary: "Settings of the own tenant and the policies in effect (tenant_admin or platform_admin)"
       responses:
         '200':
-          description: "Among others name, slug, recovery_mode, has_escrow_pubkey; totp_required and offline_key_requirement each for platform, tenant and in effect"
+          description: "Among others name, slug, recovery_mode, has_escrow_pubkey, block_plain_exports, export_public_key; totp_required and offline_key_requirement each for platform, tenant and in effect"
     put:
       tags: [admin]
       summary: "Change policies of the own tenant; it can only be stricter than the platform (tenant_admin or platform_admin)"
@@ -1852,15 +1878,17 @@ paths:
           application/json:
             schema:
               type: object
-              required: [totp_required]
+              description: "Omitted settings remain unchanged."
               properties:
-                totp_required: { type: boolean, description: "Omitting it means false" }
+                block_plain_exports: { type: boolean, default: false }
+                export_public_key: { type: string, maxLength: 65536, description: "Armored OpenPGP public key, empty to remove" }
+                totp_required: { type: boolean }
                 offline_key_requirement: { type: string, enum: [ANY, SOFTWARE, HARDWARE, COMBINED] }
       responses:
         '200':
           description: "Policies in effect"
         '400':
-          description: "Unknown offline_key_requirement"
+          description: "Invalid offline_key_requirement or public key"
         '403':
           description: "Identity not confirmed (`code: reauth_required`), or used with an API key"
         '409':

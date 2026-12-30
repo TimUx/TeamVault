@@ -39,9 +39,6 @@ if (-not $Apply) {
   exit 0
 }
 
-. (Join-Path $PSScriptRoot "corp-proxy-env.ps1")
-Start-CorpConnectProxyIfNeeded
-$proxy = $script:CorpConnectProxyUrl
 $gitCurl = $null
 $curlCmd = Get-Command curl.exe -ErrorAction SilentlyContinue
 if ($curlCmd) {
@@ -58,9 +55,9 @@ if (-not $gitCurl) {
 }
 if ($gitCurl) {
   try {
-    & $gitCurl -fsSL --max-time 20 --proxy $proxy "https://api.github.com/zen" | Out-Null
+    & $gitCurl -fsSL --max-time 20 "https://api.github.com/zen" | Out-Null
   } catch {
-    Write-Warning "GitHub API not reachable via proxy - release delete may fail; tag batch push will still be attempted."
+    Write-Warning "GitHub API not reachable - release delete may fail; tag batch push will still be attempted."
   }
 }
 
@@ -70,12 +67,12 @@ $page = 1
 if ($gitCurl) {
 do {
   $ghUrl = "https://api.github.com/repos/TimUx/TeamVault/releases?per_page=100" + "&page=$page"
-  $json = & $gitCurl -fsSL --max-time 60 --proxy $proxy -H "Authorization: $ghAuth" -H "Accept: application/vnd.github+json" $ghUrl
+  $json = & $gitCurl -fsSL --max-time 60 -H "Authorization: $ghAuth" -H "Accept: application/vnd.github+json" $ghUrl
   $rels = $json | ConvertFrom-Json
   foreach ($rel in $rels) {
     if ($tagsToDrop -contains $rel.tag_name) {
       Write-Host "GitHub release delete: $($rel.tag_name) (id=$($rel.id))"
-      & $gitCurl -fsSL --max-time 60 --proxy $proxy -X DELETE -H "Authorization: $ghAuth" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/TimUx/TeamVault/releases/$($rel.id)" | Out-Null
+      & $gitCurl -fsSL --max-time 60 -X DELETE -H "Authorization: $ghAuth" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/TimUx/TeamVault/releases/$($rel.id)" | Out-Null
     }
   }
   $page++
@@ -84,7 +81,7 @@ do {
 
 $delRefs = $tagsToDrop | ForEach-Object { ":refs/tags/$_" }
 Write-Host "GitHub: batch delete $($delRefs.Count) tags..."
-git -c "http.proxy=$proxy" push github @delRefs
+git push github @delRefs
 
 foreach ($tag in $tagsToDrop) {
   git rev-parse --verify "refs/tags/$tag" 2>$null | Out-Null

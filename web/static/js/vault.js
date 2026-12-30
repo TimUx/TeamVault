@@ -568,6 +568,13 @@ function companyPolicy() {
 function applyClientPolicy(policy) {
   if (policy) {
     vault.policy = policy;
+    globalThis.document?.querySelectorAll?.("[data-plain-export]").forEach((group) => {
+      group.hidden = !!policy.block_plain_exports;
+      if (group.hidden) group.open = false;
+    });
+    globalThis.document?.querySelectorAll?.("[data-export-blocked]").forEach((note) => {
+      note.hidden = !policy.block_plain_exports;
+    });
     try {
       const { unlock_idle_seconds, clipboard_clear_seconds, offline_retention_days, lock_on_screen_lock, block_printing } = policy;
       localStorage.setItem(CLIENT_POLICY_KEY, JSON.stringify({

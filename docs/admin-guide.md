@@ -154,7 +154,7 @@ In der **Sidebar** unter **Administration** (sichtbar für `tenant_admin` / `pla
 |-------------|------------|
 | **Benutzer & Gruppen** | Benutzer, Gruppen |
 | **Verbindungen** | LDAP, SSO (Tenant-Admin); Firmen-CA, Zugriff & Proxy, SMTP (nur Plattform-Admin) |
-| **Sicherheit** | Recovery & Escrow + Tenant-2FA-Pflicht (Tenant-Admin); Krypto & Policy, API-Keys (nur Plattform-Admin) |
+| **Sicherheit** | Recovery & Escrow, Exportvorgaben und Tenant-2FA-Pflicht (Tenant-Admin); Krypto & Policy, API-Keys (nur Plattform-Admin) |
 | **Plattform** | Audit (Tenant-Admin); Tenants & Migration, **System** (nur Plattform-Admin) |
 
 Topbar-Theme nutzt flache Inline-SVG-Icons (kein externes Icon-CDN). Jeder Unterpunkt öffnet den jeweiligen Abschnitt. Storage-Übersicht und Versionsinfo stehen unter **Plattform → System** (nicht mehr oben in jedem Admin-Panel).
@@ -473,6 +473,14 @@ Vor dem ersten Teilen muss jede Person den Fingerabdruck der anderen vergleichen
 - **Verzeichnis ersetzen**, wenn niemand mehr signieren kann, ein Admin mit Signierrecht ausscheidet oder ein Schlüssel gestohlen wurde. Danach alle Schlüssel neu signieren, und alle vergleichen den neuen Fingerabdruck.
 - Bei der Migration zu Admin-Escrow bleibt das Schlüsselverzeichnis erhalten. Ein Zurücksetzen mit `REONBOARD` löscht es. Den neuen Escrow-Schlüssel wie oben beschrieben signieren.
 - Warnt die Seite vor einem fremden Verzeichnis, den Fingerabdruck nicht weitergeben und zuerst klären, wer es ersetzt hat (Audit-Log: `directory.create`).
+
+#### Exporte pro Organisation
+
+Unter **Administration → Recovery & Escrow → Recovery-Modus → Exporte** können Organisations-Admins **Nur verschlüsselte Exporte erlauben** aktivieren. Standardmäßig bleibt der Klartext-Export möglich. **Tenant-Policy speichern** übernimmt die Änderung für die eigene Organisation.
+
+Für Übergaben per OpenPGP fügen Sie den öffentlichen Schlüssel im ASCII-Format ein. Vergleichen Sie den angezeigten Fingerabdruck mit dem Empfänger über einen unabhängigen Kanal. Zum Entfernen leeren Sie das Feld und speichern erneut. Der private Schlüssel bleibt beim Empfänger.
+
+Die Web-App fordert vor dem Download eine Freigabe an. Das Audit-Log verzeichnet `vault.export` oder `vault.export.blocked` mit Konto, Zeitpunkt, Format, Anzahl und Verschlüsselungsstatus. `tenant.policy.export` protokolliert Änderungen an den Vorgaben. Die Freigabe belegt keinen erfolgreichen Schreibvorgang auf dem Endgerät. Die Richtlinie betrifft die Exportfunktion der aktuellen Web-App. Wer Einträge lesen darf, kann sie weiterhin kopieren oder mit einem anderen Client speichern.
 
 ### 3.11 Audit & API-Keys
 
@@ -826,7 +834,7 @@ Sessions, Login-Rate-Limits und Passkey-Challenges liegen **im Prozessspeicher**
 
 ### Screenshots & Online-Hilfe (Maintainer)
 
-**Empfohlen:** GitHub Actions Workflow [`.github/workflows/docs.yml`](../.github/workflows/docs.yml) — läuft auf `ubuntu-latest` mit Playwright-Chromium, ohne Firmenproxy.
+**Empfohlen:** Der GitHub-Actions-Workflow [`.github/workflows/docs.yml`](../.github/workflows/docs.yml) läuft auf `ubuntu-latest` mit Playwright-Chromium.
 
 | Auslöser | Verhalten |
 |----------|-----------|
@@ -886,4 +894,4 @@ node scripts/capture-docs-screenshots.mjs
 node scripts/capture-desktop-screenshots.mjs
 ```
 
-Neu seit den Firmen-Policies: `admin-policy.png`, `app-no-connection.png`, `pwa-mobile.png`, `desktop-settings.png`, `desktop-no-connection.png`, `desktop-outdated.png`. Falls Playwright-Chromium nicht geladen werden kann (z. B. hinter Firmenproxy), einen installierten Browser über `TV_BROWSER_CHANNEL=msedge` oder `TV_BROWSER_EXECUTABLE` verwenden.
+Neu seit den Firmen-Policies: `admin-policy.png`, `app-no-connection.png`, `pwa-mobile.png`, `desktop-settings.png`, `desktop-no-connection.png`, `desktop-outdated.png`. Falls Playwright-Chromium nicht geladen werden kann, einen installierten Browser über `TV_BROWSER_CHANNEL=msedge` oder `TV_BROWSER_EXECUTABLE` verwenden.

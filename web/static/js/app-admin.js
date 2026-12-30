@@ -228,6 +228,8 @@ function setupAdmin(ui) {
         tenantSettings.offline_key_requirement].every(isOfflineKeyRequirement)) {
         throw new Error("Offline-Schlüsselrichtlinie fehlt oder wird nicht unterstützt. Server und Client aktualisieren.");
       }
+      n.querySelector("#tenant_block_plain").checked = !!tenantSettings.block_plain_exports;
+      n.querySelector("#tenant_export_key").value = tenantSettings.export_public_key || "";
       tenantRequirement.value = tenantSettings.tenant_offline_key_requirement;
       tenantRequirement.disabled = false;
       tenantPolicySave.disabled = false;
@@ -375,6 +377,13 @@ function setupAdmin(ui) {
       sso: "SSO-Antwort ungültig", sso_name_taken: "SSO-Benutzername schon vergeben",
     };
     switch (entry.action) {
+      case "vault.export":
+      case "vault.export.blocked": {
+        const format = EXPORT_FORMATS[meta.format]?.name || ({ "pgp-key": "OpenPGP mit Firmenschlüssel", "zip-json": "ZIP mit JSON", "zip-csv": "ZIP mit CSV" })[meta.format] || meta.format;
+        const status = entry.action === "vault.export.blocked" ? "blockiert" : "freigegeben";
+        return `Export für ${actor} ${status} · ${meta.count} ${meta.count === 1 ? "Eintrag" : "Einträge"} · ${format} (${meta.encrypted ? "verschlüsselt" : "Klartext"})`;
+      }
+      case "tenant.policy.export": return `${actor} hat die Exportvorgaben der Organisation geändert.`;
       case "auth.login": return `${actor} hat sich${meta.method === "sso" ? " über SSO" : ""} angemeldet${from}.`;
       case "auth.login_failed": return `Anmeldung fehlgeschlagen: ${actor}${from} (${reasons[meta.reason] || meta.reason || "—"}).`;
       case "auth.ldap_provision": return `${actor} wurde bei der ersten LDAP-Anmeldung angelegt.`;
@@ -769,10 +778,20 @@ function setupAdmin(ui) {
   n.querySelector("#tenant_policy_save").onclick = async () => {
     const err = n.querySelector("#aerr"); err.hidden = true;
     try {
+      const armor = n.querySelector("#tenant_export_key").value.trim();
+      let key = "";
+      if (armor && armor !== vault.policy?.export_public_key) {
+        const recipient = await TVEncryptedExport.recipient(armor);
+        if (!confirm("OpenPGP-Empfänger für die Organisation speichern? Prüfen Sie den Fingerabdruck über einen unabhängigen Kanal.\n\n" +
+            recipient.getFingerprint().toUpperCase().match(/.{1,4}/g).join(" "))) return;
+        key = recipient.armor().replace(/\r/g, "").trim();
+      } else key = armor;
       await apiConfirmed("/api/admin/tenant/settings", {
         method: "PUT",
         body: JSON.stringify({
           totp_required: n.querySelector("#tenant_totp_req").checked,
+          block_plain_exports: n.querySelector("#tenant_block_plain").checked,
+          export_public_key: key,
           offline_key_requirement: n.querySelector("#tenant_offline_requirement").value,
         }),
       });

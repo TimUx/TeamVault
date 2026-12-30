@@ -47,7 +47,26 @@ test("reloading keeps what is decrypted, except for changed entries", async () =
   assert.deepEqual([...h.ctx.vault.secretsCache].map((it) => !!it._payload), [true, false]);
 });
 
-test("exports wait until tags and favorites of all entries are known", () => {
-  const transfer = read("app-transfer.js");
-  assert.equal(transfer.split("ui.ensureFilterReady();\n      const ids = selectedExportIds();").length, 3);
+test("all sidebar exports wait for the filter before choosing entries", async () => {
+  const calls = [];
+  const ctx = vm.createContext({
+    vault: { selectedIds: new Set() }, alert: (msg) => calls.push(msg),
+    icon: () => "", btnLabel: (_, name) => name,
+  });
+  vm.runInContext(read("app-shell.js") + "\n" + read("app-transfer.js"), ctx);
+  const html = ctx.exportFormatsHTML();
+  const buttons = [...html.matchAll(/data-export="([\w-]+)"/g)].map(([, format]) => ({ dataset: { export: format } }));
+  assert.deepEqual(buttons.map(b => b.dataset.export), ["backup", "kdbx", "bitwarden-encrypted", "pgp", "zip", "teamvault", "bitwarden", "xml", "csv"]);
+  ctx.setupTransfer({
+    n: {
+      querySelector: () => ({}),
+      querySelectorAll: (selector) => selector === "#sActionsWrap [data-export]" ? buttons : [],
+    },
+    ensureFilterReady: async () => { await Promise.resolve(); calls.push("ready"); },
+    filterVisibleSecrets: () => { calls.push("filter"); return []; },
+  });
+  for (const button of buttons) {
+    await button.onclick();
+    assert.deepEqual(calls.splice(0), ["ready", "filter", "Keine Einträge zum Export"], button.dataset.export);
+  }
 });

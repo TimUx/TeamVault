@@ -187,12 +187,14 @@ Mehrfach **Website (URL)** hinzufügen. Import aus Bitwarden übernimmt alle `ur
 Sidebar **Import**: Datei wählen. Unterstützte Formate:
 
 - TeamVault JSON / verschlüsselte `.tvbak`
-- Bitwarden JSON (Login-Einträge)
-- KeePass XML, KeePassXC-CSV
+- Unverschlüsseltes Bitwarden JSON (Login-Einträge)
+- Passwortgeschützte KeePass-Datenbank (`.kdbx`), KeePass XML, KeePassXC-CSV
 - Chrome/Edge- und Firefox-CSV
 - LastPass-CSV, 1Password-CSV, 1Password 1PUX (`export.data`)
 - Proton Pass JSON
 - generisches CSV (`title,username,password,url,…`), auch mit mehrzeiligen Notizen in Anführungszeichen
+
+Wählen Sie für **KeePass** unter **Import** die `.kdbx`-Datei und geben Sie das Datenbankpasswort ein. **Datei entsperren** öffnet die Vorschau. Gruppenpfade werden zu Tags. TeamVault übernimmt die aktuellen Einträge einschließlich zusätzlicher Textfelder, URLs und TOTP aus den Feldern `otp` oder `TOTP`. Der Import lässt Anhänge, den Papierkorb und frühere Versionen aus. Unterstützt werden Dateien bis 64 MiB mit Passwort ohne zusätzliche Schlüsseldatei.
 
 Nach dem Parsen erscheint eine **Vorschau** — einzelne, mehrere oder alle Einträge anhaken, dann **Auswahl importieren**. Verschlüsselte `.tvbak` erst mit Backup-Passwort entsperren. Parsing und Verschlüsselung laufen nur im Browser; der Server sieht nur Ciphertext. Import legt Secrets **nur für Sie** an (keine automatische Gruppen-Freigabe).
 
@@ -200,22 +202,33 @@ Nach dem Parsen erscheint eine **Vorschau** — einzelne, mehrere oder alle Eint
 
 ### Export
 
-Über **Export** in der rechten Steuerleiste: Auswahl per Checkbox in der Liste oder **Alle auswählen** (über der Liste). Ohne Auswahl gelten alle Einträge der aktuellen Ansicht (Tag-Filter und Suche). Die Formate sind direkt sichtbar:
+Markieren Sie die gewünschten Einträge in der Liste und wählen Sie rechts unter **Export** ein Format. Ohne Auswahl umfasst der Export alle Einträge, die zur aktuellen Suche und zu den Tag-Filtern passen. Für einen einzelnen Eintrag finden Sie dieselbe Auswahl unter **Exportieren** in der Detailansicht.
 
-- **Export TeamVault** — vollständiges JSON inkl. Extra-Felder
-- **Export Bitwarden** — Login-Subset, unverschlüsselt
-- **Export CSV** — Klartext
-- **Export verschlüsselt** — `.tvbak` mit eigenem Backup-Passwort (Argon2id)
+| Schutz | Format | Verwendung |
+|---|---|---|
+| Verschlüsselt | TeamVault `.tvbak` | Sicherung zur Wiederherstellung in TeamVault, einschließlich Zusatzfeldern |
+| Verschlüsselt | KeePass `.kdbx` | Passwortgeschützte Datenbank zum Öffnen in KeePass oder KeePassXC |
+| Verschlüsselt | Bitwarden `.json` | Passwortgeschützter Import in Bitwarden |
+| Verschlüsselt | OpenPGP `.gpg` | TeamVault JSON mit Passwort oder dem öffentlichen Schlüssel der Organisation verschlüsseln |
+| Verschlüsselt | ZIP (AES-256) `.zip` | TeamVault JSON mit Zusatzfeldern oder CSV, z. B. für 7-Zip |
+| Unverschlüsselt | TeamVault `.json` | Einträge einschließlich Zusatzfeldern |
+| Unverschlüsselt | Bitwarden `.json` | Login-Daten für den Import in Bitwarden |
+| Unverschlüsselt | KeePass `.xml` | Import in Programme, die KeePass-XML lesen |
+| Unverschlüsselt | Tabelle `.csv` | Bearbeitung in einer Tabellenkalkulation |
+
+Bei **Passwortschutz** wählen Sie ein eigenes Passwort mit mindestens zwölf Zeichen. Die Stärkeanzeige hilft bei der Auswahl. **Generieren** erstellt ein zufälliges Passwort mit 28 Zeichen. Bewahren Sie es getrennt von der Datei auf und wiederholen Sie es vor dem Download. Für die spätere Wiederherstellung in TeamVault empfiehlt sich `.tvbak`.
+
+Bei **OpenPGP** können Sie alternativ den öffentlichen Schlüssel Ihrer Organisation wählen, falls die Administration ihn hinterlegt hat. Prüfen Sie den angezeigten Fingerabdruck mit dem Empfänger. Zum Öffnen ist der passende private Schlüssel erforderlich.
+
+**Unverschlüsselt** ist anfangs eingeklappt. Wenn die Organisation nur verschlüsselte Exporte erlaubt, entfällt die Auswahl. Unverschlüsselte Exporte und entpackte ZIP-Inhalte enthalten Passwörter im Klartext. Legen Sie die Dateien sicher ab und löschen Sie sie nach dem Import.
 
 Lange Listen zeigen zuerst 50 Einträge, am Listenende folgen mit **Weitere anzeigen** die nächsten. Suche, Filter, **Alle auswählen** und Export erfassen immer alle Einträge der Ansicht, auch noch nicht angezeigte. Fehlen im Export Einträge, weil sie nicht gelesen werden konnten, fragt TeamVault vor dem Speichern nach.
 
-Im Secret-Detail: **Dieses Secret exportieren**. Bestätigung, weil Klartext auf Disk landet (außer `.tvbak`). Es werden nur Einträge exportiert, die Sie entschlüsseln können — der Server sieht den Klartext nicht.
+Der Browser erstellt die Datei lokal und berücksichtigt nur Einträge, die Sie entschlüsseln können.
 
 ![Export-Buttons](images/vault-export.png)
 
 ### Sicherung (Backup / Restore)
-
-Bei jedem verschlüsselten Export das Backup-Passwort zweimal verdeckt eingeben. Bei einer Abweichung entsteht keine Datei. Escape bricht den Dialog ab.
 
 Sidebar **Sicherung**: alle für Sie entschlüsselbaren Secrets als verschlüsselte `.tvbak` herunterladen. Wiederherstellen legt die Einträge **neu** an (bestehende bleiben). Backup-Passwort mindestens 12 Zeichen, getrennt vom Master-Passwort und Unlock-Key aufbewahren.
 
@@ -422,8 +435,8 @@ In der App: **Konto → Clients** — empfohlener Download für die erkannte Pla
 - Nach Teilen nur notwendige Personen; bei Austritt Admin um Entzug/Rotation bitten  
 - Öffentliche/geteilte Rechner: nach Nutzung **Logout** und Browser schließen  
 - Phishing: nur die bekannte Firmen-URL verwenden
-- Klartext-Export (JSON/CSV) sicher ablegen und zeitnah löschen  
-- `.tvbak` und Backup-Passwort getrennt vom Unlock-Key und Master-Passwort aufbewahren  
+- Klartext-Export (JSON, CSV oder XML) sicher ablegen und zeitnah löschen
+- Für `.tvbak` und `.kdbx` ein eigenes Passwort verwenden und getrennt von der jeweiligen Datei aufbewahren
 
 ## 10. Hilfe
 
@@ -447,7 +460,7 @@ In der App: **Konto → Clients** — empfohlener Download für die erkannte Pla
 | Recovery nötig | Kit + Anleitung des Admins (Escrow vs. User-Kit) |
 | Passkey fehlt | Neu registrieren; Gerät/OS-Support prüfen |
 | Secret „kein Zugriff“ | Noch nicht geteilt oder Rechte entzogen |
-| Import leer / Format? | Vorschau prüfen; KeePass nur XML (kein `.kdbx`); `.tvbak` braucht Backup-Passwort |
+| Import leer / Format? | Für `.kdbx` und `.tvbak` das Dateipasswort prüfen. Bei KeePass werden zusätzliche Schlüsseldateien nicht unterstützt. |
 | CLI/Desktop in App fehlt | Plattform-Admin → Client-Integrationen; Downloads weiter unter `/downloads/` |
 | CLI/Desktop-Install | **Konto → Clients** (wenn aktiv) oder `/help/cli` / `/help/desktop` |
 | Offline-Kopie abgelaufen | Erneut online anmelden und synchronisieren (Frist gibt der Administrator vor, Standard 30 Tage) |

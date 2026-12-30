@@ -219,7 +219,10 @@ func (s *Store) importRecords(ctx context.Context, rec store.SnapshotRecords, te
 		if err := s.PutTenant(ctx, t); err != nil {
 			return err
 		}
-		if err := s.SetTenantSecurityPolicy(ctx, t.ID, t.TOTPRequired, &t.OfflineKeyRequirement); err != nil {
+		if err := s.SetTenantSecurityPolicy(ctx, t.ID, store.TenantSecurityPolicy{
+			TOTPRequired: &t.TOTPRequired, OfflineKeyRequirement: &t.OfflineKeyRequirement,
+			BlockPlainExports: &t.BlockPlainExports, ExportPublicKey: &t.ExportPublicKey,
+		}); err != nil {
 			return err
 		}
 	}

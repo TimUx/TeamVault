@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const schemaVersion = 16
+const schemaVersion = 17
 
 func (s *Store) migrate() error {
 	_, err := s.db.Exec(`
@@ -148,6 +148,8 @@ CREATE TABLE IF NOT EXISTS secret_group_shares (
 		{"escrow_public_key", "BLOB"},
 		{"totp_required", "INTEGER NOT NULL DEFAULT 0"},
 		{"offline_key_requirement", "TEXT NOT NULL DEFAULT ''"},
+		{"block_plain_exports", "INTEGER NOT NULL DEFAULT 0"},
+		{"export_public_key", "TEXT NOT NULL DEFAULT ''"},
 		{"directory_json", "TEXT NOT NULL DEFAULT ''"},
 	}); err != nil {
 		return err

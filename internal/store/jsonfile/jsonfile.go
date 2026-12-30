@@ -232,13 +232,15 @@ func (s *Store) PutTenant(_ context.Context, t store.Tenant) error {
 	}
 	if old, ok := s.data.Tenants[string(t.ID)]; ok {
 		t.OfflineKeyRequirement = old.OfflineKeyRequirement
+		t.BlockPlainExports = old.BlockPlainExports
+		t.ExportPublicKey = old.ExportPublicKey
 	}
 	t.UpdatedAt = now
 	s.data.Tenants[string(t.ID)] = t
 	return s.flush()
 }
 
-func (s *Store) SetTenantSecurityPolicy(_ context.Context, id store.TenantID, totp bool, offlineRequirement *string) error {
+func (s *Store) SetTenantSecurityPolicy(_ context.Context, id store.TenantID, p store.TenantSecurityPolicy) error {
 	if err := requireTenant(id); err != nil {
 		return err
 	}
@@ -248,9 +250,17 @@ func (s *Store) SetTenantSecurityPolicy(_ context.Context, id store.TenantID, to
 	if !ok {
 		return store.ErrNotFound
 	}
-	t.TOTPRequired = totp
-	if offlineRequirement != nil {
-		t.OfflineKeyRequirement = *offlineRequirement
+	if p.TOTPRequired != nil {
+		t.TOTPRequired = *p.TOTPRequired
+	}
+	if p.OfflineKeyRequirement != nil {
+		t.OfflineKeyRequirement = *p.OfflineKeyRequirement
+	}
+	if p.BlockPlainExports != nil {
+		t.BlockPlainExports = *p.BlockPlainExports
+	}
+	if p.ExportPublicKey != nil {
+		t.ExportPublicKey = *p.ExportPublicKey
 	}
 	t.UpdatedAt = time.Now().UTC()
 	s.data.Tenants[string(id)] = t
