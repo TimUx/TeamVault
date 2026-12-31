@@ -146,6 +146,10 @@ func (a *API) handleUpdateGroup(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	gid := store.GroupID(r.PathValue("id"))
+	// No new key for the members may be stored in between. Edits also save the
+	// visibility together with the title.
+	a.secretEditMu.Lock()
+	defer a.secretEditMu.Unlock()
 	// Before the change: once it is saved, the rotation IDs must reach the client.
 	live, err := a.liveSecrets(r.Context(), sess.TenantID)
 	if err != nil {
@@ -153,8 +157,6 @@ func (a *API) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit := a.groupAudit(r, sess, "admin.group.delete", gid, nil)
-	a.secretEditMu.Lock() // edits save the visibility together with the title
-	defer a.secretEditMu.Unlock()
 	rotateIDs, err := a.App.Vault.DeleteGroup(r.Context(), sess.TenantID, gid, &audit)
 	if err != nil {
 		writeInternal(w, err)
@@ -214,6 +216,9 @@ func (a *API) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 	sess, _ := a.sessionFrom(r)
 	gid := store.GroupID(r.PathValue("id"))
 	uid := store.UserID(r.PathValue("userId"))
+	// No new key for the members may be stored in between.
+	a.secretEditMu.Lock()
+	defer a.secretEditMu.Unlock()
 	// Before the change: once it is saved, the rotation IDs must reach the client.
 	live, err := a.liveSecrets(r.Context(), sess.TenantID)
 	if err != nil {

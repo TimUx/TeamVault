@@ -81,7 +81,10 @@ func (a *API) handleCreateSecret(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "envelopes required")
 		return
 	}
-	// Check every recipient before anything is stored.
+	// Check every recipient before anything is stored. Until then nobody may leave
+	// a group, or the former member would keep a key.
+	a.secretEditMu.Lock()
+	defer a.secretEditMu.Unlock()
 	var shareUsers, shareGroups []string
 	for _, uid := range req.ShareUserIDs {
 		if uid = strings.TrimSpace(uid); uid == "" || uid == string(sess.UserID) {
