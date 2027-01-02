@@ -1,7 +1,7 @@
 # TeamVault — self-hosted password manager with client-side encryption
 #
 # Uses images published to GHCR with every release:
-#   Default pinned to the release 1.8.4 image index. Review before updating.
+#   Default pinned to the release 1.8.5 image index. Review before updating.
 #
 # TeamVault speaks plain HTTP. By default the port is only reachable from this
 # host: put a reverse proxy with TLS in front (docs/admin-guide.md, 6.3).
@@ -25,7 +25,7 @@
 
 services:
   teamvault:
-    image: ${TEAMVAULT_IMAGE:-ghcr.io/timux/teamvault@sha256:df147e8bda6b3ad78da84b746d68ba6bc77f4e7208144248818460268b55ce06}
+    image: ${TEAMVAULT_IMAGE:-ghcr.io/timux/teamvault@sha256:ab0cc15ec0124d2a56191e88a2daf2ab42b64d336ecaf4ed1db5fdf5c97a4d80}
     pull_policy: ${TEAMVAULT_PULL_POLICY:-missing}
     container_name: teamvault
     ports:
