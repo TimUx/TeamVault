@@ -161,13 +161,13 @@ Workflow [`.github/workflows/docker.yml`](.github/workflows/docker.yml): Unit-Te
 | Trigger | Tags (Auszug) |
 |---------|----------------|
 | `main` | `main`, `sha-…` |
-| Release `v1.8.5` | `1.8.5`, `1.8`, `latest` (signiert) |
+| Release `v1.8.6` | `1.8.6`, `1.8`, `latest` (signiert) |
 
 ```bash
-docker pull ghcr.io/timux/teamvault@sha256:ab0cc15ec0124d2a56191e88a2daf2ab42b64d336ecaf4ed1db5fdf5c97a4d80
+docker pull ghcr.io/timux/teamvault@sha256:8c2affd9e7203e873834b8ff78cfee99bdf36f8cdb8aeff98697af7696bcb3b2
 ```
 
-Die Compose-Vorlage und `.env.example` verwenden den Digest von Release 1.8.5. Bei bestehenden Installationen den Wert von `TEAMVAULT_IMAGE` in `.env` aktualisieren.
+Die Compose-Vorlage und `.env.example` verwenden den Digest von Release 1.8.6. Bei bestehenden Installationen den Wert von `TEAMVAULT_IMAGE` in `.env` aktualisieren.
 
 ### Gitea Actions (lokal)
 
